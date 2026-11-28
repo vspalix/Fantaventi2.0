@@ -23,6 +23,8 @@ export function LeagueAdminPanel({
   onRemove,
   onGrant,
   onRevoke,
+  onTransfer,
+  onDissolve,
 }: {
   league: LeagueDetail;
   pending: boolean;
@@ -36,16 +38,18 @@ export function LeagueAdminPanel({
   onRemove: (fantasyTeamId: string) => Promise<void>;
   onGrant: (userId: string) => Promise<void>;
   onRevoke: (userId: string) => Promise<void>;
+  onTransfer: (userId: string) => Promise<void>;
+  onDissolve: () => Promise<void>;
 }) {
   const [name, setName] = useState(league.name);
   const [startMatchday, setStartMatchday] = useState(league.startMatchday);
   const [endMatchday, setEndMatchday] = useState(league.endMatchday);
   const [rules, setRules] = useState<LeagueRules>(league.rules);
-  const [confirm, setConfirm] = useState<null | { kind: "remove" | "grant" | "revoke"; id: string; label: string }>(null);
+  const [confirm, setConfirm] = useState<null | { kind: "remove" | "grant" | "revoke" | "transfer" | "dissolve"; id: string; label: string }>(null);
   const taps = useTapGuard();
   const format = COMPETITION_FORMATS.find((item) => item.id === rules.format) ?? COMPETITION_FORMATS[0];
 
-  function ask(kind: "remove" | "grant" | "revoke", id: string, label: string) {
+  function ask(kind: "remove" | "grant" | "revoke" | "transfer" | "dissolve", id: string, label: string) {
     setConfirm({ kind, id, label });
   }
 
@@ -56,6 +60,8 @@ export function LeagueAdminPanel({
     if (next.kind === "remove") void onRemove(next.id);
     if (next.kind === "grant") void onGrant(next.id);
     if (next.kind === "revoke") void onRevoke(next.id);
+    if (next.kind === "transfer") void onTransfer(next.id);
+    if (next.kind === "dissolve") void onDissolve();
   }
 
   function setFormat(value: CompetitionFormat) {
@@ -134,6 +140,11 @@ export function LeagueAdminPanel({
                       Revoca admin
                     </button>
                   ) : null}
+                  {league.isOwner && role !== "owner" && participant.userId ? (
+                    <button className="text-button" type="button" disabled={pending} onClick={() => ask("transfer", participant.userId, handle)}>
+                      Rendi presidente
+                    </button>
+                  ) : null}
                   {role !== "owner" ? (
                     <button className="text-button" type="button" disabled={pending} onClick={() => ask("remove", participant.fantasyTeamId, participant.teamName)}>
                       Rimuovi
@@ -147,22 +158,39 @@ export function LeagueAdminPanel({
         {league.isOwner ? (
           <p className="small muted">Un admin di lega gestisce inviti, partecipanti e regole. Il Laboratorio globale resta solo del super admin.</p>
         ) : <p className="small muted">Sei admin di questa lega. Non hai accesso al Laboratorio globale.</p>}
+        {league.isOwner ? (
+          <button className="danger" type="button" disabled={pending} onClick={() => ask("dissolve", league.id, league.name)}>
+            Sciogli la lega
+          </button>
+        ) : null}
         {confirm ? (
           <div className="modal-backdrop confirm-backdrop" role="presentation">
             <div className="modal stack" role="dialog" aria-modal="true" aria-labelledby="member-confirm-title">
               <h2 id="member-confirm-title">
-                {confirm.kind === "remove" ? "Togliere il partecipante?" : confirm.kind === "grant" ? "Nominare admin di lega?" : "Revocare l'admin?"}
+                {confirm.kind === "remove" ? "Togliere il partecipante?"
+                  : confirm.kind === "grant" ? "Nominare admin di lega?"
+                    : confirm.kind === "transfer" ? "Trasferire la presidenza?"
+                      : confirm.kind === "dissolve" ? "Sciogliere la lega?"
+                        : "Revocare l'admin?"}
               </h2>
               <p>
                 {confirm.kind === "remove"
                   ? `${confirm.label} esce dalla lega. La scelta non parte finché non confermi.`
+                  : confirm.kind === "transfer"
+                    ? `${confirm.label} diventa presidente della lega. Tu resti come partecipante e non potrai più riprendere il ruolo da solo.`
+                    : confirm.kind === "dissolve"
+                      ? `«${confirm.label}» viene eliminata per tutti: classifiche, regolamento e bacheca spariscono. Le squadre dei giocatori restano. L'operazione non si annulla.`
                   : confirm.kind === "grant"
                     ? `${confirm.label} potrà modificare regole e partecipanti di questa lega.`
                     : `${confirm.label} torna partecipante e non modifica più le regole.`}
               </p>
               <div className="row">
-                <button className={confirm.kind === "remove" ? "danger solid" : "primary"} type="button" onClick={commit}>
-                  {confirm.kind === "remove" ? "Togli dalla lega" : confirm.kind === "grant" ? "Nomina admin" : "Revoca admin"}
+                <button className={confirm.kind === "remove" || confirm.kind === "dissolve" ? "danger solid" : "primary"} type="button" onClick={commit}>
+                  {confirm.kind === "remove" ? "Togli dalla lega"
+                    : confirm.kind === "grant" ? "Nomina admin"
+                      : confirm.kind === "transfer" ? "Trasferisci"
+                        : confirm.kind === "dissolve" ? "Sciogli la lega"
+                          : "Revoca admin"}
                 </button>
                 <button className="ghost" type="button" onClick={() => setConfirm(null)}>Annulla</button>
               </div>

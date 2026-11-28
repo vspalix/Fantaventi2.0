@@ -9,6 +9,7 @@ import { readLeagueSettings } from "@/lib/server/league-settings";
 import { changedScoring, nextScoringHistory, scoringLabel } from "@/lib/scoring-history";
 import type { LeagueDetail, LeagueSummary, RosterImportSource, ScoringChoice } from "@/lib/types";
 import { createDedicatedTeam, ensureProfile, getCurrentSeason, listSeasonTeams, teamInLeague } from "@/lib/server/catalog";
+import { deleteLeagueData } from "@/lib/server/platform-users";
 import { rosterAppliesFrom } from "@/lib/server/gameweek-cycle";
 import { missingSandboxColumn } from "@/lib/server/sandbox-flag";
 
@@ -906,4 +907,27 @@ export async function removeParticipant(userId: string, leagueId: string, fantas
     .eq("fantasy_team_id", fantasyTeamId);
   if (error) throw new Error(error.message);
   return getLeagueDetail(userId, leagueId);
+}
+
+/** Passa il ruolo di presidente a un altro partecipante. Chi cedeva resta nella lega come partecipante. */
+export async function transferOwnership(userId: string, leagueId: string, newOwnerUserId: string) {
+  const detail = await getLeagueDetail(userId, leagueId);
+  if (!detail.isOwner && !detail.platformOverride) throw httpError("Solo il presidente della lega può trasferire il ruolo.", 403);
+  if (newOwnerUserId === userId && detail.isOwner) throw httpError("Sei già il presidente della lega.", 409);
+  if (!detail.participants.some((participant) => participant.userId === newOwnerUserId)) {
+    throw httpError("Puoi scegliere solo un partecipante della lega.", 409);
+  }
+  const admin = createAdminSupabase();
+  const moved = await admin.from("private_leagues").update({ owner_user_id: newOwnerUserId }).eq("id", leagueId);
+  if (moved.error) throw new Error(moved.error.message);
+  // Il nuovo presidente non ha bisogno del ruolo di admin delegato.
+  const cleared = await admin.from("league_delegates").delete().eq("league_id", leagueId).eq("user_id", newOwnerUserId);
+  if (cleared.error && !missingDelegates(cleared.error.message)) throw new Error(cleared.error.message);
+}
+
+/** Scioglie la lega: spariscono lega, partecipazioni, regolamento e bacheca. Le squadre restano ai giocatori. */
+export async function dissolveLeague(userId: string, leagueId: string) {
+  const detail = await getLeagueDetail(userId, leagueId);
+  if (!detail.isOwner && !detail.platformOverride) throw httpError("Solo il presidente della lega può scioglierla.", 403);
+  await deleteLeagueData(createAdminSupabase(), leagueId);
 }

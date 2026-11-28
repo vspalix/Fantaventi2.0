@@ -156,6 +156,14 @@ async function deleteTeam(admin: SupabaseClient, teamId: string) {
   await quietDelete(admin, "fantasy_teams", "id", teamId);
 }
 
+/** Cancella la lega e i dati che le appartengono. Le squadre dei giocatori restano: sono loro, non della lega. */
+export async function deleteLeagueData(admin: SupabaseClient, leagueId: string) {
+  for (const table of ["league_delegates", "league_regulations", "league_feed", "league_badges", "live_rank_snapshots", "private_league_members"]) {
+    await quietDelete(admin, table, table === "private_league_members" ? "private_league_id" : "league_id", leagueId);
+  }
+  await quietDelete(admin, "private_leagues", "id", leagueId);
+}
+
 export async function deletePlatformUser(userId: string) {
   const admin = createAdminSupabase();
   const teamIds = await teamIdsOf(admin, userId);
@@ -196,12 +204,7 @@ export async function deleteOwnAccount(userId: string) {
     throw fail(`Sei presidente di ${names}. Trasferisci il ruolo di presidente o sciogli la lega prima di eliminare l'account.`, 409);
   }
 
-  for (const leagueId of solo) {
-    for (const table of ["league_delegates", "league_regulations", "league_feed", "league_badges", "live_rank_snapshots", "private_league_members"]) {
-      await quietDelete(admin, table, table === "private_league_members" ? "private_league_id" : "league_id", leagueId);
-    }
-    await quietDelete(admin, "private_leagues", "id", leagueId);
-  }
+  for (const leagueId of solo) await deleteLeagueData(admin, leagueId);
 
   const clearedGrant = await admin.from("league_delegates").update({ granted_by: null }).eq("granted_by", userId);
   if (clearedGrant.error && !missing(clearedGrant.error.message)) throw new Error(clearedGrant.error.message);

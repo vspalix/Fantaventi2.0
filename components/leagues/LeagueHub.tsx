@@ -886,6 +886,39 @@ export function LeagueHub({
     }
   }
 
+  async function transferOwner(userId: string) {
+    setPending(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await readJson(await fetch(`/api/leagues/${hub.league.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transferOwnerUserId: userId }),
+      }));
+      const body = await readJson<{ hub: LeagueHubData }>(await fetch(`/api/leagues/${hub.league.id}/hub`));
+      applyHub(body.hub);
+      setMessage("Presidenza trasferita. Ora sei un partecipante della lega.");
+    } catch (reason) {
+      setError(readableError(reason, "Trasferimento non riuscito."));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function dissolve() {
+    setPending(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await readJson(await fetch(`/api/leagues/${hub.league.id}`, { method: "DELETE" }));
+      window.location.assign("/leghe");
+    } catch (reason) {
+      setError(readableError(reason, "Scioglimento non riuscito."));
+      setPending(false);
+    }
+  }
+
   async function remove(fantasyTeamId: string) {
     setPending(true);
     setError(null);
@@ -1261,6 +1294,8 @@ export function LeagueHub({
             onRemove={remove}
             onGrant={grantDelegate}
             onRevoke={revokeDelegate}
+            onTransfer={transferOwner}
+            onDissolve={dissolve}
           />
         ) : <LeagueRulesReadout league={hub.league} />
       ) : null}

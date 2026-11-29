@@ -1,4 +1,5 @@
 import { parseLeagueRules } from "@/lib/league-rules";
+import { markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type PlatformLeagueRow = {
@@ -92,6 +93,7 @@ export async function unlockLeagueLineups(leagueId: string, gameweekId: string) 
     .update({ status: "draft", locked_at: null })
     .eq("gameweek_id", gameweekId)
     .select("id");
+  await markLeagueStandingsStale([leagueId]);
   if (lineups.error && /locked_at/i.test(lineups.error.message)) {
     const retry = await admin.from("lineups").update({ status: "draft" }).eq("gameweek_id", gameweekId).select("id");
     if (retry.error) throw new Error(retry.error.message);

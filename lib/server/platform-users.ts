@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAllRows } from "@/lib/server/read-all";
+import { leaguesOfTeams, markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type PlatformUserRow = {
@@ -187,12 +188,14 @@ async function deleteTeam(admin: SupabaseClient, teamId: string) {
 export async function deletePlatformUser(userId: string) {
   const admin = createAdminSupabase();
   const teamIds = await teamIdsOf(admin, userId);
+  const touched = await leaguesOfTeams(teamIds);
   await releaseOwnedLeagues(admin, userId, new Set(teamIds));
   for (const teamId of teamIds) {
     const memberships = await admin.from("private_league_members").delete().eq("fantasy_team_id", teamId);
     if (memberships.error && !missing(memberships.error.message)) throw new Error(memberships.error.message);
     await deleteTeam(admin, teamId);
   }
+  await markLeagueStandingsStale(touched);
   const removed = await admin.auth.admin.deleteUser(userId);
   if (removed.error) throw new Error(removed.error.message);
 }
@@ -237,7 +240,10 @@ export async function deleteOwnAccount(userId: string) {
   const clearedRegulation = await admin.from("league_regulations").update({ updated_by: null }).eq("updated_by", userId);
   if (clearedRegulation.error && !missing(clearedRegulation.error.message)) throw new Error(clearedRegulation.error.message);
 
-  for (const teamId of await teamIdsOf(admin, userId)) await deleteTeam(admin, teamId);
+  const teamIds = await teamIdsOf(admin, userId);
+  const touched = await leaguesOfTeams(teamIds);
+  for (const teamId of teamIds) await deleteTeam(admin, teamId);
+  await markLeagueStandingsStale(touched);
   await quietDelete(admin, "user_notices", "user_id", userId);
   await quietDelete(admin, "push_subscriptions", "user_id", userId);
   await quietDelete(admin, "device_push_tokens", "user_id", userId);

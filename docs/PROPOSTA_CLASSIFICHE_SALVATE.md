@@ -2,9 +2,10 @@
 
 Stato al 29/11/2026, dopo il sì dell'utente:
 
-- **Passo 1 fatto** sul ramo `feat/classifiche-salvate-passo-1`, non ancora pubblicato.
-- **Passo 2:** il file SQL è pronto (`supabase/migrations/20261129090000_classifiche_salvate.sql`), **da eseguire a mano**. Non è stato eseguito sul database vero.
-- Passi 3-6 non iniziati. Si riparte dal passo 3 quando il file è stato eseguito.
+- **Passo 1 fatto** sul ramo `feat/classifiche-salvate-passo-1`.
+- **Passo 2 fatto:** il file SQL è stato eseguito dall'utente (29/11/2026).
+- **Passo 3 scritto** sullo stesso ramo: vedi «Il passo 3 in pratica».
+- Passi 4-6 non iniziati.
 
 ## In breve
 
@@ -97,6 +98,32 @@ Ogni passo si prova e si pubblica solo con il tuo sì.
 | 4 | Le schermate leggono il salvato, a pagine, con ricerca | nessuna modifica |
 | 5 | Punti in diretta salvati a ogni lettura dei voti | da valutare dopo il passo 4 |
 | 6 | Lavori lunghi in coda: calcolo e notifiche che riprendono da dove erano | probabile tabella di servizio |
+
+## Il passo 3 in pratica
+
+Nessuna schermata cambia: le classifiche si salvano e si confrontano «in ombra».
+
+- **Quando:** dopo ogni chiamata della sveglia dei voti (`/api/cron/sync-match-votes`), nel tempo che resta (fino a 40 secondi dall'inizio). Il giro dopo riprende da dove era. Dal PC non parte.
+- **Cambiamenti di tutta la stagione:** il giro tiene un'impronta di giornate, partite rinviate, voti delle giornate calcolate, ruoli e regole generali. Se cambia, tutte le leghe sono da ricalcolare.
+- **Cambiamenti di una lega:** regole e giornate della lega, ingressi, uscite, utenze eliminate, rose, formazioni riaperte e recupero delle giornate passate segnano la lega.
+- **Confronto:** quando non c'è niente da ricalcolare, una volta all'ora fino a 5 leghe prese a caso si confrontano con il calcolo delle schermate. Una differenza manda un avviso Telegram (al massimo uno al giorno per lega), resta annotata e la lega viene rifatta.
+- **Interruttore:** non serve ancora, perché nessuna schermata legge il salvato. Arriva con il passo 4.
+
+Per vedere come va, nell'editor SQL di Supabase (solo letture):
+
+```sql
+select count(*) as leghe,
+       count(*) filter (where computed_version >= requested_version) as aggiornate,
+       max(computed_at) as ultimo_salvataggio
+from public.league_standings_state;
+
+select dedupe_key as differenza, created_at
+from public.engagement_notices
+where dedupe_key like 'standings-diff:%'
+order by created_at desc;
+```
+
+Si passa al passo 4 dopo almeno due giornate vere senza differenze.
 
 ## Cosa ci si aspetta
 

@@ -1036,6 +1036,7 @@ export async function standingsFor(
   now: number,
   inPlay: Set<number>,
   parts?: Map<string, ScoreParts>,
+  filed?: Map<string, { office: boolean }>,
 ): Promise<{ rows: StandingRow[]; weekPoints: Map<string, number> | null }> {
   const settings = await readLeagueSettings(admin, league.id);
   if (!settings.ready) {
@@ -1052,6 +1053,7 @@ export async function standingsFor(
         participants.map((participant) => participant.fantasyTeamId),
         closed.map((gameweek) => ({ id: gameweek.id, number: gameweek.number })),
         parts,
+        filed,
       );
     } catch (error) {
       void reportError("Lega: punti in classifica", error);

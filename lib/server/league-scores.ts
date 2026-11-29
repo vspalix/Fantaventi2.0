@@ -76,6 +76,8 @@ export async function fantasyPointsForLeague(
   gameweeks: { id: string; number: number }[],
   /** Se passata, si riempie con le voci speciali (chiave `squadra:giornata`). */
   parts?: Map<string, ScoreParts>,
+  /** Se passata, si riempie con le formazioni esistenti (chiave `squadra:giornata`) e se sono d'ufficio. */
+  filed?: Map<string, { office: boolean }>,
 ) {
   if (teamIds.length === 0 || gameweeks.length === 0) return new Map<string, number>();
   const admin = createAdminSupabase();
@@ -228,6 +230,7 @@ export async function fantasyPointsForLeague(
     const score = scoreLineup(lineup.fantasy_team_id as string, slots, stats, definition);
     const officePenalty = rules.missedLineup === "penalty" && (lineup as { origin?: string }).origin === "office";
     const key = `${lineup.fantasy_team_id as string}:${gameweekId}`;
+    filed?.set(key, { office: lineup.origin === "office" });
     points.set(key, officePenalty ? rules.missedLineupPenalty : score.total);
     // Chi prende la penalità non ha capitano, difesa né fair play in quella giornata.
     if (!officePenalty) parts?.set(key, { captain: score.captainModifier, defense: score.defenseModifier, fairPlay: score.fairPlay });

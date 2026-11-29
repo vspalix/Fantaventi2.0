@@ -9,6 +9,7 @@ import { ensureFantasyTeam, ensureProfile, getCurrentSeason, teamInLeague } from
 import { ensureLeagueTeam, listLeaguesForUser } from "@/lib/server/leagues";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { readAllChunks } from "@/lib/server/read-all";
+import { leaguesOfTeams, markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import type { RosterMarket } from "@/lib/types";
 
 const MATCH_WINDOW_MS = MATCH_CLOSE_MS;
@@ -290,7 +291,11 @@ export async function saveRoster(userId: string, email: string | undefined, team
       // La rosa è già salva: la bacheca può arrivare al giro dopo.
     }
   }
-  if (changed) await clearOpenLineups(admin, season.id, teamId, gameweek);
+  if (changed) {
+    await clearOpenLineups(admin, season.id, teamId, gameweek);
+    // La rosa decide da quando gioca chi non ha ancora schierato.
+    await markLeagueStandingsStale(await leaguesOfTeams([teamId]));
+  }
 
   return { teamId, teamName: trimmed, playerIds, appliesFrom: gameweek, gameweek, leagueId: leagueId ?? null };
 }

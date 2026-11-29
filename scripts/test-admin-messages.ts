@@ -17,7 +17,11 @@ function seed(): Tables {
       { private_league_id: "league-bar", fantasy_team_id: "team-bruno" },
     ],
     fantasy_teams: ["anna", "bruno"].map((key) => ({ id: `team-${key}`, user_id: `user-${key}` })),
-    notification_templates: [{ kind: "bonus", title: "Gol!", body: "{player} ha segnato", enabled: false }],
+    notification_templates: [
+      { kind: "bonus", title: "Gol!", body: "{player} ha segnato", enabled: false },
+      // Il sorpasso non esiste più: la riga rimasta nel database non deve ricomparire.
+      { kind: "overtake", title: "Sorpasso", body: "{opponent}", enabled: true },
+    ],
     user_notices: [],
   };
 }
@@ -68,7 +72,7 @@ export async function runAdminMessageChecks() {
     const alerts = await loadAutoAlerts();
     check(
       "Avvisi automatici: testo salvato, e quello di partenza per il resto",
-      alerts.ready && alerts.templates.map((item) => `${item.kind}:${item.enabled}`).join() === "bonus:false,overtake:true" && alerts.templates[0].title === "Gol!",
+      alerts.ready && alerts.templates.map((item) => `${item.kind}:${item.enabled}`).join() === "bonus:false" && alerts.templates[0].title === "Gol!",
       JSON.stringify(alerts.templates),
     );
 

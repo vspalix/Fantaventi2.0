@@ -2756,7 +2756,8 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 .gd-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .card .gd-title h2 { margin: 0; }
 .gd-title .text-button { margin-left: auto; padding-inline: 4px; color: var(--accent); }
-.gd-team { min-width: 0; scroll-margin-top: 90px; }
+/* La riga portata in cima resta sotto l'intestazione, anche con la tacca dell'iPhone. */
+.gd-team { min-width: 0; scroll-margin-top: calc(90px + env(safe-area-inset-top)); }
 .gd-loading { padding: 8px 0 12px; }
 
 .score-icon { flex: none; width: 18px; height: 18px; }

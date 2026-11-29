@@ -396,7 +396,7 @@ function clockDeps(): ClockDeps {
       try {
         await sendMatchAlerts(week.id, votes.map((vote) => vote.externalRef));
       } catch (error) {
-        await reportError("Avvisi di partita: bonus e sorpassi", error);
+        await reportError("Avvisi di partita: bonus", error);
       }
     },
   };

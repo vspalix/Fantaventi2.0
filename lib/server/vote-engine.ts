@@ -320,7 +320,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
     if (reason) await alertOnce({ key: `calc:${week.id}`, weekId: week.id, kind: "calc" }, `Giornata ${week.number}: calcolo non riuscito. ${reason}`);
   }
 
-  // 5. Bonus e sorpassi, solo per le letture durante il turno: la mattina dopo non avvisa nessuno.
+  // 5. Avvisi sui bonus, solo per le letture durante il turno: la mattina dopo non avvisa nessuno.
   await alertFresh(deps, fresh);
   return report;
 }

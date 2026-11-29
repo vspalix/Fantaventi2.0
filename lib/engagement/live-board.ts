@@ -1,4 +1,3 @@
-import { fantapuntiToGoals, headToHeadPairings, type GoalBand } from "@/lib/league-rules";
 import type { PlayerStat } from "@/lib/engine/calculator";
 
 export type PitchEvent = {
@@ -14,11 +13,6 @@ export type BadgeAward = {
   teamName: string;
   title: string;
   detail: string;
-};
-
-export type StandingSpot = {
-  teamId: string;
-  points: number;
 };
 
 const EVENT_WEIGHT: Record<string, number> = {
@@ -66,21 +60,37 @@ export function isBonusEvent(label: string) {
   return BONUS_LABELS.has(label.replace(/^\d+ /, ""));
 }
 
-export type BonusAlert = { key: string; userId: string; playerId: string; playerName: string; label: string };
+export type BonusAlert = {
+  /** Una chiave per ogni bonus: se sono tutti già segnati l'avviso non riparte. */
+  keys: string[];
+  userId: string;
+  playerId: string;
+  playerName: string;
+  /** Tutti i bonus del calciatore, per esempio «gol e assist». */
+  label: string;
+};
+
+const LIST = new Intl.ListFormat("it-IT", { style: "long", type: "conjunction" });
 
 /**
- * Un avviso per persona e bonus: chi ha lo stesso calciatore titolare in più squadre ne riceve uno solo.
- * key evita di rimandarlo ai giri successivi.
+ * Un avviso per persona e calciatore, con tutti i suoi bonus insieme: chi lo ha titolare
+ * in più squadre ne riceve uno solo.
  */
 export function bonusAlerts(gameweekId: string, lineups: { userId: string; events: PitchEvent[] }[]): BonusAlert[] {
-  const alerts = new Map<string, BonusAlert>();
+  const found = new Map<string, { userId: string; playerId: string; playerName: string; labels: Set<string> }>();
   for (const { userId, events } of lineups) {
     for (const event of events) {
-      const key = `bonus:${gameweekId}:${userId}:${event.playerId}:${event.label}`;
-      if (!alerts.has(key)) alerts.set(key, { key, userId, playerId: event.playerId, playerName: event.playerName, label: event.label });
+      const owner = `${userId}:${event.playerId}`;
+      const entry = found.get(owner) ?? { userId, playerId: event.playerId, playerName: event.playerName, labels: new Set<string>() };
+      entry.labels.add(event.label);
+      found.set(owner, entry);
     }
   }
-  return [...alerts.values()];
+  return [...found.values()].map(({ labels, ...entry }) => ({
+    ...entry,
+    keys: [...labels].map((label) => `bonus:${gameweekId}:${entry.userId}:${entry.playerId}:${label}`),
+    label: LIST.format(labels),
+  }));
 }
 
 export function heavyMalus(stat: PlayerStat) {
@@ -133,46 +143,4 @@ export function awardBadges(rows: { teamId: string; teamName: string; benchBonus
     });
   }
   return awards;
-}
-
-/** Chi era davanti e adesso è dietro. Partire alla pari non è un sorpasso. */
-export function overtakes(before: StandingSpot[], after: StandingSpot[]) {
-  const previous = new Map(before.map((row) => [row.teamId, row.points]));
-  const moves: { teamId: string; byTeamId: string }[] = [];
-  for (const row of after) {
-    const was = previous.get(row.teamId);
-    if (was === undefined) continue;
-    // Se a superare sono in più, si nomina chi ha più punti.
-    let passer: StandingSpot | null = null;
-    for (const other of after) {
-      const otherWas = previous.get(other.teamId);
-      if (otherWas === undefined || otherWas >= was || other.points <= row.points) continue;
-      if (!passer || other.points > passer.points) passer = other;
-    }
-    if (passer) moves.push({ teamId: row.teamId, byTeamId: passer.teamId });
-  }
-  return moves;
-}
-
-export function h2hFlips(
-  teamIds: string[],
-  weekNumber: number,
-  before: Map<string, number>,
-  after: Map<string, number>,
-  bands?: readonly GoalBand[],
-) {
-  const score = (points: number) => (bands && bands.length > 0 ? fantapuntiToGoals(points, bands) : points);
-  const flips: { winner: string; loser: string }[] = [];
-  for (const pair of headToHeadPairings(teamIds, weekNumber).pairs) {
-    const beforeHome = score(before.get(pair.home) ?? 0);
-    const beforeAway = score(before.get(pair.away) ?? 0);
-    const afterHome = score(after.get(pair.home) ?? 0);
-    const afterAway = score(after.get(pair.away) ?? 0);
-    const beforeLeader = beforeHome === beforeAway ? null : beforeHome > beforeAway ? pair.home : pair.away;
-    const afterLeader = afterHome === afterAway ? null : afterHome > afterAway ? pair.home : pair.away;
-    if (beforeLeader && afterLeader && beforeLeader !== afterLeader) {
-      flips.push({ winner: afterLeader, loser: beforeLeader });
-    }
-  }
-  return flips;
 }

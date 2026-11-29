@@ -1,6 +1,7 @@
 import { explainScore, type ScoreAudit } from "@/lib/engine/score-audit";
 import { compactFromAudit, type CompactPlayer } from "@/lib/lineups/compact-sheet";
 import { weekScoreMode } from "@/lib/league-rules";
+import { adjustmentOf } from "@/lib/point-adjustments";
 import { projectLiveScore, scoreLineup, type LineupSlotInput, type PlayerStat, type RulesetDefinition } from "@/lib/engine/calculator";
 import { loadProvisionalVotes, withProvisionalVotes } from "@/lib/server/provisional-votes";
 import type { PlayerRole } from "@/lib/types";
@@ -188,6 +189,8 @@ async function openWeekAudit(
   // Partite rinviate o sospese: gli stessi calciatori fermi che usa la classifica.
   const held = (await heldClubsByWeek([gameweekId])).get(gameweekId);
   holdPlayers(auditStats, [...lineupByTeam.values()].flatMap(slotsOf), clubs, held);
+  // Le correzioni valgono solo sul calcolo ufficiale.
+  const correctionOf = (teamId: string) => (official ? adjustmentOf(rules.pointAdjustments, teamId, gameweekNumber) : { points: 0, reason: "" });
   const totalOf = (teamId: string) => {
     const lineupId = lineupByTeam.get(teamId);
     if (!lineupId) return 0;
@@ -195,7 +198,7 @@ async function openWeekAudit(
     const score = mode === "provisional"
       ? projectLiveScore(teamId, gameweekId, slots, auditStats, definition)
       : scoreLineup(teamId, slots, stats, definition);
-    return score.total;
+    return Math.round((score.total + correctionOf(teamId).points) * 100) / 100;
   };
   const totals = teamIds.map((teamId) => ({
     fantasyTeamId: teamId,
@@ -262,6 +265,7 @@ async function openWeekAudit(
       goalBands,
       totals,
       storedTotal: storedByTeam.get(teamId) ?? null,
+      correction: correctionOf(teamId),
     });
   };
   return { namesByTeam, lineupByTeam, explainTeam };
@@ -290,6 +294,7 @@ export type CompactSheet = {
     fairPlay: number;
     defense: number;
     defenseOn: boolean;
+    correction: number;
   };
 };
 
@@ -309,6 +314,7 @@ export async function loadCompactSheets(userId: string, leagueId: string, gamewe
         fairPlay: audit.sum.fairPlay,
         defense: audit.sum.defense,
         defenseOn: audit.modifiers.defense.enabled,
+        correction: audit.sum.correction,
       },
     });
   }

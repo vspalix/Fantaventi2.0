@@ -77,6 +77,9 @@ export type ScoreAudit = {
     fairPlay: number;
     defense: number;
     reserve: number;
+    /** Punti dati o tolti dall'admin, già compresi nel totale. */
+    correction: number;
+    correctionNote: string;
     total: number;
     storedTotal: number | null;
     delta: number | null;
@@ -190,8 +193,10 @@ export function explainScore(input: {
   matchFinished: ReadonlySet<string>;
   ranking: LeagueRules["ranking"];
   goalBands?: readonly GoalBand[];
+  /** Totali di tutte le squadre della lega, correzioni comprese. */
   totals: Totals[];
   storedTotal: number | null;
+  correction?: { points: number; reason: string };
 }): ScoreAudit {
   const { slots, stats, definition } = input;
   const projection = input.mode === "provisional";
@@ -316,9 +321,12 @@ export function explainScore(input: {
     : `${played.unfilledHoles} cambi non fatti e ${shortfall} slot scoperti, ${emptyUnit} punti ciascuno.`;
 
   const storedTotal = input.storedTotal;
+  // Il totale salvato è quello del solo calcolo: la correzione non è uno scarto.
   const delta = storedTotal == null ? null : round2(score.total - storedTotal);
+  const correction = input.correction?.points ?? 0;
+  const total = correction === 0 ? score.total : round2(score.total + correction);
   const bands = input.ranking === "head_to_head" ? input.goalBands ?? [] : [];
-  const fixture = fixtureFor(input.fantasyTeamId, input.teamName, input.gameweekNumber, input.ranking, input.totals, score.total, bands);
+  const fixture = fixtureFor(input.fantasyTeamId, input.teamName, input.gameweekNumber, input.ranking, input.totals, total, bands);
 
   return {
     fantasyTeamId: input.fantasyTeamId,
@@ -366,7 +374,9 @@ export function explainScore(input: {
       fairPlay: score.fairPlay,
       defense: score.defenseModifier,
       reserve: score.reservePoints,
-      total: score.total,
+      correction,
+      correctionNote: correction === 0 ? "" : input.correction?.reason ?? "",
+      total,
       storedTotal,
       delta,
     },

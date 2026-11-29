@@ -179,6 +179,7 @@ export function TeamDetail({ audit }: { audit: ScoreAudit }) {
         {sum.reserve !== 0 || holes > 0 ? (
           <Sum name="Posti vuoti" note={holes > 0 ? `${holes} × ${number(reserve.unit)}` : italian(reserve.note)} value={sum.reserve} />
         ) : null}
+        {sum.correction !== 0 ? <Sum name="Correzione admin" note={sum.correctionNote} value={sum.correction} /> : null}
         <li className="td-total">
           <span>Totale</span>
           <strong>{number(sum.total)}</strong>
@@ -188,7 +189,7 @@ export function TeamDetail({ audit }: { audit: ScoreAudit }) {
       {swaps.length > 0 ? (
         <p className="td-note">Cambi: {swaps.map((step) => `${step.entrantName} per ${step.starterName}`).join(" · ")}.</p>
       ) : null}
-      {sum.storedTotal != null && sum.delta !== 0 ? <p className="td-note">Totale salvato in classifica: {number(sum.storedTotal)}.</p> : null}
+      {sum.storedTotal != null && sum.delta !== 0 ? <p className="td-note">Totale salvato in classifica: {number(sum.storedTotal + sum.correction)}.</p> : null}
       {fixture.kind !== "sum" ? <p className="td-note">{italian(fixture.note)}</p> : null}
       {legend.size > 0 ? (
         <LegendBox>

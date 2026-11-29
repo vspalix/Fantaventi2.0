@@ -1,6 +1,7 @@
 import { scoreLineup, type LineupSlotInput, type PlayerStat, type RulesetDefinition } from "@/lib/engine/calculator";
 import { holdPlayers, isHeldMatch } from "@/lib/server/held-lineup";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { applyAdjustments } from "@/lib/point-adjustments";
 import { waitingWeek } from "@/lib/late-entry";
 import { leagueDefinitions } from "@/lib/server/league-settings";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
@@ -265,7 +266,8 @@ export async function fantasyPointsForLeague(
       }
     }
   }
-  return points;
+  // Per ultime le correzioni dell'admin: valgono sopra qualunque calcolo.
+  return applyAdjustments(points, rules.pointAdjustments, gameweeks);
 }
 
 export async function heldClubsByWeek(gameweekIds: string[]) {

@@ -327,7 +327,7 @@ export async function createLeague(
     throw new Error("Il nome della lega deve avere tra 2 e 40 caratteri.");
   }
   // Una lega nuova non ha giornate passate con regole diverse, né medie da conservare.
-  const rules = { ...parseLeagueRules(rulesInput), scoringHistory: [], lateEntryKept: [] };
+  const rules = { ...parseLeagueRules(rulesInput), scoringHistory: [], lateEntryKept: [], pointAdjustments: [] };
 
   const admin = createAdminSupabase();
   await ensureProfile(admin, userId, email);
@@ -854,9 +854,10 @@ export async function updateLeague(
     checkpoints: input.rules.checkpoints ?? current.checkpoints,
   }, input.rules.format ?? current.format) : null;
   if (rules) {
-    // Lo storico dei bonus e le medie conservate li scrive solo il server: quelli della richiesta non contano.
+    // Storico dei bonus, medie conservate e correzioni li scrive solo il server: quelli della richiesta non contano.
     rules.scoringHistory = current.scoringHistory;
     rules.lateEntryKept = current.lateEntryKept;
+    rules.pointAdjustments = current.pointAdjustments;
     if (rules.enrollment === "closed" && detail.participants.length > (rules.maxMembers ?? 0)) {
       throw httpError(`Nella lega ci sono già ${detail.participants.length} squadre: i posti non possono essere di meno.`, 409);
     }

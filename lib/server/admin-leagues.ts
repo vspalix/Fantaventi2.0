@@ -5,7 +5,11 @@ import {
   canUndo,
   interventionList,
   LEAGUE_ACTIONS,
+  lineupSignature,
+  lineupWeeks,
   pickCurrentWeek,
+  pickOfSlots,
+  weekScored,
   type DirectoryLeague,
   type InterventionDetail,
   type InterventionRow,
@@ -14,15 +18,21 @@ import {
   type LeagueState,
   type LeagueTeam,
   type LeagueWeek,
+  type LineupDraft,
+  type LineupSnapshot,
 } from "@/lib/admin-leagues";
+import { randomUUID } from "node:crypto";
+import { autoLineup, carryLineup, lineupSaveIssue } from "@/lib/formations";
+import { adjustmentIssue, adjustmentOf, parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
 import { parseLeagueRules } from "@/lib/league-rules";
 import { publicHandle } from "@/lib/public-name";
 import { loadAdminLeagues } from "@/lib/server/admin-area";
 import { writeAdminAudit } from "@/lib/server/audit";
-import { getCurrentSeason } from "@/lib/server/catalog";
+import { getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
 import { reportIfTechnical } from "@/lib/server/error-report";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { fantasyPointsForLeague } from "@/lib/server/league-scores";
+import { scoreOfficialGameweek } from "@/lib/server/live-score";
 import { removeParticipant, updateLeague } from "@/lib/server/leagues";
 import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -209,12 +219,64 @@ async function readHistory(admin: Admin, leagueId: string): Promise<{ rows: Inte
   }
 }
 
-function stateOf(league: LeagueRecord, delegateIds: string[], teams: { id: string; userId: string }[]): LeagueState {
+async function stateOf(
+  admin: Admin,
+  league: LeagueRecord,
+  delegateIds: string[],
+  teams: { id: string; userId: string }[],
+  history: InterventionRow[],
+): Promise<LeagueState> {
+  const lineups: Record<string, string> = {};
+  const entered = history.filter((row) => row.action === LEAGUE_ACTIONS.lineup && row.detail.fantasyTeamId && row.detail.gameweekId);
+  if (entered.length > 0) {
+    const weeks = await admin.from("gameweeks").select("id, status").in("id", [...new Set(entered.map((row) => row.detail.gameweekId as string))]);
+    if (weeks.error) throw new Error(weeks.error.message);
+    // A giornata definitiva la formazione non si tocca più.
+    const open = new Set((weeks.data ?? []).filter((week) => week.status !== "final").map((week) => week.id as string));
+    for (const row of entered) {
+      const key = `${row.detail.fantasyTeamId}:${row.detail.gameweekId}`;
+      if (key in lineups || !open.has(row.detail.gameweekId as string)) continue;
+      const current = await readLineup(admin, row.detail.fantasyTeamId as string, row.detail.gameweekId as string);
+      if (current) lineups[key] = lineupSignature(pickOfSlots(current.slots));
+    }
+  }
   return {
     joinCode: String(league.join_code),
     delegateIds,
     memberTeamIds: teams.map((team) => team.id),
     memberUserIds: teams.map((team) => team.userId),
+    adjustmentIds: parseLeagueRules(league.settings, league.competition_format).pointAdjustments.map((item) => item.id),
+    lineups,
+  };
+}
+
+async function readLineup(admin: Admin, teamId: string, gameweekId: string): Promise<(LineupSnapshot & { id: string }) | null> {
+  const found = await admin
+    .from("lineups")
+    .select("id, origin, status, saved_at")
+    .eq("fantasy_team_id", teamId)
+    .eq("gameweek_id", gameweekId)
+    .maybeSingle();
+  if (found.error) throw new Error(found.error.message);
+  if (!found.data) return null;
+  const slots = await admin
+    .from("lineup_slots")
+    .select("player_id, is_captain, is_vice_captain, is_starter, slot_order")
+    .eq("lineup_id", found.data.id as string)
+    .order("slot_order");
+  if (slots.error) throw new Error(slots.error.message);
+  return {
+    id: String(found.data.id),
+    origin: found.data.origin === "office" ? "office" : "user",
+    status: String(found.data.status ?? "locked"),
+    savedAt: (found.data.saved_at as string | null) ?? null,
+    slots: (slots.data ?? []).map((slot) => ({
+      playerId: slot.player_id as string,
+      captain: Boolean(slot.is_captain),
+      vice: Boolean(slot.is_vice_captain),
+      starter: slot.is_starter !== false,
+      order: Number(slot.slot_order ?? 0),
+    })),
   };
 }
 
@@ -280,7 +342,7 @@ export async function loadLeaguePage(leagueId: string): Promise<LeaguePageData |
     teams: rows,
     week,
     weeks: allWeeks.filter((item) => item.number >= from && item.number <= to),
-    interventions: interventionList(history.rows, stateOf(league, delegateIds, teams)),
+    interventions: interventionList(history.rows, await stateOf(admin, league, delegateIds, teams, history.rows)),
     historyReady: history.ready,
   };
 }
@@ -300,10 +362,12 @@ export async function loadLeagueWeekPoints(leagueId: string, gameweekId: string)
   if (!week.data) throw httpError("Giornata non trovata in questa stagione.", 404);
   const teamIds = await leagueTeamIds(admin, leagueId);
   const points = await fantasyPointsForLeague(leagueId, String(league.season_id), teamIds, [{ id: gameweekId, number: Number(week.data.number) }]);
+  const { pointAdjustments } = parseLeagueRules(league.settings, league.competition_format);
   return {
     scores: teamIds.flatMap((teamId) => {
       const total = points.get(`${teamId}:${gameweekId}`);
-      return total === undefined ? [] : [{ fantasyTeamId: teamId, total }];
+      if (total === undefined) return [];
+      return [{ fantasyTeamId: teamId, total, correction: adjustmentOf(pointAdjustments, teamId, Number(week.data!.number)).points }];
     }),
   };
 }
@@ -346,7 +410,7 @@ async function undoIntervention(adminId: string, leagueId: string, entryId: stri
     throw httpError("Questo intervento è già stato annullato.", 409);
   }
   const current = await readCurrent(admin, leagueId);
-  if (!canUndo(entry, stateOf(current.league, current.delegateIds, current.teams))) {
+  if (!canUndo(entry, await stateOf(admin, current.league, current.delegateIds, current.teams, history.rows.filter((row) => row.id === entryId)))) {
     throw httpError("Nel frattempo le cose sono cambiate: non si può più annullare.", 409);
   }
   const { detail } = entry;
@@ -360,6 +424,10 @@ async function undoIntervention(adminId: string, leagueId: string, entryId: stri
       if (restored.error.code === "23505") throw httpError("Il vecchio codice ora è di un'altra lega.", 409);
       throw new Error(restored.error.message);
     }
+  } else if (entry.action === LEAGUE_ACTIONS.points) {
+    await writeAdjustments(admin, current.league, (list) => list.filter((item) => item.id !== detail.adjustmentId));
+  } else if (entry.action === LEAGUE_ACTIONS.lineup) {
+    await restoreLineup(admin, detail.fantasyTeamId as string, detail.gameweekId as string, detail.before ?? null);
   } else {
     await restoreTeam(admin, leagueId, detail.fantasyTeamId as string);
     if (detail.wasAdmin && detail.userId) await updateLeague(adminId, leagueId, { grantDelegateUserId: detail.userId });
@@ -370,6 +438,169 @@ async function undoIntervention(adminId: string, leagueId: string, entryId: stri
     targetId: leagueId,
     detail: { of: entryId },
   });
+}
+
+/** Cambia solo le correzioni: le altre impostazioni della lega restano scritte com'erano. */
+async function writeAdjustments(admin: Admin, league: LeagueRecord, change: (list: PointAdjustment[]) => PointAdjustment[]) {
+  const settings = league.settings && typeof league.settings === "object" ? league.settings as Record<string, unknown> : {};
+  const next = change(parsePointAdjustments(settings.pointAdjustments));
+  const saved = await admin.from("private_leagues").update({ settings: { ...settings, pointAdjustments: next } }).eq("id", String(league.id));
+  if (saved.error) throw new Error(saved.error.message);
+}
+
+/** La squadra e la giornata su cui si interviene: tutte e due di questa lega. */
+async function readTarget(admin: Admin, league: LeagueRecord, teams: { id: string; name: string }[], teamId: string, gameweekId: string) {
+  const team = teams.find((item) => item.id === teamId);
+  if (!team) throw httpError("Quella squadra non è nella lega.", 404);
+  const found = await admin
+    .from("gameweeks")
+    .select("id, number, status, deadline_at")
+    .eq("id", gameweekId)
+    .eq("season_id", league.season_id as string)
+    .maybeSingle();
+  if (found.error) throw new Error(found.error.message);
+  if (!found.data) throw httpError("Giornata non trovata in questa stagione.", 404);
+  const week = toWeek(found.data);
+  const from = Number(league.start_matchday ?? 1) || 1;
+  const to = Number(league.end_matchday ?? 38) || 38;
+  if (week.number < from || week.number > to) throw httpError("Questa giornata non fa parte della lega.", 409);
+  return { team, week };
+}
+
+/** Come `readTarget`, con i controlli in più per toccare una formazione. */
+async function readLineupTarget(admin: Admin, league: LeagueRecord, teams: { id: string; name: string }[], teamId: string, gameweekId: string) {
+  const target = await readTarget(admin, league, teams, teamId, gameweekId);
+  if (target.week.status === "final") throw httpError("La giornata è definitiva: la formazione non si cambia più. Puoi correggere il punteggio.", 409);
+  if (lineupWeeks([target.week], Date.now()).length === 0) throw httpError("La giornata è ancora aperta: la formazione la salva il giocatore.", 409);
+  const shared = await admin.from("private_league_members").select("private_league_id").eq("fantasy_team_id", teamId);
+  if (shared.error) throw new Error(shared.error.message);
+  if ((shared.data ?? []).length > 1) throw httpError("Questa squadra gioca in più leghe: da qui non si può cambiare.", 409);
+  return target;
+}
+
+/** La rosa di una squadra in una giornata, con le stesse regole di quando salva il giocatore. */
+async function rosterOfTeam(admin: Admin, seasonId: string, teamId: string, matchday: number) {
+  const [catalog, stints] = await Promise.all([
+    loadCatalog(seasonId),
+    admin.from("roster_stints").select("player_id, active_from_gameweek, active_until_gameweek").eq("fantasy_team_id", teamId),
+  ]);
+  if (stints.error) throw new Error(stints.error.message);
+  const byId = new Map(catalog.players.map((player) => [player.id, player]));
+  const seen = new Set<string>();
+  return (stints.data ?? []).flatMap((stint) => {
+    const from = Number(stint.active_from_gameweek);
+    const until = stint.active_until_gameweek == null ? null : Number(stint.active_until_gameweek);
+    const player = byId.get(stint.player_id as string);
+    if (!player || seen.has(player.id) || from > matchday || (until !== null && until < matchday)) return [];
+    seen.add(player.id);
+    return [player];
+  });
+}
+
+/** La formazione da cui partire: quella già scritta per la giornata, l'ultima precedente, oppure una proposta. */
+export async function loadLineupDraft(leagueId: string, teamId: string, gameweekId: string): Promise<LineupDraft> {
+  const admin = createAdminSupabase();
+  const { league, teams } = await readCurrent(admin, leagueId);
+  const { week } = await readLineupTarget(admin, league, teams, teamId, gameweekId);
+  const roster = await rosterOfTeam(admin, String(league.season_id), teamId, week.number);
+  if (roster.length === 0) throw httpError("Questa squadra non ha una rosa in questa giornata.", 409);
+
+  let source: LineupDraft["source"] = "auto";
+  let sourceMatchday: number | null = null;
+  let base = await readLineup(admin, teamId, week.id);
+  if (base) source = base.origin === "office" ? "office" : "saved";
+  else {
+    const earlier = await admin.from("gameweeks").select("id, number").eq("season_id", league.season_id as string).lt("number", week.number);
+    if (earlier.error) throw new Error(earlier.error.message);
+    const numbers = new Map((earlier.data ?? []).map((row) => [row.id as string, Number(row.number)]));
+    const previous = numbers.size === 0
+      ? { data: [], error: null }
+      : await admin.from("lineups").select("gameweek_id").eq("fantasy_team_id", teamId).in("gameweek_id", [...numbers.keys()]);
+    if (previous.error) throw new Error(previous.error.message);
+    const latest = (previous.data ?? []).map((row) => row.gameweek_id as string).sort((left, right) => numbers.get(right)! - numbers.get(left)!)[0];
+    if (latest) {
+      base = await readLineup(admin, teamId, latest);
+      if (base) {
+        source = "previous";
+        sourceMatchday = numbers.get(latest) ?? null;
+      }
+    }
+  }
+  // Riportata sulla rosa di quella giornata: chi non c'è più esce, e nessuno resta fuori.
+  const carried = base ? carryLineup(roster, pickOfSlots(base.slots)) : null;
+  const pick = carried ?? autoLineup(roster);
+  if (!pick) throw httpError("Con questa rosa non si compone una formazione.", 409);
+  if (!carried) {
+    source = "auto";
+    sourceMatchday = null;
+  }
+  return {
+    gameweekId: week.id,
+    matchday: week.number,
+    roster: roster.map((player) => ({ id: player.id, name: player.fullName, role: player.role, club: player.clubShort || player.clubName })),
+    pick: { playerIds: pick.playerIds, benchIds: pick.benchIds, captainId: pick.captainId, viceId: pick.viceId },
+    source,
+    sourceMatchday,
+  };
+}
+
+async function replaceSlots(admin: Admin, lineupId: string, slots: LineupSnapshot["slots"]) {
+  const removed = await admin.from("lineup_slots").delete().eq("lineup_id", lineupId);
+  if (removed.error) throw new Error(removed.error.message);
+  if (slots.length === 0) return;
+  const inserted = await admin.from("lineup_slots").insert(slots.map((slot) => ({
+    lineup_id: lineupId,
+    player_id: slot.playerId,
+    is_captain: slot.captain,
+    is_vice_captain: slot.vice,
+    is_starter: slot.starter,
+    slot_order: slot.order,
+  })));
+  if (inserted.error) throw new Error(inserted.error.message);
+}
+
+/** Scrive la formazione di una squadra. Se i calciatori non entrano, rimette quelli di prima. */
+async function writeLineup(admin: Admin, teamId: string, gameweekId: string, next: LineupSnapshot) {
+  const before = await readLineup(admin, teamId, gameweekId);
+  const row = { origin: next.origin, status: next.status, saved_at: next.savedAt };
+  const id = before?.id ?? randomUUID();
+  const saved = before
+    ? await admin.from("lineups").update(row).eq("id", id)
+    : await admin.from("lineups").insert({ id, fantasy_team_id: teamId, gameweek_id: gameweekId, ...row });
+  if (saved.error) throw new Error(saved.error.message);
+  try {
+    await replaceSlots(admin, id, next.slots);
+  } catch (error) {
+    // Una formazione vuota varrebbe zero: si torna com'era.
+    if (before) await replaceSlots(admin, id, before.slots);
+    else await admin.from("lineups").delete().eq("id", id);
+    throw error;
+  }
+}
+
+/** A giornata calcolata, i punteggi salvati di quella squadra vanno rifatti. */
+async function rescoreTeam(admin: Admin, teamId: string, gameweekId: string) {
+  const week = await admin.from("gameweeks").select("status").eq("id", gameweekId).maybeSingle();
+  if (week.error) throw new Error(week.error.message);
+  if (!weekScored(String(week.data?.status ?? ""))) return;
+  await scoreOfficialGameweek(gameweekId, { allowRewrite: true, teamIds: [teamId] });
+}
+
+async function restoreLineup(admin: Admin, teamId: string, gameweekId: string, before: LineupSnapshot | null) {
+  if (before) await writeLineup(admin, teamId, gameweekId, before);
+  else {
+    const current = await readLineup(admin, teamId, gameweekId);
+    if (current) {
+      await replaceSlots(admin, current.id, []);
+      const removed = await admin.from("lineups").delete().eq("id", current.id);
+      if (removed.error) throw new Error(removed.error.message);
+    }
+    for (const table of ["team_gameweek_scores", "lineup_player_scores"]) {
+      const cleared = await admin.from(table).delete().eq("fantasy_team_id", teamId).eq("gameweek_id", gameweekId);
+      if (cleared.error) throw new Error(cleared.error.message);
+    }
+  }
+  await rescoreTeam(admin, teamId, gameweekId);
 }
 
 export async function runLeagueAction(adminId: string, leagueId: string, action: LeagueAction) {
@@ -409,6 +640,58 @@ export async function runLeagueAction(adminId: string, leagueId: string, action:
     if (wasAdmin) await updateLeague(adminId, leagueId, { revokeDelegateUserId: team.userId });
     await removeParticipant(adminId, leagueId, team.id);
     return record(LEAGUE_ACTIONS.expel, { fantasyTeamId: team.id, teamName: team.name, userId: team.userId, wasAdmin });
+  }
+  if (action.type === "points") {
+    const issue = adjustmentIssue(action.points, action.reason);
+    if (issue) throw httpError(issue, 400);
+    const { team, week } = await readTarget(admin, league, teams, action.fantasyTeamId, action.gameweekId);
+    if (!weekScored(week.status)) throw httpError("Si corregge solo una giornata già calcolata.", 409);
+    const counted = await fantasyPointsForLeague(leagueId, String(league.season_id), teams.map((item) => item.id), [{ id: week.id, number: week.number }]);
+    if (!counted.has(`${team.id}:${week.id}`)) throw httpError("In quella giornata la squadra non ha un punteggio da correggere.", 409);
+    const adjustment = { id: randomUUID(), teamId: team.id, matchday: week.number, points: Number(action.points), reason: action.reason.trim() };
+    await writeAdjustments(admin, league, (list) => [...list, adjustment]);
+    return record(LEAGUE_ACTIONS.points, {
+      fantasyTeamId: team.id,
+      teamName: team.name,
+      matchday: week.number,
+      gameweekId: week.id,
+      adjustmentId: adjustment.id,
+      points: adjustment.points,
+      reason: adjustment.reason,
+    });
+  }
+  if (action.type === "lineup") {
+    const { team, week } = await readLineupTarget(admin, league, teams, action.fantasyTeamId, action.gameweekId);
+    const roster = await rosterOfTeam(admin, String(league.season_id), team.id, week.number);
+    const playerIds = [...new Set(Array.isArray(action.playerIds) ? action.playerIds : [])];
+    const benchIds = [...new Set(Array.isArray(action.benchIds) ? action.benchIds : [])].filter((id) => !playerIds.includes(id));
+    const pick = { playerIds, benchIds, captainId: action.captainId, viceId: action.viceId };
+    // Le stesse regole di quando salva il giocatore.
+    const issue = lineupSaveIssue(roster, pick);
+    if (issue) throw httpError(issue, 400);
+    const before = await readLineup(admin, team.id, week.id);
+    await writeLineup(admin, team.id, week.id, {
+      origin: "user",
+      status: "locked",
+      savedAt: new Date().toISOString(),
+      slots: [...playerIds, ...benchIds].map((playerId, index) => ({
+        playerId,
+        starter: index < playerIds.length,
+        captain: playerId === pick.captainId,
+        vice: playerId === pick.viceId,
+        order: index < playerIds.length ? index + 1 : index - playerIds.length + 1,
+      })),
+    });
+    // L'intervento si scrive prima del ricalcolo: se questo non riesce, resta comunque annullabile.
+    await record(LEAGUE_ACTIONS.lineup, {
+      fantasyTeamId: team.id,
+      teamName: team.name,
+      matchday: week.number,
+      gameweekId: week.id,
+      before: before ? { origin: before.origin, status: before.status, savedAt: before.savedAt, slots: before.slots } : null,
+      after: lineupSignature(pick),
+    });
+    return rescoreTeam(admin, team.id, week.id);
   }
   throw httpError("Intervento non riconosciuto.", 400);
 }

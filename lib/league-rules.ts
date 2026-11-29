@@ -1,5 +1,6 @@
 import type { RulesetDefinition } from "@/lib/engine/calculator";
 import { parseScoringHistory, type ScoringChange } from "@/lib/scoring-history";
+import { parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
 
 export const BONUS_FIELDS = [
   { key: "goal", label: "Gol", fallback: 3 },
@@ -75,6 +76,8 @@ export type LeagueRules = {
   scoringHistory: ScoringChange[];
   /** Squadre già dentro quando le iscrizioni sono state chiuse a lega iniziata. Lo scrive solo il server. */
   lateEntryKept: string[];
+  /** Punteggi corretti dall'admin (`lib/point-adjustments.ts`). Li scrive solo il server. */
+  pointAdjustments: PointAdjustment[];
 };
 
 /** `from` e `to` sono le giornate della lega: nelle fasi la coppa prende le ultime. */
@@ -134,6 +137,7 @@ export const DEFAULT_LEAGUE_RULES: LeagueRules = {
   goalBands: DEFAULT_GOAL_BANDS.map((band) => ({ ...band })),
   scoringHistory: [],
   lateEntryKept: [],
+  pointAdjustments: [],
 };
 
 function captainMultiplierOf(value: unknown): 1 | 1.5 | 2 {
@@ -281,6 +285,7 @@ export function parseLeagueRules(value: unknown, formatOverride?: unknown): Leag
     lateEntryKept: Array.isArray(source.lateEntryKept)
       ? [...new Set(source.lateEntryKept.filter((item): item is string => typeof item === "string"))]
       : [],
+    pointAdjustments: parsePointAdjustments(source.pointAdjustments),
   };
 }
 

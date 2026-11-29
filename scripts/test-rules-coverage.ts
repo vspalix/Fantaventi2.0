@@ -1,5 +1,5 @@
 import { parseFantacalcioIndisponibili } from "@/lib/availability-providers/fantacalcio";
-import { scoreLineup, type PlayerStat, type RulesetDefinition } from "@/lib/engine/calculator";
+import { projectLiveScore, scoreLineup, type PlayerStat, type RulesetDefinition } from "@/lib/engine/calculator";
 import { compactFromAudit, eventsFromAudit, eventsFromLines } from "@/lib/lineups/compact-sheet";
 import { eventLines, explainScore, type AuditPlayer } from "@/lib/engine/score-audit";
 import {
@@ -398,7 +398,18 @@ export function runRulesCoverage() {
   };
   add("Capitano e vice hanno ognuno il suo segno", marksOf(6, "official") === "C:m1,V:m2", marksOf(6, "official"));
   add("Il vice che fa da capitano mostra solo la C", marksOf(null, "official") === "C:m2", marksOf(null, "official"));
-  add("La proiezione non assegna né capitano né vice", marksOf(6, "provisional") === "", marksOf(6, "provisional"));
+  add("In diretta si vedono capitano e vice scelti", marksOf(6, "provisional") === "C:m1,V:m2", marksOf(6, "provisional"));
+  add("In diretta, capitano senza voto: la C passa al vice", marksOf(null, "provisional") === "C:m2", marksOf(null, "provisional"));
+  const carded = (captain: Partial<PlayerStat> | null) => {
+    const stats = new Map(SHAPE.map(([id, role]) => [id, row(id, role, id === "m2" ? { yellowCards: 1 } : {})]));
+    if (captain) stats.set("m1", row("m1", "MID", captain)); else stats.delete("m1");
+    const slots = SHAPE.map(([id, role]) => ({ playerId: id, role, isCaptain: id === "m1", isVice: id === "m2" }));
+    const live = projectLiveScore("rosa", "gw", slots, stats, RULES);
+    return `${live.players.filter((item) => item.malusFactor === 2).map((item) => `${item.playerId}:${item.playerPoints}`).join()}|${live.captainModifier}`;
+  };
+  add("In diretta il malus del capitano è raddoppiato, senza fascia", carded({ yellowCards: 1 }) === "m1:5|0", carded({ yellowCards: 1 }));
+  add("In diretta il vice prende il doppio malus solo se il capitano è senza voto", carded({ voto: null }) === "m2:5|0", carded({ voto: null }));
+  add("In diretta, capitano ancora senza notizie: nessun raddoppio", carded(null) === "|0", carded(null));
 
   return {
     passed: cases.filter((item) => item.pass).length,

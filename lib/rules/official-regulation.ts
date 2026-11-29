@@ -19,14 +19,6 @@ export function buildOfficialRegulation(leagueName: string, rules: LeagueRules) 
     return `| ${field.label} | ${signed(value)} | ${note} |`;
   }).join("\n");
 
-  const defense = rules.defenseEnabled
-    ? "In questa lega il modificatore difesa è **attivo**."
-    : "In questa lega il modificatore difesa è **spento**.";
-  const captain = !rules.captainEnabled
-    ? "Il bonus capitano è **spento**: né fascia né moltiplicatore."
-    : rules.captainMultiplier === 1
-      ? "Il capitano prende la **fascia sul voto** pubblicato."
-      : `Il capitano moltiplica i propri fantapunti per **${rules.captainMultiplier.toLocaleString("it-IT")}**. La fascia sul voto non si somma.`;
   const forgotten = rules.missedLineup === "penalty"
     ? `Chi non invia la formazione prende **${rules.missedLineupPenalty}** punti in quella giornata, al posto della rosa.`
     : "Chi non invia la formazione riceve d'ufficio l'ultima formazione inviata. Alla prima giornata, se non ne ha ancora una, il sistema schiera la rosa in ordine alfabetico: gli 11 titolari di un modulo ammesso e la panchina, entrambi dalla A alla Z.";
@@ -44,12 +36,52 @@ export function buildOfficialRegulation(leagueName: string, rules: LeagueRules) 
     : "Vale anche per chi ha la partita rinviata o sospesa: in questa lega è **S.V.** (punto 13).";
   const heldLive = six ? " Il 6 politico dei rinviati si vede e si somma già in diretta." : "";
   const heldScore = six ? " Il 6 politico dà fantavoto 6." : "";
+  // Capitano: il testo racconta solo il modo scelto dalla lega (spento, fascia sul voto o moltiplicatore).
+  const band = rules.captainEnabled && rules.captainMultiplier === 1;
+  const reward = band ? "la fascia" : "il moltiplicatore";
+  const captainValue = !rules.captainEnabled
+    ? "In questa lega il bonus capitano è **spento**: né fascia né moltiplicatore."
+    : band
+      ? `Il capitano prende la **fascia sul voto** pubblicato, non sul fantavoto.
+
+| Voto pubblicato | Fascia |
+| --- | --- |
+| sotto 6 | −0,5 |
+| 6 | +0,5 |
+| 6,5 | +1 |
+| 7 | +1,5 |
+| da 7,5 in su | +2 |`
+      : `Il capitano moltiplica i propri fantapunti per **${rules.captainMultiplier.toLocaleString("it-IT")}**. In questa lega non c'è la fascia sul voto.`;
+  const captainPasses = `- Se il capitano non ha voto e il vice è in campo con un voto, ${rules.captainEnabled ? `${reward} passa al vice e il malus raddoppiato è il suo` : "il malus raddoppiato passa al vice"}.`;
   const heldCaptain = six
-    ? "- Il 6 politico non è un voto pubblicato: **non fa scattare la fascia**. Se il capitano ha il 6 politico, la fascia passa al vice che ha un voto pubblicato."
-    : "- Un capitano con la partita rinviata o sospesa è senza voto: la fascia passa al vice.";
+    ? `- Se il capitano ha il 6 politico, ${rules.captainEnabled ? `${reward} passa al vice che ha un voto pubblicato: il 6 politico **non ${band ? "la" : "lo"} fa scattare**` : "il ruolo passa al vice che ha un voto pubblicato"}.`
+    : "- Un capitano con la partita rinviata o sospesa è senza voto: passa tutto al vice.";
+  const captainSection = [
+    captainValue,
+    "",
+    "- Il **malus del capitano effettivo è raddoppiato**, anche in diretta. I bonus no.",
+    captainPasses,
+    heldCaptain,
+    ...(band ? ["- Un voto del capitano fuori da queste fasce blocca la pubblicazione della giornata."] : []),
+    ...(rules.captainEnabled ? [`- In diretta ${reward} non si applica: arriva con il calcolo ufficiale, insieme alle sostituzioni.`] : []),
+  ].join("\n");
   const heldDefense = six
     ? "Un 6 politico conta come voto 6. Entra in media solo se è tra i tre migliori. Se è il quarto difensore votato, serve a far scattare il modificatore ma non abbassa la media dei tre."
     : "Chi ha la partita rinviata o sospesa è senza voto e non entra nel modificatore: conta chi lo sostituisce.";
+  const defenseSection = !rules.defenseEnabled
+    ? "In questa lega il modificatore difesa è **spento**."
+    : `In questa lega il modificatore difesa è **attivo**.
+
+Serve un portiere con voto e **almeno 4 difensori con voto**. La media è il voto del portiere più i **3 voti** migliori dei difensori. Si usa il voto, non il fantavoto.
+
+| Media | Punti |
+| --- | --- |
+| da 7 | +6 |
+| da 6,5 | +3 |
+| da 6 | +1 |
+| sotto 6 | 0 |
+
+${heldDefense} Nella proiezione questo modificatore vale zero.`;
   const heldFairPlay = six
     ? "- Il 6 politico non porta ammonizioni: un calciatore rinviato non toglie il fair play."
     : "- Un calciatore con la partita rinviata o sospesa non porta ammonizioni.";
@@ -111,6 +143,7 @@ Durante un checkpoint ogni cambio rispetta di nuovo il vincolo di un calciatore 
 ## 4. Formazione e deadline
 
 - Si schierano **11** titolari più la panchina ordinata. I moduli ammessi sono 3-4-3, 3-5-2, 4-3-3, 4-4-2, 4-5-1, 5-3-2 e 5-4-1.
+- La formazione si salva solo **completa**: 11 titolari, tutti gli altri in panchina, un capitano e un vice.
 - La formazione si può rispedire fino al minuto prima della deadline. L'ultimo invio valido sostituisce il precedente, senza una seconda scheda.
 - La deadline è **un minuto prima** del primo calcio d'inizio della giornata. Dopo, la formazione non si modifica.
 - ${forgotten}
@@ -155,43 +188,17 @@ Il fantavoto è voto + bonus + malus. Senza voto pubblicato il fantavoto non esi
 | --- | --- | --- |
 ${bonusRows}
 
-Il gol e il rigore segnato sono due voci distinte, come le pubblica Fantacalcio. Nel calcolo ufficiale il malus del capitano effettivo è raddoppiato. I bonus no. Nella proiezione il malus resta quello della voce: un'ammonizione è −0,5, un gol +3, un gol subito dal portiere −1.${changes}
+Il gol e il rigore segnato sono due voci distinte, come le pubblica Fantacalcio.
+
+${cleanSheet}${changes}
 
 ## 10. Capitano e vice
 
-La fascia si legge sul **voto pubblicato**, non sul fantavoto.
-
-| Voto pubblicato | Fascia |
-| --- | --- |
-| sotto 6 | −0,5 |
-| 6 | +0,5 |
-| 6,5 | +1 |
-| 7 | +1,5 |
-| da 7,5 in su | +2 |
-
-- Un voto del capitano fuori da queste fasce blocca la pubblicazione della giornata.
-- Se il capitano non ha voto e il vice è in campo con un voto, la fascia passa al vice e il malus raddoppiato è il suo.
-- Nella proiezione la fascia del capitano non si applica. Entra solo nel calcolo ufficiale, insieme alle sostituzioni di fine giornata.
-${heldCaptain}
+${captainSection}
 
 ## 11. Modificatore difesa
 
-${defense}
-
-${captain}
-
-${cleanSheet}
-
-Quando è attivo serve un portiere con voto e **almeno 4 difensori con voto**. La media è il voto del portiere più i **3 voti** migliori dei difensori. Si usa il voto, non il fantavoto.
-
-| Media | Punti |
-| --- | --- |
-| da 7 | +6 |
-| da 6,5 | +3 |
-| da 6 | +1 |
-| sotto 6 | 0 |
-
-${heldDefense} Nella proiezione questo modificatore vale zero.
+${defenseSection}
 
 ## 12. Fair play
 

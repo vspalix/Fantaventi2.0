@@ -125,6 +125,12 @@ function roleLabel(role: PlayerRole | null) {
   return "giocatore";
 }
 
+/** La voce in più di chi fa il capitano: il suo malus conta due volte. */
+export function captainDoubleLines(score: { malusFactor: number; malusPoints: number } | undefined): AuditLine[] {
+  if (!score || score.malusFactor !== 2 || score.malusPoints === 0) return [];
+  return [{ label: "Raddoppio malus capitano", count: 1, unit: score.malusPoints, points: score.malusPoints }];
+}
+
 /** Le voci di bonus e malus di un voto: servono al dettaglio calcolato e alle icone in diretta. */
 export function eventLines(stat: PlayerStat | undefined, role: PlayerRole, definition: RulesetDefinition, political: boolean) {
   if (political) return [{ label: "6 politico, senza bonus né malus", count: 1, unit: 0, points: 0 }];
@@ -191,8 +197,7 @@ export function explainScore(input: {
   const projection = input.mode === "provisional";
   // In diretta non entra nessuno dalla panchina; nel calcolo decide il motore, 6 politico compreso.
   const holeIds = projection ? new Set<string>() : undefined;
-  const slotsForScore = projection ? slots.map((slot) => ({ ...slot, isCaptain: false, isVice: false })) : slots;
-  const played = playingEleven(slotsForScore, stats, definition.lineup_size ?? 11, holeIds, politicalIds(slots, stats, definition));
+  const played = playingEleven(slots, stats, definition.lineup_size ?? 11, holeIds, politicalIds(slots, stats, definition));
   const score: TeamScore = projection
     ? projectLiveScore(input.fantasyTeamId, "audit", slots, stats, definition)
     : scoreLineup(input.fantasyTeamId, slots, stats, definition);
@@ -213,14 +218,7 @@ export function explainScore(input: {
     const stat = stats.get(slot.playerId);
     const role = scored?.role ?? slot.role ?? stat?.role ?? "MID";
     const lines = eventLines(stat, role, definition, isPolitical(stat, definition));
-    if (scored && scored.malusFactor === 2 && scored.malusPoints !== 0) {
-      lines.push({
-        label: "Raddoppio malus capitano",
-        count: 1,
-        unit: scored.malusPoints,
-        points: scored.malusPoints,
-      });
-    }
+    lines.push(...captainDoubleLines(scored));
     const replacedId = replacedBy.get(slot.playerId) ?? null;
     return {
       playerId: slot.playerId,
@@ -232,7 +230,7 @@ export function explainScore(input: {
       malusFactor: scored?.malusFactor ?? 1,
       fantavoto: scored?.playerPoints ?? null,
       captain: Boolean(scored?.isEffectiveCaptain),
-      vice: !projection && slot.isVice && !scored?.isEffectiveCaptain,
+      vice: slot.isVice && !scored?.isEffectiveCaptain,
       held: Boolean(stat?.postponed) && stat?.voto == null,
       source: replacedId ? "substitute" : "starter",
       ...placement(slot.playerId),
@@ -255,7 +253,7 @@ export function explainScore(input: {
       malusFactor: 1,
       fantavoto: null,
       captain: false,
-      vice: !projection && Boolean(slot.isVice),
+      vice: Boolean(slot.isVice),
       held: Boolean(stat?.postponed) && stat?.voto == null,
       source: "bench",
       ...placement(slot.playerId),
@@ -307,7 +305,7 @@ export function explainScore(input: {
         ? `Nessuna ammonizione tra chi ha un voto: ${score.fairPlay}.`
         : "Nessun voto in formazione: fair play 0.";
   const captainNote = projection
-    ? "Il bonus capitano non entra nella proiezione. Il malus resta quello della voce, senza raddoppio."
+    ? "Il bonus capitano non entra nella proiezione. Il malus del capitano è già raddoppiato."
     : captainPlayer
       ? `${captainName} è il capitano effettivo, voto ${captainPlayer.voto}. Fascia ${score.captainModifier}.`
       : "Nessun capitano con voto: fascia 0.";

@@ -4,7 +4,7 @@ import { writeAdminAudit } from "@/lib/server/audit";
 import { assertServiceEnv } from "@/lib/server/catalog";
 import type { LeagueRules } from "@/lib/league-rules";
 import type { ScoringChoice } from "@/lib/types";
-import { getLeagueDetail, updateLeague } from "@/lib/server/leagues";
+import { dissolveLeague, getLeagueDetail, transferOwnership, updateLeague } from "@/lib/server/leagues";
 import { requireSessionUser } from "@/lib/server/session";
 
 type RouteContext = { params: Promise<{ leagueId: string }> };
@@ -35,7 +35,18 @@ export async function PATCH(request: Request, context: RouteContext) {
       scoringApply?: string;
       grantDelegateUserId?: string;
       revokeDelegateUserId?: string;
+      transferOwnerUserId?: string;
     };
+    if (body.transferOwnerUserId) {
+      await transferOwnership(user.id, leagueId, body.transferOwnerUserId);
+      await writeAdminAudit(user.id, {
+        action: "league.transfer",
+        targetType: "league",
+        targetId: leagueId,
+        detail: { newOwnerUserId: body.transferOwnerUserId },
+      });
+      return NextResponse.json({ transferred: true });
+    }
     const league = await updateLeague(user.id, leagueId, body);
     if (body.rules) {
       await writeAdminAudit(user.id, {
@@ -51,5 +62,19 @@ export async function PATCH(request: Request, context: RouteContext) {
     const needsScoringChoice = (error as { scoringChoice?: ScoringChoice }).scoringChoice;
     if (needsScoringChoice) return NextResponse.json({ needsScoringChoice });
     return apiError("API /api/leagues/[leagueId] (PATCH)", error);
+  }
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  try {
+    assertServiceEnv();
+    const user = await requireSessionUser();
+    const { leagueId } = await context.params;
+    const body = await request.json().catch(() => ({})) as { confirmName?: string };
+    // La riga nel registro, con tutti i dati della lega, la scrive dissolveLeague prima di cancellare.
+    await dissolveLeague(user.id, leagueId, body.confirmName ?? "");
+    return NextResponse.json({ dissolved: true });
+  } catch (error) {
+    return apiError("API /api/leagues/[leagueId] (DELETE)", error);
   }
 }

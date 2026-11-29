@@ -9,6 +9,7 @@ import type { ScoreAudit } from "@/lib/engine/score-audit";
 import type { LeagueHubData, OpponentLineup } from "@/lib/types";
 import { readableError } from "@/lib/feedback";
 import { fetchOpponent } from "@/components/leagues/fetch-opponent";
+import { LiveDetails } from "@/components/leagues/LiveDetails";
 
 /** Quante squadre alla volta: la classifica resta veloce anche con tantissimi iscritti. */
 const PAGE = 50;
@@ -340,6 +341,9 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
               </button>
             ) : null}
           </article>
+          {hub.home.phase === "live" && current && current.id === hub.home.focusGameweekId
+            ? <LiveDetails leagueId={hub.league.id} gameweekId={current.id} />
+            : null}
         </>
       )}
     </section>

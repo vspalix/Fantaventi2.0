@@ -67,7 +67,7 @@ export function LeagueBoard({ leagueId }: { leagueId: string }) {
         )}
       </section>
       <section className="card stack">
-        <h2>Bacheca</h2>
+        <h2>Messaggi</h2>
         {error ? <p className="banner">{error}</p> : null}
         {items.length === 0 ? <p>Ancora nessun movimento, risultato o sfottò.</p> : items.map((item) => {
           const bars = item.payload?.bars ?? [];

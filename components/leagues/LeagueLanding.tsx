@@ -1,0 +1,59 @@
+"use client";
+
+import Link from "next/link";
+import { CopyInviteLink } from "@/components/leagues/CopyInviteLink";
+import type { HubTab } from "@/lib/hub-tabs";
+import type { LeagueDetail } from "@/lib/types";
+
+const FORMAT = { classic: "Tutti contro tutti", h2h: "1 contro 1", hybrid: "A fasi" } as const;
+
+/** La pagina della lega: il codice per invitare e le sue sezioni. */
+export function LeagueLanding({ league, onOpen }: { league: LeagueDetail; onOpen: (tab: HubTab) => void }) {
+  const role = league.isOwner ? "admin di lega" : league.isManager ? "admin delegato" : null;
+  const rows: { tab: HubTab; icon: string; title: string; detail: string }[] = [
+    { tab: "squadre", icon: String(league.participants.length), title: "Squadre", detail: "Rose e formazioni di tutti" },
+    { tab: "bacheca", icon: "★", title: "Bacheca", detail: "Premi di giornata e messaggi" },
+    { tab: "regolamento", icon: "§", title: "Regolamento", detail: "Le regole di questa lega" },
+    {
+      tab: "lega",
+      icon: "⚙",
+      title: "Impostazioni lega",
+      detail: league.isManager ? "Partecipanti, punteggi e mercato" : "Le scelte di chi la amministra",
+    },
+  ];
+  return (
+    <>
+      <header>
+        <h1 className="section-title">{league.name}</h1>
+        <p className="small muted">
+          {[
+            FORMAT[league.rules.format] ?? FORMAT.classic,
+            `giornate ${league.startMatchday}–${league.endMatchday}`,
+            league.rules.visibility === "public" ? "pubblica" : "privata",
+            role,
+          ].filter(Boolean).join(" · ")}
+        </p>
+      </header>
+      <section className="card lega-invite">
+        <div>
+          <p className="small muted">Codice invito</p>
+          <p className="lega-code">{league.joinCode}</p>
+        </div>
+        <CopyInviteLink code={league.joinCode} />
+      </section>
+      <section className="card lega-rows">
+        {rows.map((row) => (
+          <button className="lega-row" type="button" key={row.tab} onClick={() => onOpen(row.tab)}>
+            <span className="lega-ico" aria-hidden="true">{row.icon}</span>
+            <span className="lega-text">
+              <strong>{row.title}</strong>
+              <small>{row.detail}</small>
+            </span>
+            <span className="lega-go" aria-hidden="true">›</span>
+          </button>
+        ))}
+      </section>
+      <Link className="ghost" href="/leghe">Le mie leghe: cambia, entra o crea</Link>
+    </>
+  );
+}

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ADMIN_GROUPS, ADMIN_HOME, ADMIN_MENU, ADMIN_TABS } from "../lib/admin-area";
+import { hubTabOf } from "../lib/hub-tabs";
 
 type Case = { name: string; pass: boolean; detail: string };
 
@@ -10,10 +11,12 @@ type Case = { name: string; pass: boolean; detail: string };
 const TITLE_ELSEWHERE: Record<string, string> = {
 };
 
-/** Voci del menu del giocatore e file con il titolo della pagina che aprono. */
+/** Voci della barra e di «Altro», con il file del titolo della pagina che aprono. */
 const PLAYER_PAGES: [string, string][] = [
   ["Formazione", "components/leagues/LeagueHub.tsx"],
-  ["Regolamento", "components/leagues/LeagueHub.tsx"],
+  ["Risultati", "components/leagues/LeagueHub.tsx"],
+  ["Classifica", "components/leagues/LeagueHub.tsx"],
+  ["Squadra", "components/roster/RosterBuilder.tsx"],
   ["Leghe", "components/leagues/LeaguesHeader.tsx"],
   ["Albo d&apos;oro", "app/albo/page.tsx"],
   ["Account", "app/account/page.tsx"],
@@ -52,12 +55,21 @@ export function runMenuTitleChecks() {
     const inPage = headings(read(file)).includes(label);
     add(`Menu «${label.replace("&apos;", "'")}»: stesso titolo nella pagina`, inMenu && inPage, `menu ${inMenu}, pagina ${inPage}`);
   }
-  const hub = read("components/leagues/LeagueHub.tsx");
-  add(
-    "Menu «Impostazioni lega»: stesso titolo nella pagina",
-    header.includes(">Impostazioni lega</Link>") && hub.includes('shownTab === "lega" ? "Impostazioni lega"'),
-    "titolo non trovato",
-  );
+  // Le voci della pagina della lega seguono la stessa regola.
+  const landing = read("components/leagues/LeagueLanding.tsx");
+  const inside: [string, string][] = [
+    ["Squadre", "components/leagues/LeagueTeams.tsx"],
+    ["Bacheca", "components/leagues/LeagueHub.tsx"],
+    ["Regolamento", "components/leagues/LeagueHub.tsx"],
+    ["Impostazioni lega", "components/leagues/LeagueHub.tsx"],
+  ];
+  for (const [label, file] of inside) {
+    const listed = landing.includes(`title: "${label}"`);
+    const inPage = headings(read(file)).includes(label);
+    add(`Pagina della lega «${label}»: stesso titolo nella pagina`, listed && inPage, `voce ${listed}, pagina ${inPage}`);
+  }
+  const moved = ["live", "formazioni", "gestione", "boh", undefined].map(hubTabOf).join();
+  add("I link vecchi della lega portano alla pagina giusta", moved === "risultati,squadre,lega,home,home", moved);
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { passed: cases.length - failures.length, total: cases.length, failures, cases };

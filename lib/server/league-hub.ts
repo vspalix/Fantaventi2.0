@@ -664,7 +664,7 @@ export async function loadLeagueRosters(
   return { leagueName: league.name, squads: squads.filter((squad) => !squad.isMine) };
 }
 
-export async function loadLeagueSquads(userId: string, leagueId: string, gameweekNumber?: number) {
+export async function loadLeagueSquads(userId: string, leagueId: string, gameweekNumber?: number, onlyTeamId?: string) {
   const admin = createAdminSupabase();
   const league = await getLeagueDetail(userId, leagueId);
   const catalog = await loadCatalog(league.seasonId);
@@ -672,7 +672,8 @@ export async function loadLeagueSquads(userId: string, leagueId: string, gamewee
   const team = teamOf(userId, league.participants);
   return squadsFor(
     admin,
-    league.participants,
+    // Una sola squadra, se la pagina ne apre una: nelle leghe grandi non si leggono tutte.
+    onlyTeamId ? league.participants.filter((participant) => participant.fantasyTeamId === onlyTeamId) : league.participants,
     team?.id ?? null,
     gameweekNumber ?? league.startMatchday,
     byId,

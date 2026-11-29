@@ -124,8 +124,8 @@ export async function runLargeLeagueChecks() {
   for (const name of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"]) delete process.env[name];
 
   try {
-    const { standingsFor, loadCalendarWeek, loadLeagueRosters, loadOpponentLineup } = await import("../lib/server/league-hub");
-    const { loadCheckpointHistory } = await import("../lib/server/checkpoint-history");
+    const { standingsFor, loadCalendarWeek, loadLeagueRosters, loadLeagueSquads, loadOpponentLineup } = await import("../lib/server/league-hub");
+    const { loadCheckpointHistory, loadMyCheckpointHistory } = await import("../lib/server/checkpoint-history");
     const { getLeagueDetail } = await import("../lib/server/leagues");
     const { parseLeagueRules } = await import("../lib/league-rules");
     const { createAdminSupabase } = await import("../lib/supabase/admin");
@@ -250,6 +250,15 @@ export async function runLargeLeagueChecks() {
       const { squads } = await loadLeagueRosters(owner, leagueId(CROWD), 2, players);
       const short = squads.filter((squad) => squad.players.length !== 2);
       return squads.length === 1099 && short.length === 0 ? "" : `${squads.length} rose, ${short.length} incomplete`;
+    });
+    await attempt("Rosa di una sola squadra: arriva solo quella", async () => {
+      const squads = await loadLeagueSquads(owner, leagueId(CROWD), 2, teamId(CROWD, 7));
+      return squads.length === 1 && squads[0].fantasyTeamId === teamId(CROWD, 7) ? "" : `${squads.length} rose`;
+    });
+    await attempt("Storico dei checkpoint: chi non è della lega non lo legge", async () => {
+      const mine = await loadMyCheckpointHistory(userId(LONG, 3), leagueId(LONG));
+      const refused = await loadMyCheckpointHistory(userId(LONG, 3), leagueId(CROWD)).then(() => "letto", (error: { status?: number }) => String(error.status));
+      return mine.hasTeam && refused === "403" ? "" : `proprio ${mine.hasTeam}, altrui ${refused}`;
     });
     await attempt("Righe delle formazioni lette insieme: nessuna richiesta a parte", async () => {
       const before = fake.calls.length;

@@ -2,6 +2,7 @@ import { entryCredit, entryPolicy } from "@/lib/late-entry";
 import { headToHeadPoints, weekScoreMode, type LeagueRules, type MarketCheckpoint } from "@/lib/league-rules";
 import { fantasyPointsForLeague, leagueEntries } from "@/lib/server/league-scores";
 import { reportError } from "@/lib/server/error-report";
+import { getLeagueDetail } from "@/lib/server/leagues";
 import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { CheckpointHistory } from "@/lib/types";
@@ -11,6 +12,31 @@ type Week = { id: string; number: number; status: string };
 
 function round2(value: number) {
   return Math.round(value * 100) / 100;
+}
+
+/** Lo storico della squadra di chi guarda, per la pagina «Squadra». Controlla che sia della lega. */
+export async function loadMyCheckpointHistory(userId: string, leagueId: string) {
+  const league = await getLeagueDetail(userId, leagueId);
+  const { data, error } = await createAdminSupabase()
+    .from("gameweeks")
+    .select("id, number, status")
+    .eq("season_id", league.seasonId)
+    .gte("number", league.startMatchday)
+    .lte("number", league.endMatchday)
+    .order("number", { ascending: true });
+  if (error) throw new Error(error.message);
+  const teamId = league.participants.find((participant) => participant.userId === userId)?.fantasyTeamId ?? null;
+  const history = await loadCheckpointHistory({
+    leagueId: league.id,
+    seasonId: league.seasonId,
+    teamId,
+    startMatchday: league.startMatchday,
+    checkpoints: league.rules.checkpoints,
+    participants: league.participants.map((participant) => ({ fantasyTeamId: participant.fantasyTeamId, teamName: participant.teamName })),
+    gameweeks: (data ?? []).map((week) => ({ id: week.id as string, number: Number(week.number), status: String(week.status) })),
+    rules: league.rules,
+  });
+  return { history, hasTeam: teamId !== null };
 }
 
 export async function loadCheckpointHistory(input: {

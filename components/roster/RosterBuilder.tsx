@@ -13,9 +13,9 @@ import { ClubModal } from "@/components/roster/ClubModal";
 import { RosterSidebar } from "@/components/roster/RosterSidebar";
 import { useTapGuard } from "@/components/useTapGuard";
 import { evaluateRoster } from "@/lib/constraints";
-import { DEFAULT_RULES, ROLE_LABEL, type CatalogPlayer, type CatalogResponse, type LeagueSquad, type PlayerRole, type RosterImportSource, type RosterMarket, type RosterState } from "@/lib/types";
+import { DEFAULT_RULES, ROLE_LABEL, type CatalogPlayer, type CatalogResponse, type CheckpointHistory, type PlayerRole, type RosterImportSource, type RosterMarket, type RosterState } from "@/lib/types";
 import { readableError } from "@/lib/feedback";
-import { useShown } from "@/components/ShowMore";
+import { CheckpointHistoryCard } from "@/components/leagues/CheckpointHistoryCard";
 
 const ROLE_LETTER: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
 
@@ -25,36 +25,28 @@ function roleMax(role: PlayerRole, rules: { gkMax: number; outfieldMax: number }
   return role === "GK" ? rules.gkMax : rules.outfieldMax;
 }
 
-/** Le rose degli altri, a pezzi: in una lega grande tutte insieme bloccherebbero il telefono. */
-function OtherSquads({ squads }: { squads: LeagueSquad[] }) {
-  const { shown, more } = useShown(squads, 20);
-  return (
-    <>
-      {shown.map((squad) => (
-        <article className="card" key={squad.fantasyTeamId}>
-          <h2>{squad.teamName}</h2>
-          <p className="small muted">{[squad.displayName, `${squad.players.length} calciatori`].filter(Boolean).join(" · ")}</p>
-          {squad.players.length === 0 ? <p className="small muted">Rosa non ancora salvata.</p> : (
-            <div>
-              {(["GK", "DEF", "MID", "FWD"] as PlayerRole[]).map((role) => {
-                const rows = squad.players.filter((player) => player.role === role);
-                if (rows.length === 0) return null;
-                return (
-                  <section className="rosa-role" key={role}>
-                    <h2><span className="role-chip" data-role={role} aria-hidden="true">{ROLE_LETTER[role]}</span>{ROLE_LABEL[role]}<small>{rows.length}</small></h2>
-                    {rows.map((player) => (
-                      <p className="rosa-line" key={player.id}><TeamBadge teamName={player.clubShort} /><strong>{player.fullName}</strong><span>{player.clubShort}</span></p>
-                    ))}
-                  </section>
-                );
-              })}
-            </div>
-          )}
-        </article>
-      ))}
-      {more}
-    </>
-  );
+/** Si legge solo quando si apre il Checkpoint. */
+function MyCheckpoints({ leagueId }: { leagueId: string }) {
+  const [data, setData] = useState<{ history: CheckpointHistory; hasTeam: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/leagues/${leagueId}/checkpoints`)
+      .then(async (response) => {
+        const body = await response.json() as { history?: CheckpointHistory; hasTeam?: boolean; error?: string };
+        if (!response.ok || !body.history) throw new Error(body.error ?? "Storico non disponibile.");
+        if (!cancelled) setData({ history: body.history, hasTeam: Boolean(body.hasTeam) });
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(readableError(reason, "Storico non disponibile."));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [leagueId]);
+  if (error) return <p className="banner">{error}</p>;
+  if (!data) return <div className="skeleton skeleton-card" role="status" aria-label="Carico lo storico" />;
+  return <CheckpointHistoryCard history={data.history} hasTeam={data.hasTeam} />;
 }
 
 export function RosterBuilder({
@@ -62,7 +54,6 @@ export function RosterBuilder({
   catalog,
   initialRoster,
   loadError,
-  others = null,
   checkpointNote = null,
   leagueId = null,
   leagueName = "",
@@ -71,7 +62,6 @@ export function RosterBuilder({
   catalog: CatalogResponse | null;
   initialRoster: RosterState | null;
   loadError: string | null;
-  others?: { leagueName: string; squads: LeagueSquad[] } | null;
   checkpointNote?: string | null;
   leagueId?: string | null;
   leagueName?: string;
@@ -91,12 +81,11 @@ export function RosterBuilder({
   const [error, setError] = useState<string | null>(loadError);
   const [pending, setPending] = useState(false);
   const [joinOffer, setJoinOffer] = useState<{ targetName: string; sources: RosterImportSource[] } | null>(null);
-  const [othersView, setOthersView] = useState(others);
-  const [othersLoading, setOthersLoading] = useState(false);
   const flight = useRef(false);
   const picks = useTapGuard();
   const [inviteCode, setInviteCode] = useState<string | null>(null);
-  const [mode, setMode] = useState<"rosa" | "checkpoint" | "others">("rosa");
+  /** «edit» è la scelta dei calciatori, che si apre dal Checkpoint. */
+  const [mode, setMode] = useState<"rosa" | "checkpoint" | "edit">("rosa");
   const [info, setInfo] = useState(false);
   const market: RosterMarket = initialRoster?.market ?? { locked: false, gameweekNumber: null, message: null };
   const [appliesFrom, setAppliesFrom] = useState(initialRoster?.appliesFrom ?? 1);
@@ -105,28 +94,6 @@ export function RosterBuilder({
   useEffect(() => {
     setInviteCode(readInviteCookie());
   }, []);
-
-  useEffect(() => {
-    // othersLoading non sta tra le dipendenze: cambiandolo qui si annullava da sola la richiesta appena partita.
-    if (mode !== "others" || othersView || !leagueId) return;
-    let cancelled = false;
-    setOthersLoading(true);
-    void fetch(`/api/leagues/${leagueId}/others?gameweek=${appliesFrom}`)
-      .then(async (response) => {
-        const body = await response.json() as { leagueName?: string; squads?: LeagueSquad[]; error?: string };
-        if (!response.ok) throw new Error(body.error ?? "Rose non disponibili.");
-        if (!cancelled) setOthersView({ leagueName: body.leagueName ?? leagueName, squads: body.squads ?? [] });
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(readableError(reason, "Rose non disponibili."));
-      })
-      .finally(() => {
-        if (!cancelled) setOthersLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, othersView, leagueId, appliesFrom, leagueName]);
 
   const selected = useMemo(
     () => selectedIds
@@ -325,10 +292,8 @@ export function RosterBuilder({
   const head = (
     <header className="rosa-head">
       <div>
-        <h1 className="section-title">{mode === "others" ? "Rose degli altri" : teamName || "Rosa"}</h1>
-        {mode === "rosa" ? <p className="small muted">{leagueName ? `${leagueName} · ` : ""}{selected.length}/{rules.squadSize}</p> : null}
-        {mode === "checkpoint" ? <p className="checkpoint-pill" data-on="true">Checkpoint</p> : null}
-        {mode === "others" && othersView ? <p className="small muted">{othersView.leagueName}</p> : null}
+        <h1 className="section-title">Squadra</h1>
+        <p className="small muted">{[teamName, leagueName, `${selected.length}/${rules.squadSize}`].filter(Boolean).join(" · ")}</p>
       </div>
       <button className="info-button" type="button" aria-expanded={info} aria-label="Come funziona la rosa" onClick={() => setInfo((current) => !current)}>i</button>
     </header>
@@ -342,19 +307,24 @@ export function RosterBuilder({
     </p>
   ) : null;
 
-  if (mode === "others") {
+  const sections = (
+    <div className="hub-seg" role="group" aria-label="Cosa vedere">
+      <button type="button" aria-pressed={mode === "rosa"} onClick={() => setMode("rosa")}>Rosa</button>
+      <button type="button" aria-pressed={mode === "checkpoint"} onClick={() => setMode("checkpoint")}>Checkpoint</button>
+    </div>
+  );
+
+  if (mode === "checkpoint") {
     return (
       <div className="stack">
         {head}
         {infoCard}
-        <button className="ghost" type="button" onClick={() => setMode("rosa")}>Torna alla tua rosa</button>
-        {othersLoading ? <p className="small muted">Carico le rose...</p> : null}
-        {!othersLoading && (!othersView || othersView.squads.length === 0) ? (
-          <EmptyState title="Nessun'altra rosa">
-            Quando gli altri della lega salvano la rosa, la vedi da qui.
-          </EmptyState>
-        ) : null}
-        {!othersLoading && othersView ? <OtherSquads squads={othersView.squads} /> : null}
+        {sections}
+        <section className="card stack">
+          <p className="small muted">{market.message ?? checkpointNote ?? `I cambi valgono dalla giornata ${appliesFrom}.`}</p>
+          <button className="primary" type="button" onClick={() => setMode("edit")}>{locked ? "Guarda la scelta per club" : "Cambia la rosa"}</button>
+        </section>
+        {leagueId ? <MyCheckpoints leagueId={leagueId} /> : null}
       </div>
     );
   }
@@ -364,15 +334,12 @@ export function RosterBuilder({
       <div className="stack">
         {head}
         {infoCard}
-        <div className="rosa-actions">
-          <button className="ghost" type="button" onClick={() => setMode("checkpoint")}>Checkpoint</button>
-          <button className="ghost" type="button" onClick={() => setMode("others")}>Rose degli altri</button>
-        </div>
+        {sections}
         {error ? <p className="banner">{error}</p> : null}
-        {market.message ? <p className="banner">{market.message}</p> : null}
+        {market.message ? <p className="small muted">{market.message}</p> : null}
         {selected.length === 0 ? (
-          <EmptyState title="Rosa ancora vuota">
-            Apri Checkpoint per scegliere un calciatore per club.
+          <EmptyState title="Rosa ancora vuota" action={<button className="primary" type="button" onClick={() => setMode("edit")}>Componi la rosa</button>}>
+            Si sceglie un calciatore per club, poi si salva.
           </EmptyState>
         ) : (["GK", "DEF", "MID", "FWD"] as PlayerRole[]).map((role) => {
           const rows = selected.filter((player) => player.role === role).sort((left, right) => left.fullName.localeCompare(right.fullName, "it"));
@@ -395,7 +362,7 @@ export function RosterBuilder({
       {head}
       {infoCard}
       <div className="row roster-toolbar">
-        <button className="ghost" type="button" onClick={() => setMode("rosa")}>Torna alla rosa</button>
+        <button className="ghost" type="button" onClick={() => setMode("checkpoint")}>Torna al checkpoint</button>
         <label className="team-name-field">
           Nome squadra
           <input value={teamName} onChange={(event) => setTeamName(event.target.value)} disabled={pending} />

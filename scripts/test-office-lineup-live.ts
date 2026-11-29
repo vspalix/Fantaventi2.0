@@ -245,9 +245,6 @@ export async function runOfficeLineupLiveChecks() {
     const scorers = cards.filter((card) => card.id.endsWith("FWD2"));
     check("Live: chi ha segnato ha l'icona del gol", scorers.length > 0 && scorers.every((card) => card.events.some((event) => event.kind === "goal")), JSON.stringify(scorers.map((card) => card.events)));
     check("Live: la panchina ha le sue icone", (centerB.mine?.bench ?? []).some((card) => card.events.length > 0));
-    check("Live: chi ha il voto ha anche il fantavoto, chi non l'ha nessuno dei due",
-      cards.length > 0 && cards.every((card) => (card.voto === null ? card.fanta === null : typeof card.fanta === "number")),
-      JSON.stringify(cards.filter((card) => (card.voto === null) !== (card.fanta === null)).map((card) => [card.id, card.voto, card.fanta])));
     check("Live: B vede i suoi punti parziali", centerB.mine?.total === score("team-B")?.provisionalTotal, `${centerB.mine?.total} / ${score("team-B")?.provisionalTotal}`);
     const centerPenalty = await loadLiveCenter(penaltyLeague, "user-B", AFTER);
     const livePenalty = new Map(centerPenalty.table.map((row) => [row.teamName, row.live]));

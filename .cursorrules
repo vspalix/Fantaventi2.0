@@ -59,7 +59,8 @@ App fantasy football gratuita. Testi UI in italiano. Tema scuro in `app/globals.
 
 ## Convenzioni
 
-- Il titolo di una pagina è uguale alla voce del menu che ci porta (menu admin in `lib/admin-area.ts`, menu giocatore in `components/SiteHeader.tsx`). Chi cambia l'uno cambia anche l'altro: prova in `scripts/test-menu-titles.ts`.
+- Il titolo di una pagina è uguale alla voce del menu che ci porta (menu admin in `lib/admin-area.ts`, barra e «Altro» del giocatore in `components/SiteHeader.tsx`, voci della lega in `components/leagues/LeagueLanding.tsx`). Chi cambia l'uno cambia anche l'altro: prova in `scripts/test-menu-titles.ts`.
+- Giocatore: barra Dashboard / Formazione / Risultati / Classifica / Altro, nessun menu laterale. La pagina di lega (senza `tab`) ha codice invito, Squadre, Bacheca, Regolamento e Impostazioni; la diretta sta in «Risultati» e in «Classifica › In diretta», lo storico dei checkpoint in «Squadra». Non aggiungere schede in testa alla lega; i valori vecchi di `?tab=` passano da `hubTabOf`.
 - Ogni route e pagina sotto `/admin` passa da `requireSuperAdmin()`. Il cookie `fv-view` non è autorizzazione.
 - L'area admin è una vista a parte: si entra e si esce con `components/ViewSwitch.tsx`, ha la sua barra in basso (`ADMIN_TABS` in `lib/admin-area.ts`) e la Dashboard segnala i problemi con le regole di `lib/admin-dashboard.ts` (prove in `scripts/test-admin-dashboard.ts`).
 - Admin, «Leghe» (`/admin/leghe`) agisce su **una sola lega** (la «Giornata» agisce su tutte). Ogni intervento passa da `lib/server/admin-leagues.ts`, chiede conferma, finisce nel registro azioni con quello che serve per annullarlo e non riapre mai formazioni o giornate (prove in `scripts/test-admin-leagues.ts`).

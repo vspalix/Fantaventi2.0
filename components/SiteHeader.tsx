@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { AppDrawer } from "@/components/AppDrawer";
 import { InboxBell } from "@/components/InboxBell";
 import { LeagueSwitcher, LIST_UP_TO } from "@/components/leagues/LeagueSwitcher";
 import { useHomeCache } from "@/components/home/HomeCache";
@@ -9,7 +8,7 @@ import { ViewSwitch } from "@/components/ViewSwitch";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createBrowserSupabase, hasPublicSupabaseEnv } from "@/lib/supabase/browser";
-import { isHubTab, LEAGUE_TAB_EVENT, type HubTab } from "@/lib/hub-tabs";
+import { hubTabOf, isHubTab, LEAGUE_TAB_EVENT, type HubTab } from "@/lib/hub-tabs";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 
 export type HeaderSeason = { id: string; label: string };
@@ -38,7 +37,7 @@ export function SiteHeader({
   const router = useRouter();
   const { pending, begin, prefetch } = useHomeCache();
   const [leagueTab, setLeagueTab] = useState(search.get("tab"));
-  const [open, setOpen] = useState<"menu" | "profile" | "more" | "leagues" | null>(null);
+  const [open, setOpen] = useState<"more" | "leagues" | null>(null);
   const bar = useRef<HTMLElement>(null);
   const clientTab = useRef<string | null>(null);
   const pathLeague = pathname.match(/^\/leghe\/([^/]+)/)?.[1];
@@ -59,7 +58,7 @@ export function SiteHeader({
     setOpen(null);
     if (!current || !pathname.startsWith(`/leghe/${current.id}`)) return;
     event?.preventDefault();
-    window.history.replaceState(null, "", `/leghe/${current.id}?tab=${tab}`);
+    window.history.replaceState(null, "", tab === "home" ? `/leghe/${current.id}` : `/leghe/${current.id}?tab=${tab}`);
     window.dispatchEvent(new CustomEvent(LEAGUE_TAB_EVENT, { detail: tab }));
     clientTab.current = tab;
     setLeagueTab(tab);
@@ -103,7 +102,7 @@ export function SiteHeader({
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (bar.current?.contains(target)) return;
-      if (target instanceof Element && target.closest(".tabbar, .drawer, .inbox, .more-sheet, .wheel-backdrop")) return;
+      if (target instanceof Element && target.closest(".tabbar, .inbox, .more-sheet, .wheel-backdrop")) return;
       setOpen(null);
     }
     document.addEventListener("pointerdown", close);
@@ -159,42 +158,21 @@ export function SiteHeader({
     router.refresh();
   }
 
+  /** La scheda della lega a schermo, se si è dentro la lega in uso. */
+  const hubTab = current && pathname.startsWith(`/leghe/${current.id}`) ? hubTabOf(leagueTab) : null;
+  const lit = pathname === "/" ? "dashboard"
+    : hubTab === "formazione" ? "formazione"
+    : hubTab === "risultati" || hubTab === "pagelle" ? "risultati"
+    : hubTab === "classifica" ? "classifica"
+    : "altro";
+
+  /** Con «Altro» aperto si accende solo lui. */
+  const on = open === "more" ? "altro" : lit;
+
   return (
     <>
     <header className="site-header" ref={bar}>
       <div className="shell dash-shell">
-        {email ? (
-          <div className="dash-menu-wrap header-menu">
-            <button className="menu-pill" type="button" aria-label="Menu" aria-expanded={open === "menu"} onClick={() => setOpen(open === "menu" ? null : "menu")}>
-              <MenuIcon />
-            </button>
-            {open === "menu" ? (
-              <AppDrawer onClose={() => setOpen(null)}>
-                <p className="drawer-kicker">Menu</p>
-                <Link href={current ? `/leghe/${current.id}?tab=formazione` : "/rosa"} onClick={(event) => openLeague("formazione", event)}>Formazione</Link>
-                <Link href={current ? `/leghe/${current.id}?tab=regolamento` : "/regolamento"} onClick={(event) => openLeague("regolamento", event)}>Regolamento</Link>
-                <Link href={current ? `/leghe/${current.id}?tab=lega` : "/leghe"} onClick={(event) => openLeague("lega", event)}>Impostazioni lega</Link>
-                <Link href="/leghe" onClick={() => setOpen(null)}>Leghe</Link>
-                <Link href="/calendario" onClick={() => setOpen(null)}>Calendario Serie A</Link>
-                <Link href="/albo" onClick={() => setOpen(null)}>Albo d&apos;oro</Link>
-                {seasons.length > 1 ? (
-                  <label>
-                    Stagione
-                    <select aria-label="Competizione e stagione" value={activeSeasonId ?? seasons[0].id} onChange={(event) => void chooseSeason(event.target.value)}>
-                      {seasons.map((season) => <option key={season.id} value={season.id}>{season.label}</option>)}
-                    </select>
-                  </label>
-                ) : null}
-                <p className="drawer-kicker">Profilo</p>
-                <p className="profile-name">{profileLabel}</p>
-                <Link href="/account" onClick={() => setOpen(null)}>Account</Link>
-                <button type="button" onClick={() => void signOut()}>Esci</button>
-                {canSwitch ? <ViewSwitch to="host" className="view-switch-wide" /> : null}
-              </AppDrawer>
-            ) : null}
-          </div>
-        ) : <span className="header-menu" />}
-
         {email && squads.length > 1 && current ? (
           <LeagueSwitcher
             leagues={squads}
@@ -219,24 +197,45 @@ export function SiteHeader({
     </header>
     {email ? (
       <nav className="tabbar" aria-label="Principale">
-        <Link href="/" data-active={pathname === "/"}><HomeIcon />Dashboard</Link>
-        <Link href="/rosa" data-active={pathname.startsWith("/rosa")}><ShieldIcon />Squadra</Link>
-        <Link href={leagueHref("risultati")} data-active={Boolean(current && pathname.startsWith(`/leghe/${current.id}`) && leagueTab === "risultati")} onClick={(event) => openLeague("risultati", event)}><CalendarIcon />Calendario</Link>
-        <Link href={leagueHref("classifica")} data-active={Boolean(current && pathname.startsWith(`/leghe/${current.id}`) && leagueTab === "classifica")} onClick={(event) => openLeague("classifica", event)}><TrophyIcon />Classifica</Link>
-        <button type="button" data-active={open === "more"} onClick={() => setOpen(open === "more" ? null : "more")}><MoreIcon />Altro</button>
+        <Link href="/" data-active={on === "dashboard"}><HomeIcon />Dashboard</Link>
+        <Link href={leagueHref("formazione")} data-active={on === "formazione"} onClick={(event) => openLeague("formazione", event)}><ShirtIcon />Formazione</Link>
+        <Link href={leagueHref("risultati")} data-active={on === "risultati"} onClick={(event) => openLeague("risultati", event)}><CalendarIcon />Risultati</Link>
+        <Link href={leagueHref("classifica")} data-active={on === "classifica"} onClick={(event) => openLeague("classifica", event)}><TrophyIcon />Classifica</Link>
+        <button type="button" aria-expanded={open === "more"} data-active={on === "altro"} onClick={() => setOpen(open === "more" ? null : "more")}><MoreIcon />Altro</button>
       </nav>
     ) : null}
     {email && open === "more" ? (
-      <div className="more-sheet" role="menu" aria-label="Altro">
-        <Link href={current ? `/leghe/${current.id}?tab=formazione` : "/rosa"} onClick={(event) => openLeague("formazione", event)}>Formazione</Link>
-        <Link href={current ? `/leghe/${current.id}?tab=regolamento` : "/regolamento"} onClick={(event) => openLeague("regolamento", event)}>Regolamento</Link>
-        {current ? <Link href={`/leghe/${current.id}?tab=lega`} onClick={(event) => openLeague("lega", event)}>Impostazioni lega</Link> : null}
-        <Link href="/leghe" onClick={() => setOpen(null)}>Leghe</Link>
-        <Link href="/calendario" onClick={() => setOpen(null)}>Calendario Serie A</Link>
-        <Link href="/albo" onClick={() => setOpen(null)}>Albo d&apos;oro</Link>
-        <Link href="/account" onClick={() => setOpen(null)}>Account</Link>
-        {canSwitch ? <ViewSwitch to="host" className="view-switch-wide" /> : null}
-      </div>
+      <>
+        <button className="more-backdrop" type="button" tabIndex={-1} aria-label="Chiudi" onClick={closeMenus} />
+        <nav className="more-sheet" aria-label="Altro">
+          <p className="more-kicker">La tua squadra</p>
+          <Link href="/rosa" onClick={closeMenus}>Squadra</Link>
+          {current ? (
+            <>
+              <p className="more-kicker">La lega</p>
+              <Link className="more-league" href={`/leghe/${current.id}`} onClick={(event) => openLeague("home", event)}>
+                <strong>{current.leagueName}</strong>
+                <small>Squadre, bacheca, regole e codice invito</small>
+              </Link>
+            </>
+          ) : null}
+          <p className="more-kicker">Fantaventi</p>
+          <Link href="/leghe" onClick={closeMenus}>Leghe</Link>
+          <Link href="/calendario" onClick={closeMenus}>Calendario Serie A</Link>
+          <Link href="/albo" onClick={closeMenus}>Albo d&apos;oro</Link>
+          <Link href="/account" onClick={closeMenus}>Account</Link>
+          {seasons.length > 1 ? (
+            <label>
+              Stagione
+              <select aria-label="Competizione e stagione" value={activeSeasonId ?? seasons[0].id} onChange={(event) => void chooseSeason(event.target.value)}>
+                {seasons.map((season) => <option key={season.id} value={season.id}>{season.label}</option>)}
+              </select>
+            </label>
+          ) : null}
+          <button className="more-out" type="button" onClick={() => void signOut()}>Esci<span>{profileLabel}</span></button>
+          {canSwitch ? <ViewSwitch to="host" className="view-switch-wide" /> : null}
+        </nav>
+      </>
     ) : null}
   </>
   );
@@ -255,10 +254,10 @@ function HomeIcon() {
   );
 }
 
-function ShieldIcon() {
+function ShirtIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 3.5 19 6.2v5.4c0 4.2-2.8 7.2-7 8.9-4.2-1.7-7-4.7-7-8.9V6.2z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M8.5 4 4 7l2 4 2-1v10h8V10l2 1 2-4-4.5-3a3.5 3.5 0 0 1-7 0z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -286,14 +285,6 @@ function MoreIcon() {
       <circle cx="6" cy="12" r="1.4" fill="currentColor" />
       <circle cx="12" cy="12" r="1.4" fill="currentColor" />
       <circle cx="18" cy="12" r="1.4" fill="currentColor" />
-    </svg>
-  );
-}
-
-function MenuIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
     </svg>
   );
 }

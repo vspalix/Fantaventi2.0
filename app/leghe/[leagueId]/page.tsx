@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LeagueHub } from "@/components/leagues/LeagueHub";
-import { isHubTab } from "@/lib/hub-tabs";
+import { hubTabOf } from "@/lib/hub-tabs";
 import { SetupNotice } from "@/components/SetupNotice";
 import { loadLeagueHub } from "@/lib/server/league-hub";
 import { publicError } from "@/lib/server/api-error";
@@ -14,7 +14,7 @@ export default async function LeaguePage({
   searchParams,
 }: {
   params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{ tab?: string; giornata?: string; formazione?: string }>;
+  searchParams: Promise<{ tab?: string; giornata?: string; formazione?: string; squadra?: string }>;
 }) {
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
   const user = await getSessionUser();
@@ -36,7 +36,8 @@ export default async function LeaguePage({
     return (
       <LeagueHub
         initial={hub}
-        initialTab={isHubTab(requested) ? requested : "home"}
+        initialTab={hubTabOf(requested)}
+        initialTeam={query.squadra ?? null}
         initialRound={Number.isInteger(round) && round > 0 ? round : undefined}
         initialOpenMine={query.formazione === "mia"}
         hostMode={hostMode && (hub.league.isManager || hub.league.platformOverride)}

@@ -51,7 +51,6 @@ export default async function RosterPage() {
           catalog={catalog}
           initialRoster={roster}
           loadError={null}
-          others={null}
           checkpointNote={checkpointNote}
           leagueId={league.id}
           leagueName={league.name}

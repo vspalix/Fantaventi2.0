@@ -10,11 +10,13 @@ export async function GET(
   try {
     const user = await requireSessionUser();
     const { leagueId } = await context.params;
-    const gameweek = Number(new URL(request.url).searchParams.get("gameweek") ?? "0");
+    const query = new URL(request.url).searchParams;
+    const gameweek = Number(query.get("gameweek") ?? "0");
     const squads = await loadLeagueSquads(
       user.id,
       leagueId,
       Number.isInteger(gameweek) && gameweek > 0 ? gameweek : undefined,
+      query.get("team") ?? undefined,
     );
     return NextResponse.json({ squads });
   } catch (error) {

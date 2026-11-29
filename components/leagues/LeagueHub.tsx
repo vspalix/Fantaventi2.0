@@ -10,7 +10,9 @@ import { fetchOpponent } from "@/components/leagues/fetch-opponent";
 import { useShown } from "@/components/ShowMore";
 import { ScoringChoiceDialog } from "@/components/leagues/ScoringChoiceDialog";
 import { LeagueBoard } from "@/components/leagues/LeagueBoard";
-import { MatchCenter } from "@/components/leagues/MatchCenter";
+import { BackLink } from "@/components/leagues/BackLink";
+import { LeagueLanding } from "@/components/leagues/LeagueLanding";
+import { LeagueTeams } from "@/components/leagues/LeagueTeams";
 import { MatchdayResults, type Arrival } from "@/components/leagues/MatchdayResults";
 import { MyPagelle } from "@/components/leagues/MyPagelle";
 import { Pitch } from "@/components/leagues/Pitch";
@@ -32,11 +34,11 @@ import {
   trimToFormation,
   type FormationId,
 } from "@/lib/formations";
-import { isHubTab, LEAGUE_TAB_EVENT, type HubTab } from "@/lib/hub-tabs";
+import { hubTabOf, isHubTab, LEAGUE_TAB_EVENT, type HubTab } from "@/lib/hub-tabs";
 import { InfoTip } from "@/components/InfoTip";
 import type { LeagueRules } from "@/lib/league-rules";
 import type { ScoringApply } from "@/lib/scoring-history";
-import type { CatalogPlayer, LeagueDetail, LeagueHubData, LiveLineupSheet, OpponentLineup, PlayerRole, SavedLineup, ScoringChoice } from "@/lib/types";
+import type { CatalogPlayer, LeagueDetail, LeagueHubData, LiveLineupSheet, PlayerRole, SavedLineup, ScoringChoice } from "@/lib/types";
 import { RegulationPanel } from "@/components/rules/RegulationView";
 import { ROLE_LABEL } from "@/lib/types";
 import { useTapGuard } from "@/components/useTapGuard";
@@ -46,11 +48,6 @@ import { readAction, readableError } from "@/lib/feedback";
 
 const BENCH_ROLES: PlayerRole[] = ["GK", "DEF", "MID", "FWD"];
 const ROLE_LETTER: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
-const deadlineFormat = new Intl.DateTimeFormat("it-IT", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Europe/Rome",
-});
 
 async function readJson<T>(response: Response): Promise<T> {
   return readAction<T>(response);
@@ -71,279 +68,6 @@ function formatPoints(value: number | null) {
   return value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function LeagueHomeView({
-  home,
-  standings,
-  history,
-  mineId,
-  onLineup,
-}: {
-  home: LeagueHubData["home"];
-  standings: LeagueHubData["standings"];
-  history: LeagueHubData["checkpointHistory"];
-  mineId: string | null;
-  onLineup: () => void;
-}) {
-  return (
-    <section className="home-grid">
-      <article className="card home-span">
-        {home.phase === "countdown" && home.deadlineAt && home.gameweekNumber ? (
-          <DeadlineClock
-            deadlineAt={home.deadlineAt}
-            gameweekNumber={home.gameweekNumber}
-            lineupSaved={home.lineupSaved}
-            lineupSavedAt={home.lineupSavedAt}
-            onLineup={onLineup}
-          />
-        ) : home.phase === "live" && home.gameweekNumber ? (
-          <div className="stack">
-            <h2>Giornata {home.gameweekNumber} in corso</h2>
-            <p className="lock-badge">Formazione bloccata - Giornata in corso</p>
-            <p className="small muted">
-              {savedLine(home.lineupSaved, home.lineupSavedAt)}
-              <InfoTip label="Giornata in corso">La formazione si apre per consultarla. Il countdown della prossima giornata parte quando questa è finita.</InfoTip>
-            </p>
-            <button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>
-          </div>
-        ) : (
-          <>
-            <h2>Nessuna giornata aperta</h2>
-            <EmptyState title="Calendario fermo">
-              Questa lega non ha una giornata da preparare. Quando il turno successivo è in programma, qui compare il countdown e puoi schierare.
-            </EmptyState>
-          </>
-        )}
-      </article>
-      <article className="card">
-        <h2>Ultima giornata{home.lastRoundNumber ? ` · ${home.lastRoundNumber}` : ""}</h2>
-        {home.lastRoundNumber ? (
-          <MiniTable rows={home.lastRound} mineId={mineId} empty="Nessun punteggio pubblicato per questa giornata." />
-        ) : (
-          <EmptyState title="Nessun risultato">
-            La prima giornata non è ancora stata calcolata. Voti, bonus e punti compariranno qui dopo la chiusura.
-          </EmptyState>
-        )}
-      </article>
-      <article className="card">
-        <h2>Classifica generale</h2>
-        {standings.length === 0 ? (
-          <EmptyState title="Classifica vuota">
-            Non c&apos;è ancora nessuna squadra. Invita con il codice dalla scheda Lega.
-          </EmptyState>
-        ) : !home.lastRoundNumber && standings.every((row) => row.played === 0 && row.points === 0) ? (
-          <EmptyState title="Classifica in attesa della giornata 1" action={<button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>}>
-            I punti partono dopo la prima giornata calcolata. Schiera la formazione prima della deadline.
-          </EmptyState>
-        ) : (
-          <MiniTable rows={standings} mineId={mineId} empty="Nessuna squadra iscritta." />
-        )}
-      </article>
-      <CheckpointHistoryCard history={history} hasTeam={mineId !== null} />
-    </section>
-  );
-}
-
-function signedPoints(value: number) {
-  const text = formatPoints(value);
-  return value > 0 ? `+${text}` : text;
-}
-
-function CheckpointHistoryCard({
-  history,
-  hasTeam,
-}: {
-  history: LeagueHubData["checkpointHistory"];
-  hasTeam: boolean;
-}) {
-  const peak = history.rows.reduce((max, row) => Math.max(max, row.points), 0);
-  const floor = history.rows.reduce((min, row) => Math.min(min, row.points), 0);
-  const span = Math.max(peak - Math.min(floor, 0), 1);
-  return (
-    <article className="card home-span checkpoint-history">
-      <h2>Storico checkpoint</h2>
-      {history.rows.length > 0 ? (
-        <>
-          <InfoTip label="Storico checkpoint">Punti, bonus, malus e posizione della squadra alla chiusura di ogni finestra di mercato.</InfoTip>
-          <div className="checkpoint-bars" aria-hidden="true">
-            {history.rows.map((row) => (
-              <div key={row.afterMatchday}>
-                <span style={{ height: `${Math.max(8, ((row.points - Math.min(floor, 0)) / span) * 100)}%` }} />
-                <small>{row.afterMatchday}</small>
-              </div>
-            ))}
-          </div>
-          <div className="mobile-cards">
-            {history.rows.map((row, index) => (
-              <article className="person-card" key={row.afterMatchday}>
-                <strong>Checkpoint {index + 1}</strong>
-                <div className="person-card-meta">
-                  <span className="status-pill">Chiuso · dopo la {row.afterMatchday}</span>
-                  <span className="badge">{row.rank}° su {row.teams}</span>
-                </div>
-                <p className="small">
-                  Punti {formatPoints(row.points)} · Bonus {signedPoints(row.bonus)} · Malus {signedPoints(row.malus)}
-                </p>
-              </article>
-            ))}
-          </div>
-          <table className="standings as-cards hide-on-phone">
-            <thead>
-              <tr>
-                <th>Checkpoint</th>
-                <th>Giornata</th>
-                <th>Punti</th>
-                <th>Bonus</th>
-                <th>Malus</th>
-                <th>Posizione</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.rows.map((row, index) => (
-                <tr key={row.afterMatchday}>
-                  <td data-label="Checkpoint">{index + 1}°</td>
-                  <td data-label="Giornata">Dopo la {row.afterMatchday}</td>
-                  <td data-label="Punti">{formatPoints(row.points)}</td>
-                  <td data-label="Bonus">{signedPoints(row.bonus)}</td>
-                  <td data-label="Malus">{signedPoints(row.malus)}</td>
-                  <td data-label="Posizione">{row.rank}° su {row.teams}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      ) : !history.configured ? (
-        <EmptyState title="Nessun checkpoint">
-          Questa lega non ha finestre di mercato. Si aggiungono in Gestione, indicando dopo quale giornata si possono fare i cambi.
-        </EmptyState>
-      ) : !hasTeam ? (
-        <EmptyState title="Rosa mancante">
-          Crea la rosa di questa stagione per vedere i punti della squadra a ogni checkpoint.
-        </EmptyState>
-      ) : history.nextAfter ? (
-        <EmptyState title="Nessun checkpoint chiuso">
-          Il primo si completa quando la giornata {history.nextAfter} è calcolata. Fino a quel momento la classifica non ha ancora uno storico da fissare.
-        </EmptyState>
-      ) : (
-        <EmptyState title="Storico non disponibile">
-          I checkpoint di questa lega non cadono su una giornata già calcolata.
-        </EmptyState>
-      )}
-    </article>
-  );
-}
-
-function DeadlineClock({
-  deadlineAt,
-  gameweekNumber,
-  lineupSaved,
-  lineupSavedAt,
-  onLineup,
-}: {
-  deadlineAt: string;
-  gameweekNumber: number;
-  lineupSaved: boolean;
-  lineupSavedAt: string | null;
-  onLineup: () => void;
-}) {
-  const [mounted, setMounted] = useState(false);
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    setMounted(true);
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [deadlineAt]);
-  const remaining = new Date(deadlineAt).getTime() - now;
-  const open = mounted && remaining > 0;
-  const savedText = savedLine(lineupSaved, lineupSavedAt);
-  return (
-    <div className="stack">
-      <h2>{mounted && !open ? `Giornata ${gameweekNumber} in corso` : `Schiera prima della giornata ${gameweekNumber}`}</h2>
-      {mounted && open ? <p className="countdown">{formatRemaining(remaining)}</p> : mounted ? (
-        <>
-          <p className="lock-badge">Formazione bloccata - Giornata in corso</p>
-          <p className="small muted">Il countdown della prossima giornata parte quando questa è finita.</p>
-        </>
-      ) : (
-        <p className="countdown">––g ––h ––m ––s</p>
-      )}
-      <p className="small muted">
-        {mounted && open ? `Deadline ${deadlineFormat.format(new Date(deadlineAt))}. ` : null}
-        {savedText}
-      </p>
-      <button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>
-    </div>
-  );
-}
-
-function savedLine(lineupSaved: boolean, lineupSavedAt: string | null) {
-  if (!lineupSaved) return "La formazione non è ancora salvata.";
-  if (lineupSavedAt) return `Formazione salvata ${formatSavedAt(lineupSavedAt)}.`;
-  return "Formazione già salvata. Giorno e ora compaiono dal prossimo salvataggio.";
-}
-
-function formatSavedAt(iso: string) {
-  const date = new Date(iso);
-  const day = new Intl.DateTimeFormat("it-IT", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Europe/Rome",
-  }).format(date);
-  const time = new Intl.DateTimeFormat("it-IT", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Europe/Rome",
-  }).format(date);
-  return `${day} alle ${time}`;
-}
-
-function formatRemaining(remaining: number) {
-  const total = Math.floor(remaining / 1000);
-  const days = Math.floor(total / 86400);
-  const hours = Math.floor((total % 86400) / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(days)}g ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
-}
-
-function MiniTable({
-  rows,
-  mineId,
-  empty,
-}: {
-  rows: { rank: number; fantasyTeamId: string; teamName: string; displayName: string; points: number | null }[];
-  mineId: string | null;
-  empty: string;
-}) {
-  if (rows.length === 0) return <p className="small muted">{empty}</p>;
-  return (
-    <table className="standings as-cards">
-      <thead>
-        <tr>
-          <th>Pos</th>
-          <th>Squadra</th>
-          <th>Punti</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.fantasyTeamId} data-mine={row.fantasyTeamId === mineId}>
-            <td data-label="Pos">{row.rank || "—"}</td>
-            <td data-label="Squadra">
-              <strong>{row.teamName}</strong>
-              {row.displayName ? <span className="small muted"> · {row.displayName}</span> : null}
-            </td>
-            <td data-label="Punti">{formatPoints(row.points)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 /** Ciò che il pannello dell'admin manda a salvare. */
 type LeagueAdminInput = {
   name: string;
@@ -361,6 +85,7 @@ export function LeagueHub({
   initialTab = "home",
   initialRound,
   initialOpenMine = false,
+  initialTeam = null,
 }: {
   initial: LeagueHubData;
   allowTestFill?: boolean;
@@ -370,6 +95,8 @@ export function LeagueHub({
   initialRound?: number;
   /** Con quella giornata si apre subito anche la propria formazione (pallini della Home). */
   initialOpenMine?: boolean;
+  /** La squadra da aprire in «Squadre», quando l'indirizzo la nomina. */
+  initialTeam?: string | null;
 }) {
   const [hub, setHub] = useState(initial);
   const [tab, setTab] = useState<HubTab>(initialTab);
@@ -377,8 +104,9 @@ export function LeagueHub({
   const [arrival, setArrival] = useState<Arrival | null>(
     initialRound === undefined ? null : { round: initialRound, openMine: initialOpenMine },
   );
-  const shownTab = tab === "gestione" ? "lega" : tab;
-  const [board, setBoard] = useState<"parziale" | "generale" | "live">("generale");
+  const shownTab = hubTabOf(tab);
+  const [teamId, setTeamId] = useState<string | null>(initialTeam);
+  const [board, setBoard] = useState<"generale" | "live">("generale");
   const [boardQuery, setBoardQuery] = useState("");
   const roundLive = hub.home.phase === "live";
   const [playerIds, setPlayerIds] = useState(initial.lineup.playerIds);
@@ -395,8 +123,6 @@ export function LeagueHub({
   const [message, setMessage] = useState<string | null>(null);
   const [scoringAsk, setScoringAsk] = useState<{ input: LeagueAdminInput; choice: ScoringChoice } | null>(null);
   const [pending, setPending] = useState(false);
-  const [squads, setSquads] = useState(initial.squads);
-  const [squadsLoading, setSquadsLoading] = useState(false);
   const flight = useRef(false);
   /** Salvataggi formazione in fila: partono uno alla volta, vince l'ultimo. */
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
@@ -423,7 +149,6 @@ export function LeagueHub({
 
   useEffect(() => {
     setHub(initial);
-    setSquads(initial.squads);
     if (!initial.editable) showPick(savedPick(initial), initial.roster);
   }, [initial]);
 
@@ -433,11 +158,14 @@ export function LeagueHub({
   useEffect(() => {
     function onTab(event: Event) {
       const nextTab = (event as CustomEvent<string>).detail;
-      if (isHubTab(nextTab)) setTab(nextTab === "gestione" ? "lega" : nextTab);
+      if (!isHubTab(nextTab)) return;
+      setTab(hubTabOf(nextTab));
+      setTeamId(new URLSearchParams(window.location.search).get("squadra"));
     }
     function onPop() {
-      const nextTab = new URLSearchParams(window.location.search).get("tab") ?? undefined;
-      if (isHubTab(nextTab)) setTab(nextTab);
+      const query = new URLSearchParams(window.location.search);
+      setTab(hubTabOf(query.get("tab")));
+      setTeamId(query.get("squadra"));
     }
     window.addEventListener(LEAGUE_TAB_EVENT, onTab);
     window.addEventListener("popstate", onPop);
@@ -475,28 +203,6 @@ export function LeagueHub({
   useEffect(() => {
     if (!roundLive && board === "live") setBoard("generale");
   }, [roundLive, board]);
-
-  useEffect(() => {
-    if (shownTab !== "squadre") return;
-    let cancelled = false;
-    setSquadsLoading(true);
-    const week = selected?.number ?? "";
-    void fetch(`/api/leagues/${hub.league.id}/squads?gameweek=${week}`)
-      .then(async (response) => {
-        const body = await response.json() as { squads?: typeof squads; error?: string };
-        if (!response.ok) throw new Error(body.error ?? "Rose non disponibili.");
-        if (!cancelled) setSquads(body.squads ?? []);
-      })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(readableError(reason, "Rose non disponibili."));
-      })
-      .finally(() => {
-        if (!cancelled) setSquadsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [shownTab, selected?.number, hub.league.id]);
 
   useEffect(() => {
     if (hub.home.phase !== "countdown" || !hub.home.deadlineAt) return;
@@ -577,12 +283,25 @@ export function LeagueHub({
         await fetch(`/api/leagues/${hub.league.id}/hub?gameweek=${gameweekId}`),
       );
       applyHub(body.hub);
-      setTab((current) => stay ?? (current === "formazioni" || current === "risultati" ? current : "formazione"));
+      setTab((current) => stay ?? (current === "squadre" || current === "risultati" ? current : "formazione"));
     } catch (reason) {
       setError(readableError(reason, "Giornata non disponibile."));
     } finally {
       setPending(false);
     }
+  }
+
+  /** Cambia pagina dentro la lega: l'indirizzo segue, così il tasto indietro funziona. */
+  function go(next: HubTab, team: string | null = null) {
+    const query = new URLSearchParams();
+    if (next !== "home") query.set("tab", next);
+    if (team) query.set("squadra", team);
+    const text = query.toString();
+    window.history.pushState(null, "", `/leghe/${hub.league.id}${text ? `?${text}` : ""}`);
+    setTab(next);
+    setTeamId(team);
+    window.dispatchEvent(new CustomEvent(LEAGUE_TAB_EVENT, { detail: next }));
+    window.scrollTo(0, 0);
   }
 
   function chooseFormation(nextId: FormationId) {
@@ -655,7 +374,7 @@ export function LeagueHub({
     setPickerRole(null);
     setReplacingId(null);
     setError(null);
-    setMessage("Campo svuotato. L'ultima formazione salvata resta: la ritrovi nel tab Formazioni e riapre la giornata successiva.");
+    setMessage("Campo svuotato. L'ultima formazione salvata resta: la ritrovi in «Squadre» e riapre la giornata successiva.");
     });
   }
 
@@ -952,9 +671,13 @@ export function LeagueHub({
 
   return (
     <div className="stack">
-      {shownTab === "risultati" || shownTab === "classifica" ? (
+      {shownTab === "risultati" ? (
         <header>
-          <h1 className="section-title">{shownTab === "classifica" ? "Classifica" : "Risultati di giornata"}</h1>
+          <h1 className="section-title">Risultati</h1>
+        </header>
+      ) : shownTab === "classifica" ? (
+        <header>
+          <h1 className="section-title">Classifica</h1>
         </header>
       ) : shownTab === "formazione" ? (
         <header className="lineup-head">
@@ -967,78 +690,48 @@ export function LeagueHub({
         </header>
       ) : shownTab === "regolamento" ? (
         <header>
+          <BackLink label={hub.league.name} onClick={() => go("home")} />
           <h1 className="section-title">Regolamento</h1>
         </header>
-      ) : shownTab === "pagelle" ? null : (
-      <header>
-        <p className="small muted">
-          {shownTab === "lega" ? `${hub.league.name} · ` : ""}
-          {hub.league.seasonCode} · Giornate {hub.league.startMatchday}–{hub.league.endMatchday}
-          {" · "}
-          {hub.league.rules.format === "h2h" ? "1 contro 1" : hub.league.rules.format === "hybrid" ? "A fasi" : "Tutti contro tutti"}
-          {" · "}
-          {hub.league.rules.visibility === "public" ? "Pubblica" : "Privata"}
-          {" · "}
-          {hub.league.rules.defenseEnabled ? "Modificatore difesa" : "Senza modificatore difesa"}
-          {hub.league.isManager || hostMode ? ` · ${hub.league.isOwner ? "Admin di lega" : hub.league.isManager ? "Admin delegato" : "Partecipante"}` : ""}
-        </p>
-        <div className="row page-head">
-          <h1 className="section-title">{shownTab === "lega" ? "Impostazioni lega" : hub.league.name}</h1>
-          <Link className="primary" href="/rosa">Cambia la mia rosa</Link>
-        </div>
-      </header>
-      )}
+      ) : shownTab === "bacheca" ? (
+        <header>
+          <BackLink label={hub.league.name} onClick={() => go("home")} />
+          <h1 className="section-title">Bacheca</h1>
+        </header>
+      ) : shownTab === "lega" ? (
+        <header>
+          <BackLink label={hub.league.name} onClick={() => go("home")} />
+          <h1 className="section-title">Impostazioni lega</h1>
+        </header>
+      ) : null}
       {hostMode && hub.league.platformOverride ? (
         <p className="banner">Super admin <InfoTip label="Vista super admin">Puoi cambiare regole e admin di questa lega. Il Laboratorio resta la correzione dei tabellini di stagione.</InfoTip></p>
       ) : null}
       {error ? <p className="banner">{error}</p> : null}
       {message ? <p className="banner ok">{message}</p> : null}
-      {shownTab === "risultati" || shownTab === "classifica" || shownTab === "formazione" || shownTab === "pagelle" || shownTab === "regolamento" ? null : <div className="tabs scroll-tabs" role="tablist" aria-label="Sezioni della lega">
-        <button className="tab" type="button" data-active={shownTab === "home"} onClick={() => setTab("home")}>Home</button>
-        <button className="tab" type="button" data-active={shownTab === "live"} onClick={() => setTab("live")}>Live</button>
-        <button className="tab" type="button" data-active={shownTab === "bacheca"} onClick={() => setTab("bacheca")}>Bacheca</button>
-        <button className="tab" type="button" data-active={shownTab === "squadre"} onClick={() => setTab("squadre")}>Squadre</button>
-        <button className="tab" type="button" onClick={() => setTab("formazione")}>Formazione</button>
-        <button className="tab" type="button" data-active={shownTab === "formazioni"} onClick={() => setTab("formazioni")}>Formazioni</button>
-        <button className="tab" type="button" onClick={() => setTab("regolamento")}>Regolamento</button>
-        <button className="tab" type="button" data-active={shownTab === "lega"} onClick={() => setTab("lega")}>Impostazioni</button>
-      </div>}
-
-      {tab !== "lega" && tab !== "home" && tab !== "regolamento" && tab !== "risultati" && tab !== "classifica" && tab !== "gestione" && tab !== "formazione" && tab !== "pagelle" ? (
-        <GameweekBar
-          gameweeks={hub.gameweeks}
-          selectedId={selected?.id ?? null}
-          pending={pending}
-          onSelect={(gameweekId) => void openGameweek(gameweekId)}
-        />
-      ) : null}
-
-      {shownTab === "live" ? <MatchCenter leagueId={hub.league.id} /> : null}
       {shownTab === "bacheca" ? <LeagueBoard leagueId={hub.league.id} /> : null}
-      {shownTab === "home" ? (
-        <LeagueHomeView
-          home={hub.home}
-          standings={hub.standings}
-          history={hub.checkpointHistory}
-          mineId={hub.opponents.find((opponent) => opponent.isMine)?.fantasyTeamId ?? null}
-          onLineup={() => {
-            const target = hub.home.focusGameweekId;
-            if (target) {
-              void openGameweek(target);
-              return;
-            }
-            setTab("formazione");
-          }}
-        />
-      ) : null}
+      {shownTab === "home" ? <LeagueLanding league={hub.league} onOpen={go} /> : null}
 
       {shownTab === "squadre" ? (
-        <section className="stack">
-          {selected ? (
-            <p className="small muted">Giornata {selected.number} <InfoTip label="Rose">Rose valide in questa giornata: portieri, difensori, centrocampisti e attaccanti.</InfoTip></p>
-          ) : null}
-          {squadsLoading ? <p className="small muted">Carico le rose...</p> : <Squads squads={squads} />}
-        </section>
+        <LeagueTeams
+          leagueId={hub.league.id}
+          leagueName={hub.league.name}
+          teams={hub.opponents}
+          teamId={teamId}
+          gameweeks={hub.gameweeks}
+          gameweekId={hub.selectedGameweekId}
+          revealed={hub.revealOpponents}
+          pending={pending}
+          carried={hub.lineupOrigin === "previous" && hub.carriedFromMatchday ? {
+            from: hub.carriedFromMatchday,
+            pick: hub.lineup,
+            roster: hub.roster,
+          } : null}
+          load={(fantasyTeamId) => fetchOpponent(hub.league.id, hub.selectedGameweekId ?? "", fantasyTeamId)}
+          onTeam={(team) => go("squadre", team)}
+          onBack={() => go("home")}
+          onWeek={(gameweekId) => void openGameweek(gameweekId, "squadre")}
+        />
       ) : null}
 
       {shownTab === "formazione" ? (
@@ -1215,20 +908,6 @@ export function LeagueHub({
         />
       ) : null}
 
-      {shownTab === "formazioni" ? (
-        <Formations
-          opponents={[...hub.opponents].sort((left, right) => Number(right.isMine) - Number(left.isMine) || left.teamName.localeCompare(right.teamName, "it"))}
-          revealed={hub.revealOpponents}
-          gameweekNumber={selected?.number ?? null}
-          carried={hub.lineupOrigin === "previous" && hub.carriedFromMatchday ? {
-            from: hub.carriedFromMatchday,
-            pick: hub.lineup,
-            roster: hub.roster,
-          } : null}
-          load={(fantasyTeamId) => fetchOpponent(hub.league.id, hub.selectedGameweekId ?? "", fantasyTeamId)}
-        />
-      ) : null}
-
       {shownTab === "risultati" ? (
         <MatchdayResults hub={hub} arrival={arrival} onArrived={() => setArrival(null)} />
       ) : null}
@@ -1242,10 +921,8 @@ export function LeagueHub({
           roundLive={roundLive}
           liveReady={hub.liveReady}
           standings={hub.standings}
-          partial={hub.partial}
           liveRows={hub.liveStandings}
           mineId={mineId}
-          week={selected?.number ?? hub.home.gameweekNumber}
           showEntry={hub.league.isManager || hub.league.platformOverride}
           waiting={hub.home.lastRoundNumber == null && hub.standings.every((row) => row.played === 0 && row.points === 0)}
           onLineup={() => setTab("formazione")}
@@ -1361,255 +1038,25 @@ export function LeagueHub({
   );
 }
 
-function Formations({
-  opponents,
-  revealed,
-  gameweekNumber,
-  carried,
-  load,
-}: {
-  opponents: OpponentLineup[];
-  revealed: boolean;
-  gameweekNumber: number | null;
-  carried: { from: number; pick: LeagueHubData["lineup"]; roster: CatalogPlayer[] } | null;
-  /** Nelle leghe grandi le formazioni degli altri si chiedono una alla volta. */
-  load: (fantasyTeamId: string) => Promise<OpponentLineup>;
-}) {
-  const { shown, more } = useShown(opponents, 20);
-  return (
-    <section className="stack">
-      <p className="small muted">
-        {revealed
-          ? `Giornata ${gameweekNumber ?? "—"}: formazioni schierate, in campo e in panchina.`
-          : "La tua formazione salvata è qui. Quelle degli altri si aprono all'inizio della giornata, quando la deadline è passata."}
-      </p>
-      {opponents.length === 0 ? (
-        <EmptyState title="Nessuna squadra">
-          Non c&apos;è ancora nessuno in questa lega. Invita con il codice dalla scheda Lega, poi le formazioni compaiono qui.
-        </EmptyState>
-      ) : (
-        <div className="formation-board">
-          {shown.map((opponent) => (opponent.deferred ? (
-            <DeferredFormationCard key={`${gameweekNumber}:${opponent.fantasyTeamId}`} opponent={opponent} load={load} />
-          ) : (
-            <FormationCard key={opponent.fantasyTeamId} opponent={opponent} carried={opponent.isMine ? carried : null} />
-          )))}
-        </div>
-      )}
-      {more}
-    </section>
-  );
-}
-
-function DeferredFormationCard({ opponent, load }: { opponent: OpponentLineup; load: (fantasyTeamId: string) => Promise<OpponentLineup> }) {
-  const [loaded, setLoaded] = useState<OpponentLineup | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (loaded) return <FormationCard opponent={loaded} carried={null} />;
-  async function show() {
-    setPending(true);
-    setError(null);
-    try {
-      setLoaded(await load(opponent.fantasyTeamId));
-    } catch (reason) {
-      setError(readableError(reason, "Formazione non disponibile."));
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <article className="panel formation-card">
-      <h2>{opponent.teamName}</h2>
-      <p className="small muted">{opponent.displayName}</p>
-      {error ? <p className="banner">{error}</p> : null}
-      {!opponent.filed ? <p>Non schierata.</p> : !opponent.revealed ? (
-        <p>Schierata. I nomi si vedono all&apos;inizio della giornata.</p>
-      ) : (
-        <button className="ghost" type="button" disabled={pending} aria-busy={pending} onClick={() => void show()}>
-          <BusyLabel pending={pending} idle="Vedi la formazione" busy="Carico..." />
-        </button>
-      )}
-    </article>
-  );
-}
-
-function FormationCard({
-  opponent,
-  carried,
-}: {
-  opponent: OpponentLineup;
-  carried: { from: number; pick: LeagueHubData["lineup"]; roster: CatalogPlayer[] } | null;
-}) {
-  const savedPlayers = opponent.slots.map((slot) => ({
-    id: slot.playerId,
-    fullName: slot.fullName,
-    role: slot.role,
-    clubShort: slot.clubShort,
-  }));
-  const carriedPlayers = carried
-    ? carried.pick.playerIds
-      .map((playerId) => carried.roster.find((player) => player.id === playerId))
-      .filter((player): player is CatalogPlayer => Boolean(player))
-      .map((player) => ({
-        id: player.id,
-        fullName: player.fullName,
-        role: player.role,
-        clubShort: player.clubShort,
-      }))
-    : [];
-  const useCarried = !opponent.filed && carriedPlayers.length > 0;
-  const players = useCarried ? carriedPlayers : savedPlayers;
-  const playerIds = players.map((player) => player.id);
-  const formation = inferFormation(countRoles(players, playerIds));
-  const captainId = useCarried
-    ? carried?.pick.captainId ?? null
-    : opponent.slots.find((slot) => slot.isCaptain)?.playerId ?? null;
-  const viceId = useCarried
-    ? carried?.pick.viceId ?? null
-    : opponent.slots.find((slot) => slot.isVice)?.playerId ?? null;
-  const bench = useCarried
-    ? (carried?.pick.benchIds ?? [])
-      .map((playerId) => carried?.roster.find((player) => player.id === playerId))
-      .filter((player): player is CatalogPlayer => Boolean(player))
-      .map((player) => ({ id: player.id, fullName: player.fullName, role: player.role, clubShort: player.clubShort }))
-    : opponent.bench.map((player) => ({
-      id: player.playerId,
-      fullName: player.fullName,
-      role: player.role,
-      clubShort: player.clubShort,
-    }));
-  return (
-    <article className="panel formation-card">
-      <h2>{opponent.teamName}</h2>
-      <p className="small muted">{[opponent.displayName, opponent.isMine ? "la tua" : ""].filter(Boolean).join(" · ")}</p>
-      {useCarried ? (
-        <p className="small muted">Ultima formazione salvata, giornata {carried?.from}. Non ancora confermata per questa giornata.</p>
-      ) : null}
-      {opponent.office ? <p className="small muted">Formazione d&apos;ufficio: non salvata in tempo.</p> : null}
-      {!opponent.filed && !useCarried ? <p>Non schierata.</p> : !opponent.revealed && !useCarried ? (
-        <p>Schierata. I nomi si vedono all&apos;inizio della giornata.</p>
-      ) : (
-        <>
-          <Pitch
-            compact
-            formation={formation}
-            players={players}
-            playerIds={playerIds}
-            captainId={captainId}
-            viceId={viceId}
-            editable={false}
-          />
-          {bench.length === 0 ? <p className="small muted">Panchina vuota.</p> : (
-            <ol className="bench-order">
-              {bench.map((player, index) => (
-                <li key={player.id}>
-                  {index + 1}. <TeamBadge teamName={player.clubShort} /> {player.fullName}
-                  <span className="small muted"> · {ROLE_LABEL[player.role]} · {player.clubShort}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </>
-      )}
-    </article>
-  );
-}
-
-function GameweekBar({
-  gameweeks,
-  selectedId,
-  pending,
-  onSelect,
-}: {
-  gameweeks: LeagueHubData["gameweeks"];
-  selectedId: string | null;
-  pending: boolean;
-  onSelect: (gameweekId: string) => void;
-}) {
-  if (gameweeks.length === 0) {
-    return <p className="card">Nessuna giornata in questo range. Genera il calendario con calendar_setup.sql.</p>;
-  }
-  return (
-    <div className="gw-row">
-      {gameweeks.map((gameweek) => (
-        <button
-          key={gameweek.id}
-          className="gw-chip"
-          type="button"
-          data-active={gameweek.id === selectedId}
-          data-next={gameweek.isNext}
-          data-locked={gameweek.locked}
-          disabled={pending}
-          onClick={() => onSelect(gameweek.id)}
-        >
-          {gameweek.number}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Squads({ squads }: { squads: LeagueHubData["squads"] }) {
-  const { shown, more } = useShown(squads, 20);
-  if (squads.length === 0) {
-    return (
-      <EmptyState title="Nessuna squadra">
-        Non c&apos;è ancora nessuno in questa lega. Invita con il codice dalla scheda Lega.
-      </EmptyState>
-    );
-  }
-  return (
-    <div className="stack">
-      {shown.map((squad) => (
-        <article className="card" key={squad.fantasyTeamId}>
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <h2>{squad.teamName}{squad.isMine ? " · la tua" : ""}</h2>
-            {squad.isMine ? <Link className="ghost" href="/rosa">Cambia la mia rosa</Link> : null}
-          </div>
-          <p className="small muted">{[squad.displayName, `${squad.players.length} calciatori`].filter(Boolean).join(" · ")}</p>
-          {squad.players.length === 0 ? (
-            <EmptyState
-              title="Rosa ancora vuota"
-              action={squad.isMine ? <Link className="primary" href="/rosa">Componi la rosa</Link> : undefined}
-            >
-              {squad.isMine
-                ? "Apri un club e scegli un calciatore. Vale un giocatore per club, poi salva."
-                : "Il proprietario non ha ancora salvato la rosa di questa giornata."}
-            </EmptyState>
-          ) : (
-            <div className="squad-list">
-              {squad.players.map((player) => (
-                <article className="person-card" key={player.id}>
-                  <strong>{player.fullName}</strong>
-                  <div className="person-card-meta">
-                    <span className={`badge ${player.role}`}>{ROLE_LABEL[player.role]}</span>
-                    <span className="small"><TeamBadge teamName={player.clubShort} /> {player.clubShort}</span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </article>
-      ))}
-      {more}
-    </div>
-  );
-}
-
 function PlayedLineup({ sheet }: { sheet: LiveLineupSheet }) {
   return (
     <div className="stack">
       <section className="panel formation-card">
-        <h2>Giocatori in campo</h2>
+        <header className="live-head">
+          <div>
+            <h2>Giocatori in campo</h2>
+            <p className="small muted">
+              Proiezione in diretta
+              <InfoTip label="Proiezione">{LIVE_NOTE} Anche difesa, bonus capitano e classifica ufficiale arrivano al calcolo.</InfoTip>
+            </p>
+          </div>
+          <p className="live-total"><strong>{formatPoints(sheet.partialTotal)}</strong></p>
+        </header>
         <CompactLineup {...compactFromLive(sheet)} />
       </section>
       {sheet.penalty != null ? (
         <p className="small">In questa lega chi non salva la formazione prende la penalità: {formatPoints(sheet.penalty)} punti.</p>
       ) : null}
-      <p className="small muted">
-        Proiezione {formatPoints(sheet.partialTotal)}
-        <InfoTip label="Proiezione">{LIVE_NOTE} Anche difesa, bonus capitano e classifica ufficiale arrivano al calcolo.</InfoTip>
-      </p>
     </div>
   );
 }
@@ -1639,47 +1086,37 @@ function Classifica({
   roundLive,
   liveReady,
   standings,
-  partial,
   liveRows,
   mineId,
-  week,
   showEntry,
   waiting,
   onLineup,
 }: {
-  board: "parziale" | "generale" | "live";
-  setBoard: (board: "parziale" | "generale" | "live") => void;
+  board: "generale" | "live";
+  setBoard: (board: "generale" | "live") => void;
   query: string;
   setQuery: (query: string) => void;
   roundLive: boolean;
   liveReady: boolean;
   standings: LeagueHubData["standings"];
-  partial: LeagueHubData["partial"];
   liveRows: LeagueHubData["liveStandings"];
   mineId: string | null;
-  week: number | null;
   showEntry: boolean;
   waiting: boolean;
   onLineup: () => void;
 }) {
   const standingsView = standings.filter((row) => namedMatch(query, row.teamName, row.displayName));
-  const partialView = partial.filter((row) => namedMatch(query, row.teamName, row.displayName));
   const liveView = liveRows.filter((row) => namedMatch(query, row.teamName, row.displayName));
   return (
     <section className="card board-card">
       <div className="board-tools">
         <div className="tabs" role="tablist" aria-label="Tipo di classifica">
           <button className="tab" type="button" data-active={board === "generale"} onClick={() => setBoard("generale")}>Generale</button>
-          <button className="tab" type="button" data-active={board === "parziale"} onClick={() => setBoard("parziale")}>Giornata{week ? ` ${week}` : ""}</button>
-          {roundLive ? <button className="tab" type="button" data-active={board === "live"} onClick={() => setBoard("live")}>Live</button> : null}
+          {roundLive ? <button className="tab" type="button" data-active={board === "live"} onClick={() => setBoard("live")}>In diretta</button> : null}
         </div>
         <input aria-label="Cerca squadra o partecipante" placeholder="Cerca squadra" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      {board === "live" && roundLive && !liveReady ? <p className="banner">Classifica live non disponibile.</p> : null}
-      {board === "parziale" ? (
-        partial.length === 0 ? <EmptyState title="Giornata vuota">Nessuna squadra iscritta.</EmptyState>
-          : <PartialTable rows={partialView} source={partial} mineId={mineId} />
-      ) : null}
+      {board === "live" && roundLive && !liveReady ? <p className="banner">Classifica in diretta non disponibile.</p> : null}
       {board === "live" && roundLive ? <LiveTable rows={liveView} source={liveRows} mineId={mineId} /> : null}
       {board === "generale" || (board === "live" && !roundLive) ? (
         standings.length === 0 ? <EmptyState title="Classifica vuota">Nessuna squadra iscritta.</EmptyState>
@@ -1786,37 +1223,3 @@ function LiveTable({ rows, source, mineId }: { rows: LeagueHubData["liveStanding
   );
 }
 
-function PartialTable({ rows, source, mineId }: { rows: LeagueHubData["partial"]; source: LeagueHubData["partial"]; mineId: string | null }) {
-  const mine = source.find((row) => row.fantasyTeamId === mineId) ?? null;
-  const { shown, more } = useShown(rows, 100);
-  return (
-    <>
-      {mine ? <MinePin rank={mine.rank ? `${mine.rank}°` : "–"} name={mine.teamName} detail={mine.office ? "D'ufficio" : mine.filed ? "Schierata" : "Non schierata"} points={mine.points === null ? "—" : formatPoints(mine.points)} /> : null}
-      <div className="board-scroll">
-        <table className="standings board">
-          <thead>
-            <tr>
-              <th className="pin">Pos</th>
-              <th className="pin pin-team">Squadra</th>
-              <th>PG</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? <tr><td className="pin" colSpan={3}>Nessuna squadra con questo nome.</td></tr> : shown.map((row) => (
-              <tr key={row.fantasyTeamId} data-mine={row.fantasyTeamId === mineId}>
-                <td className="pin">{row.rank || "—"}</td>
-                <td className="pin pin-team">
-                  <strong>{row.teamName}</strong>
-                  <span>{row.office ? "D'ufficio" : row.filed ? "Schierata" : "Non schierata"}</span>
-                </td>
-                <td className="board-pt">{row.points === null ? "—" : formatPoints(row.points)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {more}
-      <p className="board-legend"><InfoTip label="Classifica di giornata">PG è il punteggio di questa giornata. Prima del calcolo resta un trattino.</InfoTip></p>
-    </>
-  );
-}

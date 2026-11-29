@@ -1,5 +1,4 @@
 import { checkAdminPage } from "@/components/admin/AdminGate";
-import { LiveSyncDesk } from "@/components/admin/LiveSyncDesk";
 import { MatchdayDesk } from "@/components/admin/MatchdayDesk";
 import { SetupNotice } from "@/components/SetupNotice";
 import { loadTestLab } from "@/lib/server/test-lab";
@@ -15,14 +14,11 @@ export default async function AdminPage() {
   try {
     const lab = await loadTestLab(gate.user.id);
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Giornata</h1>
-          <p className="lede">
-            Stagione {lab.seasonCode}. Stato del sync live, voti della giornata, ricalcolo della classifica, rinvii e formazioni consegnate.
-          </p>
+      <section className="sa-page db-page">
+        <header className="sa-page-head">
+          <h1 className="sa-title">Giornata</h1>
+          <p className="sa-muted">{lab.seasonCode}</p>
         </header>
-        <LiveSyncDesk />
         <MatchdayDesk initial={lab} />
       </section>
     );

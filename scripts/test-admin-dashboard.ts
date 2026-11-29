@@ -2,6 +2,7 @@
 import { pathToFileURL } from "node:url";
 import { activeAdminTab, ADMIN_TABS, LEAGUE_PAGES } from "../lib/admin-area";
 import { findProblems, matchProgress, summarizePeople, type DashboardRead, type ProblemInput } from "../lib/admin-dashboard";
+import { matchState, pickCurrentWeek, weekStatusLabel } from "../lib/admin-matchday";
 
 type Case = { name: string; pass: boolean; detail: string };
 
@@ -82,6 +83,18 @@ export function runAdminDashboardChecks() {
   add("Gli account di prova non sono persone", people.users === 3 && people.testUsers === 1, JSON.stringify(people));
   add("Nuovi della settimana e per settimana", people.newThisWeek === 1 && people.weekly.join() === "0,0,0,0,0,0,1,1", people.weekly.join());
   add("Ogni persona conta una volta", people.playing === 1 && people.withPush === 2 && people.withoutLeague === 1, JSON.stringify(people));
+
+  const weeks = [{ number: 11, status: "final" }, { number: 12, status: "scored" }, { number: 13, status: "locked" }, { number: 14, status: "open" }];
+  add("Giornata: si apre quella dopo l'ultima calcolata", pickCurrentWeek(weeks)?.number === 13 && pickCurrentWeek(weeks.slice(0, 2))?.number === 12 && pickCurrentWeek([]) === null);
+  add("Giornata: dopo la scadenza è in corso", weekStatusLabel("open", true) === "In corso" && weekStatusLabel("open", false) === "Formazioni aperte" && weekStatusLabel("scored", true) === "Calcolata");
+  const states = [
+    matchState({ status: "scheduled", kickoffAt: ahead(2), hold: "none" }, NOW),
+    matchState({ status: "locked", kickoffAt: ago(1), hold: "none" }, NOW),
+    matchState({ status: "locked", kickoffAt: ago(5), hold: "none" }, NOW),
+    matchState({ status: "finished", kickoffAt: ago(5), hold: "none" }, NOW),
+    matchState({ status: "scheduled", kickoffAt: ago(5), hold: "postponed" }, NOW),
+  ].join();
+  add("Partite: stato dall'orario, dall'esito e dal rinvio", states === "upcoming,live,played,finished,postponed", states);
 
   add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Notifiche,Menu");
   add(

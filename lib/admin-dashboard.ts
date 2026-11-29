@@ -1,5 +1,6 @@
 // La Dashboard dell'area admin: cosa va controllato e i numeri sulle persone.
 // Solo calcoli: nessun database e nessuna rete, così si prova con dati inventati.
+import { MATCH_LENGTH } from "@/lib/admin-matchday";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -19,9 +20,6 @@ export type DashboardProblem = { id: string; tone: "bad" | "warn"; title: string
 export type DashboardRead = { key: string; kind: string; outcome: string; startedAt: string; weekId: string | null };
 
 export type DashboardMatch = { status: string; kickoffAt: string; held: boolean };
-
-/** Quanto dura una partita, intervallo compreso. */
-const MATCH_LENGTH = 2 * HOUR;
 
 /**
  * Le partite si segnano «finite» solo con la lettura ufficiale del mattino dopo il turno:

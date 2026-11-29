@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { pickCurrentWeek } from "@/lib/admin-matchday";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { inChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -25,13 +26,6 @@ export type AdminLeagues = {
   locked: boolean;
 };
 
-function pickCurrent(weeks: Week[]): Week | null {
-  const lastClosed = weeks.reduce((max, week) => (
-    week.status === "scored" || week.status === "final" ? Math.max(max, Number(week.number)) : max
-  ), 0);
-  return weeks.find((week) => Number(week.number) > lastClosed) ?? weeks.at(-1) ?? null;
-}
-
 /** Lega scelta nel selettore; null vuol dire «Tutte le leghe». */
 export async function readAdminLeagueId(): Promise<string | null> {
   try {
@@ -52,7 +46,7 @@ export const loadAdminLeagues = cache(async (): Promise<AdminLeagues> => {
     .eq("season_id", season.id)
     .order("number");
   if (weeks.error) throw new Error(weeks.error.message);
-  const week = pickCurrent((weeks.data ?? []) as Week[]);
+  const week = pickCurrentWeek((weeks.data ?? []) as Week[]);
 
   let listed = await admin
     .from("private_leagues")

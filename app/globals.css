@@ -2426,6 +2426,48 @@ body:has(.sa-root) main.page { width: 100%; max-width: none; padding: 0 !importa
 .db-facts dd { margin: 0; text-align: right; white-space: nowrap; }
 .db .db-note { color: #ada594; font-size: 11px; }
 
+/* Giornata: scelta della giornata, numeri, quattro schede e aggiornamento. */
+.gd-week { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; }
+.gd-week button { min-height: 50px; border-radius: 14px; border: 1px solid rgba(255, 240, 210, 0.12); background: #1a1815; color: #d8b66a; font: inherit; font-size: 24px; line-height: 1; cursor: pointer; }
+.gd-week button:disabled { opacity: 0.35; cursor: default; }
+.gd-week button.gd-week-name { display: grid; align-content: center; gap: 3px; color: #f4efe4; border-color: rgba(216, 182, 106, 0.45); }
+.gd-week-name strong { font-size: 16px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+.gd-week-name small { font-size: 12px; color: #ada594; }
+.gd-tabs, .gd-choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px; border-radius: 12px; background: #1a1815; border: 1px solid rgba(255, 240, 210, 0.10); }
+.gd-tabs button, .gd-choice button { min-height: 38px; padding: 0 4px; border: 0; border-radius: 9px; background: transparent; color: #ada594; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.gd-tabs button[aria-selected="true"], .gd-choice button[aria-pressed="true"] { background: #d8b66a; color: #1b1406; }
+.gd-choice { background: #12110e; }
+.gd-message { padding: 9px 12px; border-radius: 12px; font-size: 13px; margin: 0; }
+.gd-message[data-tone="ok"] { background: rgba(127, 216, 196, 0.10); color: #7fd8c4; }
+.gd-message[data-tone="bad"] { background: rgba(241, 154, 138, 0.12); color: #f19a8a; }
+.gd .sa-skeleton { height: 90px; border-radius: 12px; background: #24211c; }
+.gd-empty { padding: 6px 0; }
+.gd-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.gd-list > li + li { border-top: 1px solid rgba(255, 240, 210, 0.08); }
+.gd-match { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 0; border: 0; background: transparent; color: #f4efe4; font: inherit; text-align: left; cursor: pointer; }
+.gd-teams { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.gd-teams strong { font-size: 14px; font-weight: 500; }
+.gd-teams small { color: #ada594; font-size: 11px; }
+.gd-teams em { color: #7fd8c4; font-style: normal; }
+.gd-result { display: grid; justify-items: end; gap: 1px; white-space: nowrap; }
+.gd-result b { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.gd-result small { color: #ada594; font-size: 11px; }
+.gd-result small[data-state="live"] { color: #d8b66a; }
+.gd-result small[data-state="finished"] { color: #7fd8c4; }
+.gd-result small[data-state="postponed"], .gd-result small[data-state="suspended"] { color: #f0c36b; }
+.gd-match .sa-chevron { font-size: 15px; width: 12px; text-align: center; }
+.gd-edit { display: grid; gap: 8px; padding: 2px 0 10px; }
+.gd-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; }
+.gd-row b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.gd-rank { width: 22px; color: #ada594; font-variant-numeric: tabular-nums; }
+.gd-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.db .sa-btn { min-height: 44px; padding: 0 12px; font-size: 14px; }
+.gd-select { display: flex; align-items: center; gap: 10px; color: #ada594; }
+.gd-select select { flex: 1; min-width: 0; min-height: 44px; margin: 0; }
+.db .vote-sheet { gap: 8px; }
+.db .vote-sheet .ghost { min-height: 38px; padding: 0 12px; font-size: 13px; }
+.db .vote-sheet .list .person { gap: 8px; padding-block: 6px; }
+
 .sa-skeleton { height: 160px; border-radius: 18px; background: #1a1815; animation: sa-pulse 1.2s ease-in-out infinite alternate; }
 .sa-skeleton[data-size="title"] { height: 34px; width: 210px; border-radius: 10px; }
 @keyframes sa-pulse { to { opacity: 0.55; } }

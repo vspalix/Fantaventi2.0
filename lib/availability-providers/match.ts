@@ -52,7 +52,7 @@ export function matchAvailability(
       matched.push({ playerId: alias.playerId, row });
       continue;
     }
-    const found = findBySurname(row.name, club, known);
+    const found = findBySurname(row.name, club, known) ?? findInClub(row.name, club, known);
     if (found) {
       matched.push({ playerId: found.id, row });
     } else {
@@ -82,4 +82,47 @@ function findBySurname(name: string, club: string | null, known: KnownPlayer[]) 
   }
   // Nessuno in quel club: vale il cognome unico in tutto il listone.
   return sameSurname.length === 1 ? sameSurname[0] : null;
+}
+
+type NameKey = { words: string[]; compact: string; initials: string[] };
+
+/** Nome in parole intere + iniziali: «K. Taylor», «Taylor K.», «Di Marco», «Dimarco». */
+function nameKey(name: string): NameKey {
+  const words: string[] = [];
+  const initials: string[] = [];
+  for (const part of name.normalize("NFC").split(/\s+/).filter(Boolean)) {
+    const folded = fold(part);
+    if (!folded) continue;
+    if (/^\p{L}{1,3}\.$/u.test(part) || folded.length === 1) initials.push(folded);
+    else words.push(...folded.split(" "));
+  }
+  return { words, compact: words.join(""), initials };
+}
+
+function nearlyEqual(left: string, right: string) {
+  if (left === right) return true;
+  if (Math.min(left.length, right.length) < 5 || Math.abs(left.length - right.length) > 1) return false;
+  let i = 0;
+  while (i < left.length && i < right.length && left[i] === right[i]) i += 1;
+  const rest = (value: string) => value.slice(i);
+  return rest(left).slice(1) === rest(right).slice(1) || rest(left).slice(1) === rest(right) || rest(left) === rest(right).slice(1);
+}
+
+function sameName(wanted: NameKey, listed: NameKey) {
+  if (!wanted.compact || !listed.compact) return false;
+  for (const initial of wanted.initials) {
+    if (listed.initials.length > 0 && !listed.initials.some((item) => item.startsWith(initial) || initial.startsWith(item))) return false;
+  }
+  if (wanted.compact === listed.compact) return true;
+  const [short, long] = wanted.words.length <= listed.words.length ? [wanted, listed] : [listed, wanted];
+  if (short.words.every((word) => long.words.includes(word))) return true;
+  return nearlyEqual(wanted.compact, listed.compact);
+}
+
+/** Secondo giro, solo dentro il club: ordine dei nomi, iniziali davanti, spazi, un refuso. Un solo candidato, sennò resta a mano. */
+function findInClub(name: string, club: string | null, known: KnownPlayer[]) {
+  if (!club) return null;
+  const wanted = nameKey(name);
+  const hits = known.filter((player) => player.clubCode === club && sameName(wanted, nameKey(player.fullName)));
+  return hits.length === 1 ? hits[0] : null;
 }

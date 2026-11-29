@@ -44,6 +44,34 @@ export function matchState(match: { status: string; kickoffAt: string; hold: Mat
   return elapsed >= 0 ? "live" : "upcoming";
 }
 
+/** Sotto questo numero di voti per squadra la partita non è completa (come per la lettura automatica). */
+const MIN_TEAM_VOTES = 11;
+
+export type VoteState = "official" | "partial" | "provisional" | "none";
+
+export type VoteCounts = { homeVotes: number; awayVotes: number; homeProvisional: number; awayProvisional: number };
+
+/** A che punto sono i voti di una partita. Solo quelli ufficiali contano per il calcolo. */
+export function voteState(counts: VoteCounts | null | undefined): VoteState {
+  if (!counts) return "none";
+  if (counts.homeVotes >= MIN_TEAM_VOTES && counts.awayVotes >= MIN_TEAM_VOTES) return "official";
+  if (counts.homeVotes + counts.awayVotes > 0) return "partial";
+  return counts.homeProvisional + counts.awayProvisional > 0 ? "provisional" : "none";
+}
+
+export type MatchBadge = { tone: "ok" | "warn" | "live" | "muted"; label: string };
+
+/** L'unica etichetta di una partita: prima il rinvio, poi i voti, poi l'orario. */
+export function matchBadge(state: MatchState, votes: VoteState): MatchBadge {
+  if (state === "postponed" || state === "suspended") return { tone: "warn", label: MATCH_STATE_LABEL[state] };
+  if (votes === "official") return { tone: "ok", label: "Voti caricati ✓" };
+  if (votes === "partial") return { tone: "warn", label: "Voti incompleti" };
+  if (votes === "provisional") return { tone: "live", label: "Voti provvisori" };
+  if (state === "live") return { tone: "live", label: MATCH_STATE_LABEL.live };
+  if (state === "upcoming") return { tone: "muted", label: MATCH_STATE_LABEL.upcoming };
+  return { tone: "muted", label: "Giocata, senza voti" };
+}
+
 export const MATCH_STATE_LABEL: Record<MatchState, string> = {
   postponed: "Rinviata",
   suspended: "Sospesa",
@@ -74,7 +102,7 @@ const matchesCount = (count: number) => `${count} ${count === 1 ? "partita" : "p
 /** La prima cosa da dire a chi apre la giornata: se deve fare qualcosa e quale. */
 export function nextStep(input: {
   week: { status: string; deadlineAt: string };
-  matches: { status: string; kickoffAt: string; hold: MatchHold; votesLoaded: boolean }[];
+  matches: { status: string; kickoffAt: string; hold: MatchHold; votes: VoteState }[];
   now: number;
 }): NextStep {
   const { week, matches, now } = input;
@@ -95,20 +123,25 @@ export function nextStep(input: {
     const state = matchState(match, now);
     return state === "upcoming" || state === "live";
   }).length;
+  const from = officialVotesFrom(regular.map((match) => match.kickoffAt));
+  const officialAt = WHEN.format(new Date(from));
   if (toPlay > 0) {
     return step(
       "calm",
       "Non devi fare niente",
-      `${regular.length - toPlay} partite giocate su ${regular.length}. I voti diventano ufficiali dalle 08:00 dopo l'ultima.`,
+      `${regular.length - toPlay} partite giocate su ${regular.length}. I voti diventano ufficiali ${officialAt}.`,
     );
   }
-  const from = officialVotesFrom(regular.map((match) => match.kickoffAt));
-  const missing = regular.filter((match) => match.status !== "finished" || !match.votesLoaded).length;
+  const missing = regular.filter((match) => match.votes !== "official").length;
   if (missing > 0 && now < from) {
-    return step("calm", "Aspetta i voti ufficiali", `Arrivano ${WHEN.format(new Date(from))}. Fino ad allora non devi fare niente.`);
+    return step("calm", "Aspetta i voti ufficiali", `Arrivano ${officialAt}. Fino ad allora non devi fare niente.`);
   }
   if (missing > 0) {
     return step("bad", `Mancano i voti di ${matchesCount(missing)}`, "Recuperali adesso. Se non arrivano, carica il file dalla scheda «Voti».", "votes");
+  }
+  // Voti presenti ma partite ancora aperte (per esempio dopo un file): il calcolo le rifiuterebbe.
+  if (regular.some((match) => match.status !== "finished")) {
+    return step("warn", "Voti caricati, partite da chiudere", "Recupera i voti: segna le partite come finite.", "votes");
   }
   return step("warn", "Pronta da calcolare", "Di solito si calcola da sola. Se non succede, calcola tu.", "calculate");
 }

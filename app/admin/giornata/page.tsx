@@ -17,7 +17,7 @@ export default async function AdminPage() {
       <section className="sa-page db-page">
         <header className="sa-page-head">
           <h1 className="sa-title">Giornata</h1>
-          <p className="sa-muted">{lab.seasonCode}</p>
+          <p className="sa-muted">Vale per tutte le leghe</p>
         </header>
         <MatchdayDesk initial={lab} />
       </section>

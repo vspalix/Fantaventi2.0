@@ -7,7 +7,7 @@ import { LoadedVotes } from "@/components/admin/LoadedVotes";
 import { BusyLabel } from "@/components/BusyLabel";
 import { WheelPicker } from "@/components/lineups/WheelPicker";
 import { useShown } from "@/components/ShowMore";
-import { MATCH_STATE_LABEL, matchState, nextStep, pickCurrentWeek, weekStatusLabel, type MatchHold, type NextStep } from "@/lib/admin-matchday";
+import { matchBadge, matchState, nextStep, officialVotesFrom, pickCurrentWeek, voteState, weekStatusLabel, type MatchHold, type NextStep } from "@/lib/admin-matchday";
 import type { AdminFiledLineup, TestLabSnapshot } from "@/lib/admin-types";
 import type { LoadedVoteMatch } from "@/lib/server/loaded-votes";
 import { pushToast } from "@/lib/toast";
@@ -157,7 +157,11 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
   const filingList = useShown(filing);
   const states = (matches.data ?? []).map((match) => matchState({ ...match, hold: holdOf(match) }, now));
   const played = states.filter((state) => state === "played" || state === "finished").length;
-  const held = states.filter((state) => state === "postponed" || state === "suspended").length;
+  const voteStates = (matches.data ?? []).map((match) => voteState(votesByMatch.get(match.id)));
+  const withVotes = voteStates.filter((state) => state === "official").length;
+  const provisional = voteStates.filter((state) => state === "provisional").length;
+  const expected = (matches.data ?? []).filter((match) => holdOf(match) === "none");
+  const officialAt = expected.length > 0 ? WHEN.format(new Date(officialVotesFrom(expected.map((match) => match.kickoffAt)))) : null;
 
   function chooseWeek(id: string) {
     setGameweekId(id);
@@ -262,7 +266,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
   const step = matches.data && votes.data
     ? nextStep({
       week: gameweek,
-      matches: matches.data.map((match) => ({ ...match, hold: holdOf(match), votesLoaded: votesByMatch.get(match.id)?.votesLoaded ?? false })),
+      matches: matches.data.map((match, position) => ({ ...match, hold: holdOf(match), votes: voteStates[position] })),
       now,
     })
     : null;
@@ -320,8 +324,8 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
 
       <ul className="db-tiles">
         <li><b>{matches.data ? played : "—"}{matches.data ? <span>/{matches.data.length}</span> : null}</b><small>Partite giocate</small></li>
-        <li><b>{votes.data ? votes.data.rated : "—"}</b><small>Voti ufficiali</small></li>
-        <li><b className={held > 0 ? "sa-warn" : undefined}>{matches.data ? held : "—"}</b><small>Rinviate o sospese</small></li>
+        <li><b className={withVotes > 0 ? "sa-ok" : undefined}>{votes.data && matches.data ? withVotes : "—"}{votes.data && matches.data ? <span>/{expected.length}</span> : null}</b><small>Voti caricati</small></li>
+        <li><b>{votes.data && matches.data ? provisional : "—"}</b><small>Solo provvisori</small></li>
       </ul>
 
       <div className="gd-tabs" role="tablist" aria-label="Sezioni della giornata">
@@ -337,6 +341,12 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
             <ul className="gd-list">
               {matches.data.map((match, position) => {
                 const state = states[position];
+                const counts = votesByMatch.get(match.id);
+                const votesAt = voteStates[position];
+                const badge = matchBadge(state, votesAt);
+                const shown = votesAt === "provisional"
+                  ? [counts?.homeProvisional, counts?.awayProvisional]
+                  : votesAt === "none" ? null : [counts?.homeVotes, counts?.awayVotes];
                 const open = openMatch === match.id;
                 const scored = match.homeGoals != null && match.awayGoals != null;
                 return (
@@ -344,11 +354,11 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
                     <button type="button" className="gd-match" aria-expanded={open} onClick={() => setOpenMatch(open ? null : match.id)}>
                       <span className="gd-teams">
                         <strong>{title(match)}</strong>
-                        <small>{WHEN.format(new Date(match.kickoffAt))}{votesByMatch.get(match.id)?.votesLoaded ? <em> · voti ✓</em> : null}</small>
+                        <small>{WHEN.format(new Date(match.kickoffAt))}{shown ? ` · ${shown[0]} + ${shown[1]} voti` : ""}</small>
                       </span>
                       <span className="gd-result">
                         {scored ? <b>{match.homeGoals}-{match.awayGoals}</b> : null}
-                        <small data-state={state}>{MATCH_STATE_LABEL[state]}</small>
+                        <small data-tone={badge.tone}>{badge.label}</small>
                       </span>
                       <span className="sa-chevron" aria-hidden="true">›</span>
                     </button>
@@ -385,7 +395,9 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
             </button>
             <Link className="sa-btn sa-btn-dark" href="/admin/import-voti">Carica un file</Link>
           </div>
-          <p className="db-note">I voti diventano ufficiali dalle 08:00 successive al turno.</p>
+          <p className="db-note">
+            I voti provvisori arrivano a fine primo tempo e a fine partita. Diventano «caricati», cioè ufficiali, {officialAt ? officialAt : "dalle 08:00 dopo il turno"}: solo quelli contano per il calcolo.
+          </p>
           <LoadedVotes gameweekId={gameweekId} reloadToken={stamp} embedded />
         </section>
       ) : null}

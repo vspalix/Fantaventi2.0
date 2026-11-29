@@ -16,11 +16,10 @@ function describe(body: Record<string, unknown>) {
   return "Operazione conclusa.";
 }
 
-type Flag = "autoSyncEnabled" | "halftimeReadEnabled" | "notifyOnSyncSuccess";
+type Flag = "autoSyncEnabled" | "notifyOnSyncSuccess";
 
 const FLAGS: { key: Flag; title: string; hint: string; off?: string }[] = [
   { key: "autoSyncEnabled", title: "Letture automatiche", hint: "Voti e indisponibili si aggiornano da soli", off: "Spegnere le letture automatiche? Voti e indisponibili non si aggiorneranno più finché non le riaccendi." },
-  { key: "halftimeReadEnabled", title: "Voti a fine primo tempo", hint: "Una lettura in più per ogni partita" },
   { key: "notifyOnSyncSuccess", title: "Riepilogo su Telegram", hint: "A ogni lettura; errori e «giornata calcolata» arrivano sempre" },
 ];
 
@@ -120,12 +119,11 @@ export function SyncDesk({ initial, initialLogs }: { initial: SystemSettings; in
           <summary>Quando si legge</summary>
           <div>
             <dl className="db-facts">
-              <div><dt>Fine primo tempo</dt><dd>50 minuti dopo il via</dd></div>
-              <div><dt>Fine partita</dt><dd>120 minuti dopo il via</dd></div>
-              <div><dt>Voti ufficiali</dt><dd>08:00 del giorno dopo</dd></div>
+              <div><dt>Fine partita</dt><dd>da 120 a 180 minuti dal via</dd></div>
+              <div><dt>Voti ufficiali</dt><dd>08:00 e 08:30 del giorno dopo</dd></div>
               <div><dt>Calendario</dt><dd>ogni giorno alle 08:00</dd></div>
             </dl>
-            <p className="db-note">Orari di Roma. Partite in contemporanea condividono la lettura; ogni lettura ha un solo nuovo tentativo, poi arriva un avviso su Telegram.</p>
+            <p className="db-note">Orari di Roma. A partita finita si riprova ogni quarto d&apos;ora finché i voti non sono completi; finiti i tentativi arriva un avviso su Telegram. Partite in contemporanea condividono la lettura.</p>
           </div>
         </details>
       </section>

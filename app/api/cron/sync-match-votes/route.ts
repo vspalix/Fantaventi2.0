@@ -129,7 +129,7 @@ async function run(request: Request) {
     });
     return NextResponse.json({
       accepted: true,
-      reads: plan.reads.map((task) => ({ kind: task.kind, attempt: task.attempt })),
+      reads: plan.reads.map((task) => ({ kind: task.kind, attempt: task.number })),
       alerts: plan.alerts.length,
       calculations: plan.calculations.length,
     });

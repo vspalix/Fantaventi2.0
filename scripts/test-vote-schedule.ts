@@ -86,7 +86,7 @@ function fakePage(week: ClockWeek, source: Source, now: number) {
   return readVotePage(200, `<html><ul>${blocks}</ul><table>${rows}</table></html>`);
 }
 
-function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean; auto?: boolean; failFetch?: boolean; failCalc?: boolean } = {}) {
+function harness(week: ClockWeek, options: { source?: Source; auto?: boolean; failFetch?: boolean; failCalc?: boolean } = {}) {
   const state = {
     now: 0,
     source: options.source ?? normalSource,
@@ -106,7 +106,6 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
   };
   const snapshot = (): ClockSnapshot => structuredClone({
     auto: options.auto ?? true,
-    halftime: options.halftime ?? true,
     weeks: [week],
     reads: state.reads,
   });
@@ -114,6 +113,8 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
   const deps: ClockDeps = {
     snapshot: async () => snapshot(),
     async claim(target, attempt, now) {
+      // Il database accetta solo l'avviso (0) e due tentativi per chiave.
+      if (attempt < 0 || attempt > 2) throw new Error(`Tentativo ${attempt} rifiutato dal database.`);
       if (state.reads.some((row) => row.key === target.key && row.attempt === attempt)) return false;
       state.writes += 1;
       state.reads.push({ key: target.key, attempt, weekId: target.weekId, kind: target.kind, outcome: attempt === 0 ? "alert" : "pending", startedAt: new Date(now).toISOString(), finishedAt: null });
@@ -189,11 +190,12 @@ export async function runVoteScheduleChecks() {
 
   const normal = harness(weekOf(ROUND));
   await normal.ring(DAYS);
-  add("Turno normale: 9 orari, 19 richieste alla fonte", normal.state.fetches.length === 19, `${normal.state.fetches.length}: ${normal.state.fetches.map(clock).join(", ")}`);
-  add("Letture al minuto 50 e al minuto 120",
-    normal.state.fetches.includes(at("2026-11-29", "13:20") + 2000) && normal.state.fetches.includes(at("2026-11-29", "14:30") + 2000),
-    normal.state.fetches.slice(8, 12).map(clock).join(", "));
-  add("Due partite in contemporanea, una sola lettura", normal.votes("halftime").length === 9 && normal.votes("fulltime").length === 9, `${normal.votes("halftime").length} e ${normal.votes("fulltime").length}`);
+  add("Turno normale: 9 orari, 10 richieste alla fonte", normal.state.fetches.length === 10, `${normal.state.fetches.length}: ${normal.state.fetches.map(clock).join(", ")}`);
+  add("Si legge al minuto 120, mai a fine primo tempo",
+    !normal.state.fetches.includes(at("2026-11-29", "13:20") + 2000) && normal.state.fetches.includes(at("2026-11-29", "14:30") + 2000)
+      && normal.state.reads.every((row) => row.kind !== "halftime"),
+    normal.state.fetches.map(clock).join(", "));
+  add("Due partite in contemporanea, una sola lettura", normal.votes("fulltime").length === 9, `${normal.votes("fulltime").length}`);
   add("Voti ufficiali solo la mattina dopo l'ultima partita",
     normal.state.official.length === 10 && normal.state.official.every((row) => row.at === at("2026-12-01", "08:00") + 2000),
     `${normal.state.official.length} partite`);
@@ -201,12 +203,12 @@ export async function runVoteScheduleChecks() {
     normal.state.calculations.length === 1 && normal.state.calculations[0].at === at("2026-12-01", "08:00") + 2000,
     normal.state.calculations.map((row) => clock(row.at)).join(", "));
   add("Turno normale senza avvisi", normal.state.notes.length === 0, normal.state.notes.join(" | "));
-  add("Avvisi ai giocatori: a fine primo tempo e a fine partita, appena entrano i voti",
-    normal.state.alerted.length === 18 && normal.state.alerted.some((row) => row.at === at("2026-11-29", "13:20") + 2000),
+  add("Avvisi ai giocatori: a partita finita, appena entrano i voti",
+    normal.state.alerted.length === 9 && normal.state.alerted.some((row) => row.at === at("2026-11-29", "14:30") + 2000),
     `${normal.state.alerted.length}: ${normal.state.alerted.map((row) => clock(row.at)).join(", ")}`);
   add("Avvisi ai giocatori: niente la mattina dopo il turno",
     normal.state.alerted.every((row) => row.at < at("2026-12-01", "08:00")), normal.state.alerted.map((row) => clock(row.at)).join(", "));
-  const lunch = normal.state.alerted.find((row) => row.at === at("2026-11-29", "13:20") + 2000);
+  const lunch = normal.state.alerted.find((row) => row.at === at("2026-11-29", "14:30") + 2000);
   add("Avvisi ai giocatori: solo le partite giocate da poco", lunch?.clubs.length === 2, lunch?.clubs.join(", ") ?? "nessun avviso");
   add("Premi in bacheca: una volta, dopo il calcolo della giornata",
     normal.state.prizes.length === 1 && normal.state.prizes[0].status === "scored", JSON.stringify(normal.state.prizes));
@@ -214,27 +216,27 @@ export async function runVoteScheduleChecks() {
 
   // Cosa arriva su Telegram, supponendo nel listone tutti i calciatori letti.
   const everyone = (report: VoteReport) => new Set(report.matches.flatMap((match) => match.votes.map((vote) => vote.externalRef)));
-  const half = normal.state.inserted.find((report) => report.label === "fine primo tempo");
-  const halfText = half ? voteReportText(half, everyone(half)) : null;
-  add("L'intervallo elenca solo le squadre lette, come provvisorie",
-    half?.matches.length === 1 && halfText?.includes("Voti provvisori:") === true && halfText.includes("• Casa0: 11 calciatori") && halfText.includes("Totale inseriti: 22 calciatori."),
-    halfText ?? "nessun elenco");
+  const first = normal.state.inserted.find((report) => report.label === "fine partita");
+  const firstText = first ? voteReportText(first, everyone(first)) : null;
+  add("A partita finita si elencano solo le squadre lette, come provvisorie",
+    first?.matches.length === 1 && firstText?.includes("Voti provvisori:") === true && firstText.includes("• Casa0: 15 calciatori") && firstText.includes("Totale inseriti: 29 calciatori."),
+    firstText ?? "nessun elenco");
   const final = normal.state.inserted.find((report) => report.label === "mattina dopo il turno");
   const finalText = final ? voteReportText(final, everyone(final)) : null;
   add("La mattina elenca le venti squadre con i voti ufficiali",
     final?.matches.length === 10 && final.matches.every((match) => match.official) && finalText?.includes("Totale inseriti: 290 calciatori.") === true,
     finalText?.split("\n").at(-1) ?? "nessun elenco");
-  const outside = half ? voteReportText(half, new Set(half.matches[0].votes.slice(1).map((vote) => vote.externalRef))) : null;
-  add("I calciatori fuori listone si vedono nell'elenco", outside?.includes("10 calciatori (1 non nel listone)") === true, outside ?? "nessun elenco");
+  const outside = first ? voteReportText(first, new Set(first.matches[0].votes.slice(1).map((vote) => vote.externalRef))) : null;
+  add("I calciatori fuori listone si vedono nell'elenco", outside?.includes("14 calciatori (1 non nel listone)") === true, outside ?? "nessun elenco");
   add("Calendario una volta al giorno", normal.state.calendar === DAYS.length, `${normal.state.calendar}`);
   add("Formazioni chiuse alla prima lettura", normal.state.locks === 1, `${normal.state.locks}`);
 
   const silent = harness(weekOf(ROUND), { source: silentSource });
   await silent.ring([...DAYS, "2026-12-02"]);
-  add("Voti mai pronti: 38 richieste, due per lettura", silent.state.fetches.length === 38, `${silent.state.fetches.length}`);
+  add("Voti mai pronti: 47 richieste, cinque per orario e due la mattina", silent.state.fetches.length === 47, `${silent.state.fetches.length}`);
   add("Voti mai pronti: nessun elenco inviato e nessun calcolo annunciato",
     silent.state.inserted.every((report) => voteReportText(report, new Set()) === null) && silent.state.scored.length === 0, `${silent.state.inserted.length}`);
-  add("Un avviso per ogni lettura fallita, poi stop", silent.state.notes.length === 19, `${silent.state.notes.length}`);
+  add("Un avviso per ogni lettura fallita, poi stop", silent.state.notes.length === 10, `${silent.state.notes.length}`);
   add("Senza voti non si calcola e nessuna partita risulta finita",
     silent.state.calculations.length === 0 && silent.state.official.length === 0, `${silent.state.official.length}`);
 
@@ -245,15 +247,40 @@ export async function runVoteScheduleChecks() {
     .concat(["12:30", "15:00", "18:00", "20:45"].map((time) => ["2026-11-29", time] as [string, string]), [["2026-11-27", "20:45"], ["2026-11-30", "20:45"]]);
   const worst = harness(weekOf(tenSlots), { source: silentSource });
   await worst.ring([...DAYS, "2026-12-02"]);
-  add("Massimo con 10 orari diversi: 42 richieste", worst.state.fetches.length === 42, `${worst.state.fetches.length}`);
+  add("Massimo con 10 orari diversi: 52 richieste", worst.state.fetches.length === 52, `${worst.state.fetches.length}`);
 
   const down = harness(weekOf(ROUND), { failFetch: true });
   await down.ring(["2026-11-27"]);
-  add("Fonte irraggiungibile: due tentativi per lettura e un avviso", down.state.fetches.length === 4 && down.state.notes.length === 2, `${down.state.fetches.length} richieste, ${down.state.notes.length} avvisi`);
+  add("Fonte irraggiungibile: cinque tentativi e un avviso", down.state.fetches.length === 5 && down.state.notes.length === 1, `${down.state.fetches.length} richieste, ${down.state.notes.length} avvisi`);
 
-  const noHalf = harness(weekOf(ROUND), { halftime: false });
-  await noHalf.ring(DAYS);
-  add("Intervallo spento: 10 richieste", noHalf.state.fetches.length === 10 && noHalf.votes("halftime").length === 0, `${noHalf.state.fetches.length}`);
+  // Come Torino-Lazio del 28/11 (ore 18:00): alle 20:00 e alle 20:15 la fonte non aveva finito.
+  const slowSource = (minutes: number): Source => (match, now) => (
+    (now - new Date(match.kickoffAt).getTime()) / MINUTE < minutes ? silentSource(match, now) : normalSource(match, now)
+  );
+  const slow = harness(weekOf([["2026-11-28", "18:00"]]), { source: slowSource(145) });
+  await slow.ring(["2026-11-28"]);
+  add("Voti pubblicati tardi: letti alle 20:30, tre richieste e nessun avviso",
+    slow.state.fetches.map(clock).join(", ") === "28/11 20:00, 28/11 20:15, 28/11 20:30" && slow.state.notes.length === 0 && slow.state.projections === 1,
+    `${slow.state.fetches.map(clock).join(", ")}; ${slow.state.notes.join(" | ")}`);
+  add("Dal terzo tentativo la chiave diventa «~2», nei limiti del database",
+    slow.votes("fulltime").map((row) => `${row.key.endsWith("~2") ? "~2" : "base"}:${row.attempt}`).join(" ") === "base:1 base:2 ~2:1",
+    slow.votes("fulltime").map((row) => `${row.key}:${row.attempt}`).join(" "));
+
+  const never = harness(weekOf([["2026-11-28", "20:45"]]), { source: silentSource });
+  await never.ring(["2026-11-28"]);
+  add("Ultimo tentativo a 180 minuti, poi un solo avviso",
+    never.state.fetches.map(clock).join(", ") === "28/11 22:45, 28/11 23:00, 28/11 23:15, 28/11 23:30, 28/11 23:45"
+      && never.state.notes.length === 1 && never.state.notes[0].includes("dopo 5 tentativi"),
+    `${never.state.fetches.map(clock).join(", ")}; ${never.state.notes.join(" | ")}`);
+
+  // Righe lasciate dal programma di prima: due tentativi falliti e avviso già inviato.
+  const legacy = harness(weekOf([["2026-11-28", "18:00"]]));
+  const legacyKey = `ft:week-12:${new Date(at("2026-11-28", "18:00")).toISOString()}`;
+  for (const attempt of [1, 2, 0]) {
+    legacy.state.reads.push({ key: legacyKey, attempt, weekId: "week-12", kind: "fulltime", outcome: attempt === 0 ? "alert" : "not_ready", startedAt: new Date(at("2026-11-28", "20:15")).toISOString(), finishedAt: null });
+  }
+  await legacy.ring(["2026-11-28"]);
+  add("Dopo l'avviso non si riprova, nemmeno sulle letture di prima", legacy.state.fetches.length === 0, legacy.state.fetches.map(clock).join(", "));
 
   const off = harness(weekOf(ROUND), { auto: false });
   await off.ring(DAYS);
@@ -268,10 +295,10 @@ export async function runVoteScheduleChecks() {
 
   const extra = harness(weekOf(ROUND), { source: silentSource });
   for (let time = at("2026-11-27", "00:00"); time < at("2026-12-03", "00:00"); time += 3 * MINUTE) await extra.call(time);
-  add("Chiamate in più (GitHub) non superano il massimo", extra.state.fetches.length <= 38, `${extra.state.fetches.length}`);
+  add("Chiamate in più (GitHub) non superano il massimo", extra.state.fetches.length <= 47, `${extra.state.fetches.length}`);
 
   const twice = harness(weekOf(ROUND));
-  twice.state.now = at("2026-11-28", "15:50");
+  twice.state.now = at("2026-11-28", "17:00");
   const seen = await twice.deps.snapshot();
   seen.reads.push({ key: "cal:2026-11-28", attempt: 1, weekId: null, kind: "calendar", outcome: "ok", startedAt: new Date(twice.state.now).toISOString(), finishedAt: null });
   const plan = planVoteClock(seen, twice.state.now);
@@ -281,11 +308,11 @@ export async function runVoteScheduleChecks() {
   ]);
   add("Due sveglie insieme: una sola richiesta", twice.state.fetches.length === 1, `${twice.state.fetches.length}`);
 
-  const lostHalf = harness(weekOf(ROUND));
-  await lostHalf.ring(DAYS, (time) => between(time, "2026-11-28", "15:45", "16:30"));
-  add("Intervallo perso: si salta, la fine partita resta",
-    lostHalf.votes("halftime").length === 8 && lostHalf.votes("fulltime").length === 9 && lostHalf.state.notes.length === 0,
-    `${lostHalf.votes("halftime").length} intervalli`);
+  const lostWake = harness(weekOf([["2026-11-28", "15:00"]]));
+  await lostWake.ring(["2026-11-28"], (time) => between(time, "2026-11-28", "16:45", "17:25"));
+  add("Sveglia persa: si legge alla prima utile, una volta",
+    lostWake.state.fetches.map(clock).join(", ") === "28/11 17:30" && lostWake.state.notes.length === 0,
+    lostWake.state.fetches.map(clock).join(", "));
 
   const lostEvening = harness(weekOf(ROUND));
   await lostEvening.ring(DAYS, (time) => between(time, "2026-11-28", "22:00", "23:59"));
@@ -333,7 +360,7 @@ export async function runVoteScheduleChecks() {
   const postponed = harness(postponedWeek);
   await postponed.ring(DAYS);
   add("Partita rinviata: la giornata si calcola senza aspettarla",
-    postponed.votes("halftime").length === 8 && postponed.state.calculations.length === 1
+    postponed.votes("fulltime").length === 8 && postponed.state.calculations.length === 1
       && postponed.state.official.length === 9 && !postponed.state.notes.some((note) => note.includes("dopo il recupero")),
     `${postponed.state.calculations.length} calcoli: ${postponed.state.notes.join(" | ")}`);
   const before = postponed.state.fetches.length;

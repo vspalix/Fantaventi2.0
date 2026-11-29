@@ -5,6 +5,7 @@ import {
   AUTO_CALC_FROM_GAMEWEEK,
   needsAlert,
   planVoteClock,
+  readHistory,
   allPlayedFinished,
   playableMatches,
   readyToCalculate,
@@ -92,7 +93,6 @@ async function alertFresh(deps: ClockDeps, fresh: FreshVotes[]) {
 }
 
 const LABEL: Record<ReadTask["kind"], string> = {
-  halftime: "fine primo tempo",
   fulltime: "fine partita",
   morning: "mattina dopo il turno",
   calendar: "calendario",
@@ -130,12 +130,8 @@ export function matchProblem(page: VotePage, match: ClockMatch) {
 
 function provisionalProblem(page: VotePage, task: ReadTask, week: ClockWeek) {
   const missing = week.matches.filter((match) => task.matchIds.includes(match.id)).flatMap((match) => {
-    if (task.kind === "fulltime") {
-      const problem = matchProblem(page, match);
-      return problem ? [`${labelOf(match)}: ${problem}`] : [];
-    }
-    const count = grades(page, match);
-    return count.home > 0 && count.away > 0 ? [] : [`${labelOf(match)}: voti non pubblicati`];
+    const problem = matchProblem(page, match);
+    return problem ? [`${labelOf(match)}: ${problem}`] : [];
   });
   return missing.length > 0 ? missing.join("; ") : null;
 }
@@ -218,9 +214,14 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
   }
 
   async function finish(task: DueRead, outcome: ReadOutcome, detail: string) {
-    const row = reads.find((item) => item.key === task.key && item.attempt === task.attempt);
+    const { key, attempt } = task.slot;
+    const row = reads.find((item) => item.key === key && item.attempt === attempt);
     if (row) Object.assign(row, { outcome, finishedAt: new Date(now).toISOString() });
-    await deps.finish(task.key, task.attempt, outcome, detail.slice(0, 500));
+    await deps.finish(key, attempt, outcome, detail.slice(0, 500));
+  }
+
+  async function claimRead(task: DueRead) {
+    return claim({ key: task.slot.key, weekId: task.weekId, kind: task.kind }, task.slot.attempt);
   }
 
   async function alertOnce(target: ClaimTarget, message: string) {
@@ -229,7 +230,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
 
   // 1. Calendario, prima dei voti: se un orario cambia, il piano si ricalcola.
   const calendar = plan.reads.find((task) => task.kind === "calendar");
-  if (calendar && await claim(calendar, calendar.attempt)) {
+  if (calendar && await claimRead(calendar)) {
     attempted.push(calendar);
     report.reads.push(LABEL.calendar);
     try {
@@ -251,7 +252,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
   for (const week of snapshot.weeks) {
     const claimed: DueRead[] = [];
     for (const task of plan.reads) {
-      if (task.weekId === week.id && await claim(task, task.attempt)) claimed.push(task);
+      if (task.weekId === week.id && await claimRead(task)) claimed.push(task);
     }
     if (claimed.length === 0) continue;
     attempted.push(...claimed);
@@ -301,7 +302,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
   for (const task of [...attempted, ...plan.alerts]) {
     if (!needsAlert(task, reads, now)) continue;
     const week = snapshot.weeks.find((item) => item.id === task.weekId);
-    const rows = reads.filter((row) => row.key === task.key && row.attempt > 0);
+    const rows = readHistory(reads, task.key).attempts;
     const matches = week?.matches.filter((match) => task.matchIds.includes(match.id)).map(labelOf).join(", ");
     const subject = week ? `Giornata ${week.number}, lettura di ${LABEL[task.kind]}` : "Aggiornamento del calendario";
     const reason = rows.length === 0 ? "nessun tentativo eseguito in tempo" : `fallita dopo ${rows.length} tentativ${rows.length === 1 ? "o" : "i"}`;
@@ -337,8 +338,8 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
     const started = playableMatches(week).filter((match) => new Date(match.kickoffAt).getTime() + 50 * 60_000 <= now);
     const useful = week.status === "scored" ? started.filter((match) => match.status !== "finished") : started;
     if (useful.length === 0) continue;
-    const morning = voteTasks(week, false).find((task) => task.kind === "morning");
-    const official = morning !== undefined && now >= morning.due;
+    const morning = voteTasks(week).find((task) => task.kind === "morning");
+    const official = morning !== undefined && now >= morning.tries[0];
     try {
       if (startedUnlocked(week, now)) {
         await deps.lockWeek(week);

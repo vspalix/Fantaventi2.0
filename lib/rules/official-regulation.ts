@@ -150,7 +150,7 @@ Durante un checkpoint ogni cambio rispetta di nuovo il vincolo di un calciatore 
 
 ## 5. Quando una partita è chiusa
 
-- I voti letti a fine primo tempo e a fine partita sono **provvisori**.
+- I voti letti a partita finita sono **provvisori**.
 - La giornata si calcola dopo la lettura delle **08:00** (ora italiana) del giorno successivo all'ultima partita del turno.
 - Si calcola con i voti completi di tutte le partite giocate. Una partita rinviata o sospesa non si aspetta: i voti dell'eventuale recupero non contano.
 - Se i voti non sono ancora pubblicati, o se i codici del tabellino non sono nel listone, la partita non viene chiusa.

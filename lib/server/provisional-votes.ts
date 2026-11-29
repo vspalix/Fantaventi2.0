@@ -1,4 +1,4 @@
-// I voti provvisori letti agli orari programmati (fine primo tempo e fine partita).
+// I voti provvisori letti agli orari programmati (a partita finita).
 // Le schermate usano solo questi: nessuna apre la pagina della fonte.
 // Stanno in una riga di vote_imports, a parte da player_gameweek_stats: il calcolo
 // ufficiale non li vede mai.

@@ -1055,7 +1055,7 @@ export function LeagueHub({
           {selected && !canEdit && !selectedStarted ? (
             <p className="banner">
               {hub.liveSheet
-                ? `Giornata ${selected.number} in corso. Il fantavoto è voto + bonus + malus. I voti arrivano a fine primo tempo e a fine partita.`
+                ? `Giornata ${selected.number} in corso. Il fantavoto è voto + bonus + malus. I voti arrivano a partita finita.`
                 : hub.home.phase === "live" || (hub.home.phase === "countdown" && !countdownOpen)
                   ? `Giornata ${hub.home.gameweekNumber ?? selected.number} in corso. La formazione si consulta. Il countdown della prossima parte a giornata finita.`
                   : hub.home.phase === "countdown" && next

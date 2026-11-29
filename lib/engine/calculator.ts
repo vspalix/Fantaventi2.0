@@ -488,10 +488,6 @@ export function provisionalContext(
   return { lineupSize, holeIds, slotsForScore, onPitchCount, captainStillPlaying };
 }
 
-function neutralSlots(slots: LineupSlotInput[]) {
-  return slots.map((slot) => ({ ...slot, isCaptain: false, isVice: false }));
-}
-
 export function liveHoleIds(
   slots: LineupSlotInput[],
   stats: Map<string, PlayerStat>,
@@ -514,6 +510,16 @@ export function liveFormula(voto: number | null, bonus: number, malus: number) {
   return `${parts.join(" ")} = ${piece(round2(voto + bonus + malus))}`;
 }
 
+/**
+ * In diretta il malus raddoppiato è di chi fa il capitano adesso: il capitano appena ha un voto,
+ * il vice solo quando il capitano risulta senza voto. Finché il suo voto si aspetta, nessuno.
+ */
+function liveCaptainSlots(slots: LineupSlotInput[], stats: Map<string, PlayerStat>) {
+  const captain = slots.find((slot) => slot.isCaptain && slot.benchOrder == null);
+  const waiting = captain !== undefined && !stats.has(captain.playerId);
+  return waiting ? slots.map((slot) => ({ ...slot, isVice: false })) : slots;
+}
+
 export function projectLiveScore(
   fantasyTeamId: string,
   gameweekId: string,
@@ -530,7 +536,9 @@ export function projectLiveScore(
     // Chi ha la partita rinviata non è «ancora in campo».
     if ((stat?.voto ?? null) == null && !stat?.postponed) onPitchCount += 1;
   }
-  const base = scoreLineup(fantasyTeamId, neutralSlots(slots), stats, definition, holeIds);
+  // La fascia (o il moltiplicatore) arriva solo con il calcolo: qui resta il malus raddoppiato.
+  const noBand: RulesetDefinition = { ...definition, captain_modifier: [{ min_inclusive: -100, points: 0 }], captain_multiplier: 1 };
+  const base = scoreLineup(fantasyTeamId, liveCaptainSlots(slots, stats), stats, noBand, holeIds);
   const provisionalTotal = round2(base.playersPoints + base.reservePoints);
   return {
     ...base,

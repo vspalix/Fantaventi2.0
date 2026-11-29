@@ -316,6 +316,26 @@ export function runMatchdayLifecycle() {
       && [sixText, noVoteText].every((text) => text.includes("non aspetta il recupero") && !/si attende|resta \*\*fuori dal calcolo|il fair play la vede/.test(text)),
     "testo non coerente",
   );
+  const section = (text: string, number: number) => text.split(`## ${number}. `)[1]?.split("\n## ")[0] ?? "";
+  const bandText = buildOfficialRegulation("Lega", parseLeagueRules({}));
+  const twice = buildOfficialRegulation("Lega", parseLeagueRules({ captainMultiplier: 2, defenseEnabled: false, cleanSheetEnabled: false }));
+  const off = buildOfficialRegulation("Lega", parseLeagueRules({ captainEnabled: false }));
+  add(
+    "Regolamento, capitano: solo il modo scelto dalla lega",
+    section(bandText, 10).includes("| Voto pubblicato | Fascia |")
+      && section(twice, 10).includes("per **2**") && !section(twice, 10).includes("| Voto pubblicato")
+      && section(off, 10).includes("è **spento**") && !section(off, 10).includes("| Voto pubblicato")
+      && [bandText, twice, off].every((text) => section(text, 10).includes("raddoppiato**, anche in diretta")),
+    section(twice, 10).slice(0, 120),
+  );
+  add(
+    "Regolamento: imbattibilità tra i bonus, difesa da sola, formazione completa",
+    section(bandText, 9).includes("imbattibilità del portiere vale **+1**") && section(twice, 9).includes("è **spenta**")
+      && !/imbattibilità|capitano/i.test(section(bandText, 11)) && section(bandText, 11).includes("| Media | Punti |")
+      && section(twice, 11).includes("**spento**") && !section(twice, 11).includes("| Media")
+      && section(bandText, 4).includes("si salva solo **completa**"),
+    section(bandText, 11).slice(0, 120),
+  );
 
   const alfa = bonusScore.total;
   const betaBuilt = eleven(baseStarters());

@@ -196,6 +196,8 @@ export type LivePlayerRow = {
   formula: string | null;
   /** Il voto della sua squadra non è ancora arrivato: non è un «senza voto». */
   waiting: boolean;
+  /** Partita rinviata o sospesa. */
+  held: boolean;
   /** Bonus e malus presi finora, per le icone. */
   events: LineMark[];
 };

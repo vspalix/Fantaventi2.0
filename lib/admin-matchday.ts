@@ -83,15 +83,14 @@ export function nextStep(input: {
   const regular = matches.filter((match) => match.hold === "none");
   const held = matches.length - regular.length;
   if (week.status === "scored" || week.status === "final") {
-    return held > 0
-      ? step("warn", "Calcolata, con recuperi in sospeso", "Quando si giocano, rimettile in calendario e fai il ricalcolo parziale.")
-      : step("ok", "Giornata calcolata", "Non devi fare niente.");
+    // Le rinviate non si aspettano: nelle leghe valgono 6 politico o S.V.
+    return step("ok", "Giornata calcolata", held > 0 ? `Non devi fare niente: ${matchesCount(held)} con 6 politico o S.V.` : "Non devi fare niente.");
   }
   const deadline = new Date(week.deadlineAt);
   if (deadline.getTime() > now) {
     return step("calm", "Formazioni aperte", `Chiudono ${WHEN.format(deadline)}.`, "lineups");
   }
-  if (regular.length === 0) return step("warn", "Tutte le partite sono rinviate", "La giornata si calcola quando si giocano.");
+  if (regular.length === 0) return step("warn", "Tutte le partite sono rinviate", "Non c'è nessuna partita giocata da calcolare.");
   const toPlay = regular.filter((match) => {
     const state = matchState(match, now);
     return state === "upcoming" || state === "live";

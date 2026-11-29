@@ -234,8 +234,8 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
     return run("hold", `Segnare ${title(match)} come ${holdLabel(hold)}?`, async () => {
       const body = await post<{ hold: MatchHold }>("/api/admin/match-control", { action: "hold", matchId: match.id, hold });
       refresh();
-      if (body.hold === "suspended") return `${title(match)} sospesa: i voti restano fuori finché non li confermi.`;
-      if (body.hold === "postponed") return `${title(match)} rinviata: quei club restano fuori dal calcolo finché non si gioca.`;
+      if (body.hold === "suspended") return `${title(match)} sospesa: la giornata non la aspetta, nelle leghe vale 6 politico o S.V.`;
+      if (body.hold === "postponed") return `${title(match)} rinviata: la giornata non la aspetta, nelle leghe vale 6 politico o S.V.`;
       return `${title(match)} di nuovo in calendario. Se i voti del recupero sono già importati, lancia il ricalcolo parziale o totale.`;
     });
   }
@@ -361,7 +361,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
                             </button>
                           ))}
                         </div>
-                        <p className="db-note">Rinviata o sospesa: quei club restano fuori dal calcolo, o prendono il 6 politico se la lega lo prevede.</p>
+                        <p className="db-note">Rinviata o sospesa: la giornata non la aspetta e ogni lega dà a quei calciatori 6 politico o S.V.</p>
                         {closed && holdOf(match) === "none" ? (
                           <button className="sa-btn sa-btn-line" type="button" disabled={pending !== null} aria-busy={pending === "partial"} onClick={() => void recalculatePartial(match)}>
                             <BusyLabel pending={pending === "partial"} idle="Ricalcolo parziale" busy="Ricalcolo…" />
@@ -398,7 +398,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
               <button className={`sa-btn ${closed ? "sa-btn-line" : "sa-btn-gold"}`} type="button" disabled={pending !== null} aria-busy={pending === "score"} onClick={() => void recalculate()}>
                 <BusyLabel pending={pending === "score"} idle={closed ? "Ricalcolo totale" : "Calcola punteggi e classifica"} busy="Calcolo…" />
               </button>
-              <p className="db-note">{closed ? "Giornata già calcolata: il ricalcolo totale riscrive tutte le squadre." : "Servono i voti e le partite chiuse."}</p>
+              <p className="db-note">{closed ? "Giornata già calcolata: il ricalcolo totale riscrive tutte le squadre." : "Servono i voti delle partite giocate. Le rinviate non bloccano."}</p>
               <Waiting state={scores} empty="Ancora nessun punteggio per questa giornata." />
               {ranking.length > 0 ? (
                 <ol className="gd-list">

@@ -1,6 +1,5 @@
 import { entryCredit, entryPolicy } from "@/lib/late-entry";
 import { headToHeadPoints, weekScoreMode, type LeagueRules, type MarketCheckpoint } from "@/lib/league-rules";
-import { isHeldMatch } from "@/lib/server/held-lineup";
 import { fantasyPointsForLeague, leagueEntries } from "@/lib/server/league-scores";
 import { reportError } from "@/lib/server/error-report";
 import { readAllChunks } from "@/lib/server/read-all";
@@ -74,9 +73,6 @@ export async function loadCheckpointHistory(input: {
     }
   }
 
-  const held = input.rules.postponement === "wait_recovery"
-    ? await heldWeekIds(weeks.map((week) => week.id))
-    : new Set<string>();
   const { entryByTeam, fielded } = await leagueEntries(teamIds, weeks.length > 0 ? horizon : []).catch((error: unknown) => {
     void reportError("Lega: formazioni nello storico dei checkpoint", error);
     return { entryByTeam: new Map<string, number>(), fielded: new Set<string>() };
@@ -115,7 +111,6 @@ export async function loadCheckpointHistory(input: {
         if (week.number > checkpoint.afterMatchday) return false;
         const mode = modeOf(week.number);
         if (mode === "knockout") return false;
-        if (mode === "head_to_head" && held.has(week.id)) return false;
         return true;
       });
       const matchPoints = new Map<string, number>();
@@ -184,23 +179,4 @@ export async function loadCheckpointHistory(input: {
       };
     }),
   };
-}
-
-async function heldWeekIds(gameweekIds: string[]) {
-  const held = new Set<string>();
-  if (gameweekIds.length === 0) return held;
-  const admin = createAdminSupabase();
-  const withHold = await admin
-    .from("real_matches")
-    .select("gameweek_id, postponed, hold_status")
-    .in("gameweek_id", gameweekIds);
-  const plain = withHold.error && /hold_status|schema cache|could not find/i.test(withHold.error.message)
-    ? await admin.from("real_matches").select("gameweek_id, postponed").in("gameweek_id", gameweekIds)
-    : withHold;
-  if (plain.error) return held;
-  for (const row of plain.data ?? []) {
-    const item = row as { gameweek_id?: string; postponed?: boolean | null; hold_status?: string | null };
-    if (item.gameweek_id && isHeldMatch(item)) held.add(item.gameweek_id);
-  }
-  return held;
 }

@@ -9,8 +9,9 @@ import {
   type SubstitutionTrace,
   type TeamScore,
   bonusAmount,
+  isPolitical,
+  politicalIds,
 } from "@/lib/engine/calculator";
-import { holeIdsKeepingHeldPlayers } from "@/lib/server/held-lineup";
 import { BONUS_FIELDS, fantapuntiToGoals, headToHeadPairings, type GoalBand, type LeagueRules } from "@/lib/league-rules";
 import type { PlayerRole } from "@/lib/types";
 
@@ -188,14 +189,13 @@ export function explainScore(input: {
 }): ScoreAudit {
   const { slots, stats, definition } = input;
   const projection = input.mode === "provisional";
-  const plain = new Map([...stats].map(([id, stat]) => [id, { ...stat, postponed: false }]));
-  // Nel calcolo ufficiale chi ha la partita rinviata resta in campo: come in classifica.
-  const holeIds = projection ? new Set<string>() : holeIdsKeepingHeldPlayers(slots, stats, definition.lineup_size ?? 11);
+  // In diretta non entra nessuno dalla panchina; nel calcolo decide il motore, 6 politico compreso.
+  const holeIds = projection ? new Set<string>() : undefined;
   const slotsForScore = projection ? slots.map((slot) => ({ ...slot, isCaptain: false, isVice: false })) : slots;
-  const played = playingEleven(slotsForScore, projection ? plain : stats, definition.lineup_size ?? 11, holeIds);
+  const played = playingEleven(slotsForScore, stats, definition.lineup_size ?? 11, holeIds, politicalIds(slots, stats, definition));
   const score: TeamScore = projection
     ? projectLiveScore(input.fantasyTeamId, "audit", slots, stats, definition)
-    : scoreLineup(input.fantasyTeamId, slots, stats, definition, holeIds);
+    : scoreLineup(input.fantasyTeamId, slots, stats, definition);
   const byPlayed = new Map(score.players.map((player) => [player.playerId, player]));
   const replacedBy = new Map<string, string>();
   for (const step of played.trace) {
@@ -212,8 +212,7 @@ export function explainScore(input: {
     const scored = byPlayed.get(slot.playerId);
     const stat = stats.get(slot.playerId);
     const role = scored?.role ?? slot.role ?? stat?.role ?? "MID";
-    const political = !projection && Boolean(stat?.voto == null && stat?.postponed && definition.postponement === "political_six");
-    const lines = eventLines(stat, role, definition, political);
+    const lines = eventLines(stat, role, definition, isPolitical(stat, definition));
     if (scored && scored.malusFactor === 2 && scored.malusPoints !== 0) {
       lines.push({
         label: "Raddoppio malus capitano",
@@ -234,7 +233,7 @@ export function explainScore(input: {
       fantavoto: scored?.playerPoints ?? null,
       captain: Boolean(scored?.isEffectiveCaptain),
       vice: !projection && slot.isVice && !scored?.isEffectiveCaptain,
-      held: !projection && Boolean(stat?.postponed) && stat?.voto == null,
+      held: Boolean(stat?.postponed) && stat?.voto == null,
       source: replacedId ? "substitute" : "starter",
       ...placement(slot.playerId),
       replacedId,
@@ -251,13 +250,13 @@ export function explainScore(input: {
       name: nameOf(input.names, slot.playerId),
       club: input.clubs?.get(slot.playerId) ?? "",
       role,
-      baseVote: stat?.voto ?? null,
-      lines: [{ label: "In panchina, fuori dal totale", count: 1, unit: 0, points: 0 }, ...eventLines(stat, role, definition, false)],
+      baseVote: isPolitical(stat, definition) ? 6 : stat?.voto ?? null,
+      lines: [{ label: "In panchina, fuori dal totale", count: 1, unit: 0, points: 0 }, ...eventLines(stat, role, definition, isPolitical(stat, definition))],
       malusFactor: 1,
       fantavoto: null,
       captain: false,
       vice: !projection && Boolean(slot.isVice),
-      held: !projection && Boolean(stat?.postponed) && stat?.voto == null,
+      held: Boolean(stat?.postponed) && stat?.voto == null,
       source: "bench",
       ...placement(slot.playerId),
       replacedId: null,

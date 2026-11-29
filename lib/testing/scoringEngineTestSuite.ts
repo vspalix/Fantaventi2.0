@@ -11,7 +11,7 @@ import {
 import { explainScore } from "@/lib/engine/score-audit";
 import { applyLeagueRules, fantapuntiToGoals, headToHeadPoints, lineupAcceptsUpdate, officeLineupMode, openCheckpoint, parseLeagueRules, rosterChangeCount, sharedPlayerIds, weekScoreMode, DEFAULT_GOAL_BANDS } from "@/lib/league-rules";
 import { evaluateRoster } from "@/lib/constraints";
-import { totalsDelta, weekCountsInTable } from "@/lib/chaos/delta";
+import { totalsDelta } from "@/lib/chaos/delta";
 import { buildLegalRoster } from "@/lib/scenario/roster";
 import { SCENARIO_ACTIONS } from "@/lib/scenario/registry";
 import { parseScenarioText, sandboxWeek, scenarioNarrative } from "@/lib/scenario/script";
@@ -937,15 +937,15 @@ export async function runScoringEngineTestSuite(options: SuiteOptions = {}): Pro
     };
   });
 
-  add("Caos", "C2", "Una giornata H2H con partita rinviata resta fuori classifica solo se la lega attende il recupero", () => {
-    const held = !weekCountsInTable("head_to_head", true, "wait_recovery");
-    const classic = weekCountsInTable("classic", true, "wait_recovery");
-    const political = weekCountsInTable("head_to_head", true, "political_six");
-    const clear = weekCountsInTable("head_to_head", false, "wait_recovery");
+  add("Caos", "C2", "La vecchia attesa del recupero vale 6 politico; resta la scelta S.V.", () => {
+    const old = parseLeagueRules({ postponement: "wait_recovery" }).postponement;
+    const fresh = parseLeagueRules({}).postponement;
+    const chosen = parseLeagueRules({ postponement: "no_vote" }).postponement;
+    const passed = old === "political_six" && fresh === "political_six" && chosen === "no_vote";
     return {
-      passed: held && classic && political && clear,
-      expected: "H2H in attesa sospesa, classic e 6 politico conteggiati",
-      actual: held && classic && political && clear ? "sospensione solo H2H in attesa" : "regola errata",
+      passed,
+      expected: "attesa e valore mancante = 6 politico, S.V. resta S.V.",
+      actual: `${old} / ${fresh} / ${chosen}`,
       delta: "0",
     };
   });
@@ -1202,10 +1202,10 @@ export async function runScoringEngineTestSuite(options: SuiteOptions = {}): Pro
     };
   });
 
-  add("Casi base", "D2", "Con attesa del recupero il rinviato resta senza voto e non prende il 6", () => {
+  add("Casi base", "D2", "Con S.V. il rinviato resta senza voto e non prende il 6", () => {
     const built = base442({ missing: ["gk", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"] });
     for (const stat of built.stats.values()) stat.postponed = true;
-    const waiting: RulesetDefinition = { ...RULES, postponement: "wait_recovery" };
+    const waiting: RulesetDefinition = { ...RULES, postponement: "no_vote" };
     const live = calculateProvisional("rosa", "gw", built.slots, built.stats, waiting, new Set());
     const shape = points(live.provisionalTotal, 0);
     return {

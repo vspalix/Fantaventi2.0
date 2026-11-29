@@ -9,7 +9,8 @@ import {
   type TeamScore,
 } from "@/lib/engine/calculator";
 import { fileForgottenLineups, planForgottenLineups, type OfficeSlot } from "@/lib/server/forgotten-lineup";
-import { holeIdsKeepingHeldPlayers, isHeldMatch } from "@/lib/server/held-lineup";
+import { holdPlayers, isHeldMatch } from "@/lib/server/held-lineup";
+import { heldClubsByWeek } from "@/lib/server/league-scores";
 import { playersWithVotesRead } from "@/lib/lineups/votes-read";
 import { isOfficialMatchClosed, isSettledGameweek } from "@/lib/server/match-window";
 import { loadProvisionalVotes, withProvisionalVotes } from "@/lib/server/provisional-votes";
@@ -195,33 +196,13 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     for (const [playerId, stat] of merged) stats.set(playerId, stat);
   }
 
-  const postponed = await admin
-    .from("real_matches")
-    .select("home_club_id, away_club_id")
-    .eq("gameweek_id", gameweekId)
-    .eq("postponed", true);
-  if (!postponed.error) {
-    const clubs = new Set((postponed.data ?? []).flatMap((match) => [match.home_club_id as string, match.away_club_id as string]));
-    for (const [playerId, clubId] of clubByPlayer) {
-      if (!clubs.has(clubId)) continue;
-      const current = stats.get(playerId);
-      stats.set(playerId, {
-        playerId,
-        role: current?.role ?? roleByPlayer.get(playerId) ?? "MID",
-        voto: null,
-        goals: 0,
-        assists: 0,
-        yellowCards: 0,
-        redCards: 0,
-        penaltiesScored: 0,
-        penaltiesMissed: 0,
-        penaltiesSaved: 0,
-        ownGoals: 0,
-        goalsConceded: 0,
-        postponed: true,
-      });
-    }
-  }
+  // Rinviate e sospese: stessa regola di classifica e dettaglio, anche in diretta.
+  holdPlayers(
+    stats,
+    [...clubByPlayer.keys()].map((playerId) => ({ playerId, role: roleByPlayer.get(playerId) })),
+    clubByPlayer,
+    (await heldClubsByWeek([gameweekId])).get(gameweekId),
+  );
 
   return {
     admin,
@@ -435,16 +416,7 @@ export async function scoreOfficialGameweek(
 /** Calcola e registra i punteggi ufficiali di un gruppo di squadre. */
 async function scoreTeams(gameweekId: string, batch: string[]) {
   const context = await loadContext(gameweekId, { teamIds: batch });
-  const lineupSize = context.definition.lineup_size ?? 11;
-  const scores = context.lineups.map((lineup) => (
-    scoreLineup(
-      lineup.fantasyTeamId,
-      lineup.slots,
-      context.stats,
-      context.definition,
-      holeIdsKeepingHeldPlayers(lineup.slots, context.stats, lineupSize),
-    )
-  ));
+  const scores = context.lineups.map((lineup) => scoreLineup(lineup.fantasyTeamId, lineup.slots, context.stats, context.definition));
   for (const part of inChunks(scores, WRITE_ROWS)) {
     const { error } = await context.admin
       .from("team_gameweek_scores")

@@ -354,13 +354,6 @@ function clockDeps(): ClockDeps {
       await markFinished(admin, match.id);
       return written;
     },
-    async releaseHold(match) {
-      const { error } = await admin
-        .from("real_matches")
-        .update({ postponed: false, hold_status: "none", hold_kickoff_at: null })
-        .eq("id", match.id);
-      if (error) throw new Error(schemaHint(error.message));
-    },
     async refreshProvisional(week) {
       await refreshProvisionalScores(week.id);
     },

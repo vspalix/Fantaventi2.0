@@ -6,7 +6,7 @@ import { loadProvisionalVotes, withProvisionalVotes } from "@/lib/server/provisi
 import type { PlayerRole } from "@/lib/types";
 import { getLeagueDetail } from "@/lib/server/leagues";
 import { definitionForLeague } from "@/lib/server/league-settings";
-import { holdPlayers, holeIdsKeepingHeldPlayers } from "@/lib/server/held-lineup";
+import { holdPlayers } from "@/lib/server/held-lineup";
 import { heldClubsByWeek } from "@/lib/server/league-scores";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -186,17 +186,15 @@ async function openWeekAudit(
   const lineupByTeam = new Map(lineupRows.map((row) => [row.fantasy_team_id as string, row.id as string]));
   const mode = official ? "official" as const : "provisional" as const;
   // Partite rinviate o sospese: gli stessi calciatori fermi che usa la classifica.
-  if (official) {
-    const held = (await heldClubsByWeek([gameweekId])).get(gameweekId);
-    holdPlayers(stats, [...lineupByTeam.values()].flatMap(slotsOf), clubs, held);
-  }
+  const held = (await heldClubsByWeek([gameweekId])).get(gameweekId);
+  holdPlayers(auditStats, [...lineupByTeam.values()].flatMap(slotsOf), clubs, held);
   const totalOf = (teamId: string) => {
     const lineupId = lineupByTeam.get(teamId);
     if (!lineupId) return 0;
     const slots = slotsOf(lineupId);
     const score = mode === "provisional"
       ? projectLiveScore(teamId, gameweekId, slots, auditStats, definition)
-      : scoreLineup(teamId, slots, stats, definition, holeIdsKeepingHeldPlayers(slots, stats, definition.lineup_size ?? 11));
+      : scoreLineup(teamId, slots, stats, definition);
     return score.total;
   };
   const totals = teamIds.map((teamId) => ({

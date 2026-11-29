@@ -159,9 +159,8 @@ export function ChaosDesk() {
       <header>
         <h2>Emergenze di campionato</h2>
         <p className="lede">
-          Una partita rinviata toglie i voti di quei club solo nel calcolo. In una lega H2H con attesa del recupero
-          quella giornata resta fuori classifica finché il rinvio non viene tolto. Il ricalcolo straordinario
-          riscrive la giornata già calcolata e rigenera la bacheca, senza toccare le altre giornate.
+          Una partita rinviata toglie i voti di quei club: ogni lega dà loro 6 politico o S.V. Il ricalcolo straordinario
+          riscrive una giornata già calcolata.
         </p>
       </header>
       <label>

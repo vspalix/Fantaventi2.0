@@ -333,11 +333,11 @@ export function LeagueAdminPanel({
             value={rules.postponement}
             onChange={(event) => setRules((current) => ({
               ...current,
-              postponement: event.target.value === "political_six" ? "political_six" : "wait_recovery",
+              postponement: event.target.value === "no_vote" ? "no_vote" : "political_six",
             }))}
           >
-            <option value="wait_recovery">Attesa del recupero</option>
-            <option value="political_six">6 politico</option>
+            <option value="political_six">6 politico: resta in campo e prende 6</option>
+            <option value="no_vote">S.V.: senza voto, entra la panchina</option>
           </select>
         </label>
         <h3>Bonus e malus</h3>

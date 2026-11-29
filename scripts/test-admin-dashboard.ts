@@ -112,7 +112,8 @@ export function runAdminDashboardChecks() {
   wanted("Adesso: voti mancanti dopo il turno", advice("locked", ago(60), [game(40, "finished", true), game(40, "locked")]), "bad:votes:Mancano i voti di 1 partita");
   wanted("Adesso: tutto letto, si calcola", advice("locked", ago(60), [game(40, "finished", true), game(40, "scheduled", false, "postponed")]), "warn:calculate:Pronta da calcolare");
   wanted("Adesso: calcolata", advice("scored", ago(60), [game(40, "finished", true)]), "ok:-:Giornata calcolata");
-  wanted("Adesso: calcolata con recupero in sospeso", advice("scored", ago(60), [game(40, "scheduled", false, "suspended")]), "warn:-:Calcolata, con recuperi");
+  wanted("Adesso: calcolata, la sospesa non si aspetta", advice("scored", ago(60), [game(40, "finished", true), game(40, "scheduled", false, "suspended")]), "ok:-:Giornata calcolata");
+  wanted("Adesso: tutte rinviate", advice("locked", ago(60), [game(40, "scheduled", false, "postponed")]), "warn:-:Tutte le partite sono rinviate");
   wanted("Adesso: calendario vuoto", advice("open", ahead(5), []), "warn:-:Nessuna partita");
 
   add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Notifiche,Menu");

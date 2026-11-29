@@ -3,9 +3,9 @@
 import { votesForClubs, type FantacalcioFixtureScore, type FantacalcioPlayerVote } from "@/lib/server/fantacalcio-live";
 import {
   AUTO_CALC_FROM_GAMEWEEK,
-  isHeld,
   needsAlert,
   planVoteClock,
+  allPlayedFinished,
   playableMatches,
   readyToCalculate,
   voteTasks,
@@ -54,7 +54,6 @@ export type ClockDeps = {
   writeProjection(week: ClockWeek, votes: FantacalcioPlayerVote[]): Promise<void>;
   /** Scrive i voti ufficiali di una partita completa e la segna finita. Restituisce le righe riconosciute. */
   writeOfficial(week: ClockWeek, match: ClockMatch, page: VotePage, sink: ChangeSink): Promise<number>;
-  releaseHold(match: ClockMatch): Promise<void>;
   refreshProvisional(week: ClockWeek): Promise<void>;
   calculate(week: ClockWeek, rewrite: boolean): Promise<{ scored: boolean; reason?: string }>;
   refreshCalendar(): Promise<{ changed: number; warnings: string[] }>;
@@ -130,12 +129,6 @@ async function writeCompleteMatches(deps: ClockDeps, week: ClockWeek, page: Vote
       continue;
     }
     match.status = "finished";
-    if (isHeld(match)) {
-      await deps.releaseHold(match);
-      match.postponed = false;
-      match.holdStatus = "none";
-      match.holdKickoffAt = null;
-    }
     report.synced.push({ gameweekNumber: week.number, matchId: match.id, players: written });
   }
   report.audited.push(week.number);
@@ -176,13 +169,6 @@ async function calculateWeek(deps: ClockDeps, week: ClockWeek, rewrite: boolean,
     report.errors.push({ gameweekNumber: week.number, matchId: null, message: reason });
     return reason;
   }
-}
-
-/** Dopo la scrittura dei voti ufficiali: ricalcolo di una giornata già calcolata (recuperi). */
-async function rescoreRecovery(deps: ClockDeps, week: ClockWeek, report: CycleReport) {
-  if (week.status !== "scored" || !week.matches.every((match) => match.status === "finished")) return;
-  const reason = await calculateWeek(deps, week, true, report);
-  if (reason) await deps.notify(`Giornata ${week.number}: ricalcolo non riuscito. ${reason}`);
 }
 
 function startedUnlocked(week: ClockWeek, now: number) {
@@ -262,16 +248,6 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
         await reportOfficial(deps, week, page, report, LABEL.morning, projected);
         await finish(morning, missing.length > 0 ? "not_ready" : "ok", missing.join("; "));
         done.add(morning.key);
-        if (missing.length === 0) {
-          await rescoreRecovery(deps, week, report);
-          const held = week.matches.filter((match) => match.status !== "finished");
-          if (week.status !== "scored" && week.number >= AUTO_CALC_FROM_GAMEWEEK && held.length > 0) {
-            await alertOnce(
-              { key: `wait:${week.id}`, weekId: week.id, kind: "calc" },
-              `Giornata ${week.number}: non calcolata, manca ${held.map(labelOf).join(", ")}. Si calcola dopo il recupero.`,
-            );
-          }
-        }
       } else if (page.votes.length > 0 && week.status !== "scored") {
         await deps.writeProjection(week, page.votes);
         report.projected.push(week.number);
@@ -352,8 +328,7 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
       if (projected) await deps.writeProjection(week, page.votes);
       await reportOfficial(deps, week, page, report, "lettura manuale", projected);
       if (missing.length > 0) continue;
-      await rescoreRecovery(deps, week, report);
-      if (week.status !== "scored" && week.number >= AUTO_CALC_FROM_GAMEWEEK && week.matches.every((match) => match.status === "finished")) {
+      if (week.status !== "scored" && week.number >= AUTO_CALC_FROM_GAMEWEEK && allPlayedFinished(week)) {
         await calculateWeek(deps, week, false, report);
       }
     } catch (error) {

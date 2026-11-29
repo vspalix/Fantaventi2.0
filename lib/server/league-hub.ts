@@ -2,7 +2,7 @@ import { attachAvailability } from "@/lib/server/availability";
 import { getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
 import { getLeagueDetail } from "@/lib/server/leagues";
 import { loadCheckpointHistory } from "@/lib/server/checkpoint-history";
-import { filedPlayerScore, liveFormula, projectLiveScore, type LineupSlotInput } from "@/lib/engine/calculator";
+import { filedPlayerScore, liveFormula, projectLiveScore, type LineupSlotInput, isPolitical } from "@/lib/engine/calculator";
 import { carryLineup, lineupSaveIssue } from "@/lib/formations";
 import { eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines } from "@/lib/lineups/compact-sheet";
@@ -800,7 +800,11 @@ function lineupSheet(
 ): LiveLineupSheet {
   const score = preview.scores.find((item) => item.fantasyTeamId === fantasyTeamId);
   const played = new Map((score?.players ?? []).map((player) => [player.playerId, player]));
-  const eventsOf = (playerId: string, role: PlayerRole) => eventsFromLines(eventLines(preview.stats.get(playerId), role, preview.definition, false));
+  const eventsOf = (playerId: string, role: PlayerRole) => {
+    const stat = preview.stats.get(playerId);
+    return eventsFromLines(eventLines(stat, role, preview.definition, isPolitical(stat, preview.definition)));
+  };
+  const heldOf = (playerId: string) => Boolean(preview.stats.get(playerId)?.postponed) && preview.stats.get(playerId)?.voto == null;
   const rowFor = (playerId: string, isCaptain: boolean, isVice: boolean): LivePlayerRow | null => {
     const player = byId.get(playerId);
     const rated = played.get(playerId);
@@ -817,7 +821,8 @@ function lineupSheet(
       malus: rated.voto === null ? null : rated.malusPoints,
       fantavoto: rated.fantavoto,
       formula: liveFormula(rated.voto, rated.bonusPoints, rated.malusPoints),
-      waiting: rated.voto === null && !preview.votesRead.has(playerId),
+      waiting: rated.voto === null && !heldOf(playerId) && !preview.votesRead.has(playerId),
+      held: heldOf(playerId),
       events: eventsOf(playerId, player.role),
     };
   };
@@ -833,7 +838,7 @@ function lineupSheet(
       const player = byId.get(playerId);
       if (!player) return [];
       const stat = preview.stats.get(playerId);
-      const rated = filedPlayerScore(stat ? { ...stat, postponed: false } : undefined, player.role, preview.definition, 1);
+      const rated = filedPlayerScore(stat, player.role, preview.definition, 1);
       return [{
         playerId,
         fullName: player.fullName,
@@ -846,7 +851,8 @@ function lineupSheet(
         malus: rated.malus,
         fantavoto: rated.fantavoto,
         formula: liveFormula(rated.voto, rated.bonus ?? 0, rated.malus ?? 0),
-        waiting: rated.voto === null && !preview.votesRead.has(playerId),
+        waiting: rated.voto === null && !heldOf(playerId) && !preview.votesRead.has(playerId),
+        held: heldOf(playerId),
         events: eventsOf(playerId, player.role),
       }];
     }),
@@ -1014,7 +1020,6 @@ type StandingOptions = {
   phases: LeaguePhase[];
   goalBands: LeagueRules["goalBands"] | null;
   weekPoints: Map<string, number> | null;
-  heldGameweekIds: Set<string>;
 };
 
 /** La classifica di una lega. La usano la schermata della lega e l'Albo d'oro: il calcolo è uno solo. */
@@ -1053,25 +1058,8 @@ export async function standingsFor(
     phases: settings.rules.phases,
     goalBands: settings.rules.goalBands,
     weekPoints,
-    heldGameweekIds: settings.rules.postponement === "wait_recovery"
-      ? await postponedWeekIds(admin, gameweeks.map((gameweek) => gameweek.id))
-      : new Set(),
   });
   return { rows, weekPoints };
-}
-
-async function postponedWeekIds(
-  admin: ReturnType<typeof createAdminSupabase>,
-  gameweekIds: string[],
-) {
-  if (gameweekIds.length === 0) return new Set<string>();
-  const flagged = await admin
-    .from("real_matches")
-    .select("gameweek_id")
-    .in("gameweek_id", gameweekIds)
-    .eq("postponed", true);
-  if (flagged.error) return new Set<string>();
-  return new Set((flagged.data ?? []).map((row) => row.gameweek_id as string));
 }
 
 async function standingsFromDatabase(
@@ -1226,7 +1214,6 @@ async function standingsInApp(
   const seasonBase = countedBase.filter((gameweek) => {
     const mode = modeOf(gameweek.number);
     if (mode === "knockout") return false;
-    if (mode === "head_to_head" && options.heldGameweekIds.has(gameweek.id)) return false;
     return true;
   });
   const matchPoints = new Map<string, number>();

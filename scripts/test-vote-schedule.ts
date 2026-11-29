@@ -133,7 +133,6 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
       stored(match.id).status = "finished";
       return 22;
     },
-    async releaseHold(match) { Object.assign(stored(match.id), { postponed: false, holdStatus: "none", holdKickoffAt: null }); },
     async refreshProvisional() {},
     async calculate(_week, rewrite) {
       if (options.failCalc) return { scored: false, reason: "Calcolo di prova fallito." };
@@ -318,15 +317,15 @@ export async function runVoteScheduleChecks() {
   Object.assign(postponedWeek.matches[9], { postponed: true, holdStatus: "postponed", holdKickoffAt: postponedWeek.matches[9].kickoffAt });
   const postponed = harness(postponedWeek);
   await postponed.ring(DAYS);
-  add("Rinvio senza nuovo orario: nessuna lettura e calcolo in attesa",
-    postponed.votes("halftime").length === 8 && postponed.state.calculations.length === 0
-      && postponed.state.official.length === 9 && postponed.state.notes.filter((note) => note.includes("dopo il recupero")).length === 1,
-    postponed.state.notes.join(" | "));
+  add("Partita rinviata: la giornata si calcola senza aspettarla",
+    postponed.votes("halftime").length === 8 && postponed.state.calculations.length === 1
+      && postponed.state.official.length === 9 && !postponed.state.notes.some((note) => note.includes("dopo il recupero")),
+    `${postponed.state.calculations.length} calcoli: ${postponed.state.notes.join(" | ")}`);
   const before = postponed.state.fetches.length;
   postponedWeek.matches[9].kickoffAt = new Date(at("2026-12-09", "18:30")).toISOString();
   await postponed.ring(["2026-12-09", "2026-12-10"]);
-  add("Recupero con nuovo orario: tre letture, poi calcolo",
-    postponed.state.fetches.length - before === 3 && postponed.state.calculations.length === 1 && !postponedWeek.matches[9].postponed,
+  add("Recupero con nuovo orario: nessuna lettura in più e nessun ricalcolo",
+    postponed.state.fetches.length === before && postponed.state.calculations.length === 1 && postponedWeek.matches[9].postponed,
     `${postponed.state.fetches.length - before} richieste, ${postponed.state.calculations.length} calcoli`);
 
   const scoredWeek = weekOf(ROUND);
@@ -335,8 +334,8 @@ export async function runVoteScheduleChecks() {
   Object.assign(scoredWeek.matches[9], { postponed: true, holdStatus: "postponed", holdKickoffAt: scoredWeek.matches[9].kickoffAt, kickoffAt: new Date(at("2026-12-09", "18:30")).toISOString() });
   const recovery = harness(scoredWeek);
   await recovery.ring(["2026-12-09", "2026-12-10"]);
-  add("Recupero di una giornata già calcolata: un solo ricalcolo",
-    recovery.state.fetches.length === 3 && recovery.state.calculations.length === 1 && recovery.state.calculations[0].rewrite,
+  add("Recupero di una giornata già calcolata: non tocca niente",
+    recovery.state.fetches.length === 0 && recovery.state.calculations.length === 0,
     `${recovery.state.fetches.length} richieste, ${recovery.state.calculations.length} calcoli`);
 
   const moved = harness(weekOf(ROUND));

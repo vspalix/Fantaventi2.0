@@ -245,6 +245,8 @@ export type StandingRow = {
   displayName: string;
   points: number;
   realPoints: number;
+  /** I fantapunti fatti, solo nelle leghe a scontri diretti: decidono a parità di punti. */
+  fantasy: number | null;
   entryPoints: number;
   played: number;
   skipped: number;

@@ -17,6 +17,7 @@ import { useShown } from "@/components/ShowMore";
 import { CopyInviteLink, ShareJoinCode } from "@/components/leagues/CopyInviteLink";
 import { BonusRow, Switch } from "@/components/leagues/LeagueFields";
 import type { LeagueDetail } from "@/lib/types";
+import { startedChampionship } from "@/lib/league-rules";
 
 export function LeagueAdminPanel({
   league,
@@ -224,6 +225,9 @@ export function LeagueAdminPanel({
               onChange={(event) => setRules((current) => ({ ...current, maxMembers: Number(event.target.value) }))}
             />
           </label>
+        ) : null}
+        {startedChampionship(league.rules) ? (
+          <p className="small muted">Il campionato è avviato: non entra più nessuno, e formato e giornata di inizio non cambiano.</p>
         ) : null}
         {league.rules.enrollment !== "closed" && rules.enrollment === "closed" ? (
           <p className="small muted">Chi è già nella lega conserva la sua media di ingresso. A lega iniziata non entra più nessuno, anche se restano posti.</p>

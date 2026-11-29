@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { createJoinCode } from "@/lib/join-code";
 import { publicHandle } from "@/lib/public-name";
-import { newLeagueRange, parseLeagueRules, type LeagueRange, type LeagueRules } from "@/lib/league-rules";
+import { CHAMPIONSHIP_STARTED_MESSAGE, hasHeadToHead, startedChampionship, newLeagueRange, parseLeagueRules, type LeagueRange, type LeagueRules } from "@/lib/league-rules";
 import { leagueActor } from "@/lib/server/access-policy";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -209,6 +209,10 @@ export async function ensureLeagueTeam(userId: string, leagueId: string, preferr
     return existing;
   }
 
+  if (startedChampionship((await readLeagueSettings(admin, leagueId)).rules)) {
+    throw httpError(CHAMPIONSHIP_STARTED_MESSAGE, 409);
+  }
+
   const teams = await listSeasonTeams(admin, userId, seasonId);
   const taken = teams.length === 0
     ? { data: [] as { fantasy_team_id: string }[], error: null }
@@ -333,7 +337,9 @@ export async function createLeague(
     throw new Error("Il nome della lega deve avere tra 2 e 40 caratteri.");
   }
   // Una lega nuova non ha giornate passate con regole diverse, né medie da conservare.
-  const rules = { ...parseLeagueRules(rulesInput), scoringHistory: [], lateEntryKept: [], pointAdjustments: [], h2h: newH2hCalendar() };
+  const rules = { ...parseLeagueRules(rulesInput), scoringHistory: [], lateEntryKept: [], pointAdjustments: [] };
+  // Con gli scontri diretti il campionato aspetta il via dell'admin.
+  rules.h2h = newH2hCalendar(hasHeadToHead(rules));
 
   const admin = createAdminSupabase();
   await ensureProfile(admin, userId, email);
@@ -672,6 +678,7 @@ async function assertCanJoin(
   seasonId: string,
 ) {
   const { rules, ready, range } = await readLeagueSettings(admin, leagueId);
+  if (ready && startedChampionship(rules)) throw httpError(CHAMPIONSHIP_STARTED_MESSAGE, 409);
   if (!ready || rules.enrollment !== "closed") return;
   const { count, error } = await admin
     .from("private_league_members")
@@ -733,7 +740,8 @@ export async function listPublicLeagues(
   return {
     next: rows.length > PUBLIC_LEAGUES_PAGE ? offset + PUBLIC_LEAGUES_PAGE : null,
     leagues: rows.slice(0, PUBLIC_LEAGUES_PAGE).flatMap((row) => {
-      if (parseLeagueRules(row.settings).visibility !== "public" || mine.has(row.id as string)) return [];
+      const rules = parseLeagueRules(row.settings);
+      if (rules.visibility !== "public" || startedChampionship(rules) || mine.has(row.id as string)) return [];
       return [{
         id: row.id as string,
         name: row.name as string,
@@ -857,6 +865,9 @@ export async function updateLeague(
   }
 
   const current = (await readLeagueSettings(admin, leagueId)).rules;
+  if (startedChampionship(current) && patch.start_matchday !== undefined && patch.start_matchday !== detail.startMatchday) {
+    throw httpError("Il campionato è avviato: la giornata di inizio non si può più cambiare.", 409);
+  }
   const rules = input.rules ? parseLeagueRules({
     ...current,
     ...input.rules,
@@ -871,6 +882,18 @@ export async function updateLeague(
     rules.lateEntryKept = current.lateEntryKept;
     rules.pointAdjustments = current.pointAdjustments;
     rules.h2h = current.h2h;
+    const duel = hasHeadToHead(rules);
+    if (startedChampionship(current)) {
+      if (rules.format !== current.format || !duel) {
+        throw httpError("Il campionato è avviato: il formato non si può più cambiare.", 409);
+      }
+    } else if (!duel) {
+      rules.h2h = { ...current.h2h, needsStart: false, started: null };
+    } else if (!hasHeadToHead(current)) {
+      // Passando agli scontri prima che si giochi, il campionato aspetta il via dell'admin.
+      const waits = await firstOpenMatchday(admin, detail.seasonId) <= (patch.start_matchday ?? detail.startMatchday);
+      rules.h2h = { ...current.h2h, needsStart: waits, started: null };
+    }
     if (rules.enrollment === "closed" && detail.participants.length > (rules.maxMembers ?? 0)) {
       throw httpError(`Nella lega ci sono già ${detail.participants.length} squadre: i posti non possono essere di meno.`, 409);
     }

@@ -27,7 +27,8 @@ async function freezeOne(admin: SupabaseClient, leagueId: string, erased: Readon
   if (league.error) throw new Error(league.error.message);
   if (!league.data) return;
   const rules = parseLeagueRules(league.data.settings, league.data.competition_format);
-  if (!hasHeadToHead(rules)) return;
+  // Prima del via non ci sono sfide da conservare.
+  if (!hasHeadToHead(rules) || rules.h2h.needsStart) return;
   const first = Number(league.data.start_matchday ?? 1) || 1;
   const end = Number(league.data.end_matchday ?? 38) || 38;
   const weekQuery = await admin

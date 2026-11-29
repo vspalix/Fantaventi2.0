@@ -1,14 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import { ChampionshipCard } from "@/components/leagues/ChampionshipCard";
 import { CopyInviteLink } from "@/components/leagues/CopyInviteLink";
+import { hasHeadToHead, startedChampionship } from "@/lib/league-rules";
 import type { HubTab } from "@/lib/hub-tabs";
 import type { LeagueDetail } from "@/lib/types";
 
 const FORMAT = { classic: "Tutti contro tutti", h2h: "1 contro 1", hybrid: "A fasi" } as const;
 
 /** La pagina della lega: il codice per invitare e le sue sezioni. */
-export function LeagueLanding({ league, needsRoster, onOpen }: { league: LeagueDetail; needsRoster: boolean; onOpen: (tab: HubTab) => void }) {
+export function LeagueLanding({
+  league,
+  needsRoster,
+  onOpen,
+  onChanged,
+}: {
+  league: LeagueDetail;
+  needsRoster: boolean;
+  onOpen: (tab: HubTab) => void;
+  onChanged: () => Promise<void>;
+}) {
   const role = league.isOwner ? "admin di lega" : league.isManager ? "admin delegato" : null;
   const rows: { tab: HubTab; icon: string; title: string; detail: string }[] = [
     { tab: "squadre", icon: String(league.participants.length), title: "Squadre", detail: "Rose e formazioni di tutti" },
@@ -41,13 +53,17 @@ export function LeagueLanding({ league, needsRoster, onOpen }: { league: LeagueD
           <Link className="primary" href="/rosa?componi=1">Crea la tua rosa</Link>
         </section>
       ) : null}
-      <section className="card lega-invite">
-        <div>
-          <p className="small muted">Codice invito</p>
-          <p className="lega-code">{league.joinCode}</p>
-        </div>
-        <CopyInviteLink code={league.joinCode} />
-      </section>
+      {/* Dal via del campionato non entra più nessuno: il codice invito non serve. */}
+      {startedChampionship(league.rules) ? null : (
+        <section className="card lega-invite">
+          <div>
+            <p className="small muted">Codice invito</p>
+            <p className="lega-code">{league.joinCode}</p>
+          </div>
+          <CopyInviteLink code={league.joinCode} />
+        </section>
+      )}
+      {hasHeadToHead(league.rules) ? <ChampionshipCard league={league} onChanged={onChanged} /> : null}
       <section className="card lega-rows">
         {rows.map((row) => (
           <button className="lega-row" type="button" key={row.tab} onClick={() => onOpen(row.tab)}>

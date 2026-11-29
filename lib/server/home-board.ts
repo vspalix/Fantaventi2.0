@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { entryPolicy, lateEntryOf, presentAverage, weekGain } from "@/lib/late-entry";
-import { fantapuntiToGoals, headToHeadPairings, headToHeadPoints, weekScoreMode, inLeagueRange } from "@/lib/league-rules";
-import { calendarTeams } from "@/lib/h2h";
+import { awaitsStart, averageRival, fantapuntiToGoals, hasHeadToHead, headToHeadPairings, headToHeadPoints, weekScoreMode, inLeagueRange } from "@/lib/league-rules";
+import { AVERAGE_RIVAL, calendarTeams } from "@/lib/h2h";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { readLeagueSettings } from "@/lib/server/league-settings";
@@ -49,6 +49,8 @@ export type HomeLeagueCard = {
   nextLabel: string | null;
   /** L'avversario della giornata mostrata: quella in corso, altrimenti la prossima. */
   nextRival: string | null;
+  /** Campionato a scontri diretti ancora senza il via dell'admin. */
+  waitingStart: boolean;
   /** La giornata della lega in corso: la formazione è chiusa e la Dashboard porta al Live. */
   liveRound: number | null;
   /** La prossima giornata della lega, se ha partite in calendario: alla sua deadline diventa in corso. */
@@ -211,6 +213,7 @@ async function leagueCard(
     played: 0,
     nextLabel: null,
     nextRival: null,
+    waitingStart: false,
     liveRound: null,
     nextRound: null,
     average: null,
@@ -235,6 +238,22 @@ async function leagueCard(
       };
     });
     const teamIds = teams.map((item) => item.id);
+    // Prima del via del campionato non ci sono classifica né sfide.
+    if (awaitsStart(settings.rules)) {
+      const { live, upcoming } = currentRounds(
+        calendar.filter((week) => inLeagueRange(settings.range, Number(week.number))),
+        Date.now(),
+        matchState,
+      );
+      return {
+        ...empty,
+        format: settings.rules.format,
+        waitingStart: true,
+        nextLabel: "In attesa del via del campionato",
+        liveRound: live ? Number(live.number) : null,
+        nextRound: upcoming && matchState.withMatches.has(Number(upcoming.number)) ? Number(upcoming.number) : null,
+      };
+    }
     // Contano solo le giornate della lega: quelle prima dell'inizio non fanno storia.
     const ownWeeks = calendar.filter((week) => inLeagueRange(settings.range, Number(week.number)));
     const scored = ownWeeks.filter((week) => week.status === "scored" || week.status === "final");
@@ -261,6 +280,12 @@ async function leagueCard(
     let myReal = 0;
     const totals = new Map<string, number>();
     for (const teamId of teamIds) totals.set(teamId, 0);
+    // Negli scontri, a parità di punti passa davanti chi ha più fantapunti.
+    const scoredFantasy = new Map<string, number>();
+    const byStanding = (left: [string, number], right: [string, number]) => (
+      Math.round(right[1] * 100) - Math.round(left[1] * 100)
+      || Math.round((scoredFantasy.get(right[0]) ?? 0) * 100) - Math.round((scoredFantasy.get(left[0]) ?? 0) * 100)
+    );
     const trail: { number: number; points: number; average: number; place: number; otherName: string | null; otherPoints: number | null }[] = [];
     for (const week of counted) {
       const mode = weekScoreMode(settings.rules, Number(week.number));
@@ -278,6 +303,10 @@ async function leagueCard(
       for (const teamId of teamIds) {
         const gained = weekGain(entryContext, entries.fielded, teamId, numbered(week), (id) => awarded.get(id) ?? 0);
         totals.set(teamId, (totals.get(teamId) ?? 0) + gained);
+        const entry = lateEntryOf(entryContext, teamId);
+        if (hasHeadToHead(settings.rules) && (entry === null || (Number(week.number) >= entry && entries.fielded.has(`${teamId}:${week.id}`)))) {
+          scoredFantasy.set(teamId, (scoredFantasy.get(teamId) ?? 0) + (weekPoints.get(teamId) ?? 0));
+        }
       }
       // Le giornate prima del proprio ingresso non compaiono tra quelle giocate.
       if (myTeamId && (myEntry === null || Number(week.number) >= myEntry)) {
@@ -286,13 +315,16 @@ async function leagueCard(
         const weekAverage = presentAverage(entryContext, Number(week.number), (id) => weekPoints.get(id) ?? 0)
           ?? (teamIds.length ? sum / teamIds.length : 0);
         myReal += weekGain(entryContext, entries.fielded, myTeamId, numbered(week), (id) => awarded.get(id) ?? 0);
-        const ordered = [...totals.entries()].sort((left, right) => right[1] - left[1]);
+        const ordered = [...totals.entries()].sort(byStanding);
         const spot = ordered.findIndex(([teamId]) => teamId === myTeamId);
         let otherName: string | null = null;
         let otherPoints: number | null = null;
         if (mode === "head_to_head") {
-          const { pairs, bye } = headToHeadPairings(teamIds, Number(week.number), settings.rules.h2h);
-          if (bye === myTeamId) otherName = "Riposo";
+          const { pairs, alone } = headToHeadPairings(teamIds, Number(week.number), settings.rules.h2h);
+          if (alone.includes(myTeamId)) {
+            otherName = Number(week.number) >= settings.rules.h2h.since ? AVERAGE_RIVAL : "Riposo";
+            otherPoints = averageRival(myTeamId, teamIds, Number(week.number), duelPoints, settings.rules.h2h);
+          }
           const pair = pairs.find((item) => item.home === myTeamId || item.away === myTeamId);
           if (pair) {
             const otherId = pair.home === myTeamId ? pair.away : pair.home;
@@ -310,7 +342,7 @@ async function leagueCard(
         });
       }
     }
-    const ranking = [...totals.entries()].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]));
+    const ranking = [...totals.entries()].sort((left, right) => byStanding(left, right) || left[0].localeCompare(right[0]));
     // Senza giornate giocate non c'è ancora una classifica.
     const place = myTeamId && counted.length > 0 ? ranking.findIndex(([teamId]) => teamId === myTeamId) : -1;
     const { live, upcoming } = currentRounds(ownWeeks, Date.now(), matchState);
@@ -318,10 +350,11 @@ async function leagueCard(
     let nextLabel: string | null = upcoming ? `Prossima: giornata ${upcoming.number}` : null;
     let nextRival: string | null = null;
     if (shown && myTeamId && weekScoreMode(settings.rules, Number(shown.number)) === "head_to_head") {
-      const { pairs, bye } = headToHeadPairings(teamIds, Number(shown.number), settings.rules.h2h);
-      if (bye === myTeamId) {
-        nextRival = "Riposo";
-        nextLabel = `Giornata ${shown.number}: riposo`;
+      const { pairs, alone } = headToHeadPairings(teamIds, Number(shown.number), settings.rules.h2h);
+      if (alone.includes(myTeamId)) {
+        const versusAverage = Number(shown.number) >= settings.rules.h2h.since;
+        nextRival = versusAverage ? AVERAGE_RIVAL : "Riposo";
+        nextLabel = versusAverage ? `Giornata ${shown.number} contro la media` : `Giornata ${shown.number}: riposo`;
       }
       const pair = pairs.find((item) => item.home === myTeamId || item.away === myTeamId);
       if (pair) {
@@ -351,6 +384,7 @@ async function leagueCard(
       played: myTeamId ? trail.length : counted.length,
       nextLabel,
       nextRival,
+      waitingStart: false,
       liveRound: live ? Number(live.number) : null,
       nextRound: upcoming && matchState.withMatches.has(Number(upcoming.number)) ? Number(upcoming.number) : null,
       average: total != null && trail.length > 0 ? Math.round((myReal / trail.length) * 100) / 100 : null,

@@ -1,7 +1,7 @@
 import { awardBadges, bonusAlerts, bonusWeight, heavyMalus, isBonusEvent, pitchEvents, type BonusAlert } from "@/lib/engagement/live-board";
 import type { PlayerStat } from "@/lib/engine/calculator";
 import { logSkippedJob, realNotificationsAllowed } from "@/lib/outbound";
-import { inLeagueRange } from "@/lib/league-rules";
+import { awaitsStart, inLeagueRange } from "@/lib/league-rules";
 import { readLeagueSettings } from "@/lib/server/league-settings";
 import { writeLeagueFeed } from "@/lib/server/league-feed";
 import { previewProvisional } from "@/lib/server/live-score";
@@ -282,7 +282,8 @@ async function awardLeagueWeek(
 ) {
   const admin = createAdminSupabase();
   // Niente premi per giornate fuori dalla lega.
-  if (!inLeagueRange((await readLeagueSettings(admin, leagueId)).range, gameweekNumber)) return 0;
+  const settings = await readLeagueSettings(admin, leagueId);
+  if (!inLeagueRange(settings.range, gameweekNumber) || awaitsStart(settings.rules)) return 0;
   const teamIds = await leagueTeamIds(admin, leagueId);
   if (teamIds.length === 0) return 0;
   const teams = await readAllChunks(teamIds, (ids, from, to) => admin.from("fantasy_teams").select("id, name").in("id", ids).order("id").range(from, to));

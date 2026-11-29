@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { BonusRow, Stepper, Switch } from "@/components/leagues/LeagueFields";
+import { hasHeadToHead } from "@/lib/league-rules";
 import {
   BONUS_FIELDS,
   COMPETITION_FORMATS,
@@ -142,6 +143,9 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
               setEditedPhases(null);
             }}
           />
+          {hasHeadToHead({ phases }) ? (
+            <p className="lg-hint">Con gli scontri diretti il campionato parte quando dai il via dalla pagina della lega: fino ad allora si può entrare, poi non più.</p>
+          ) : null}
           {calendar ? (
             <>
               <Matchday label="Da quale giornata parte la lega?" value={start} from={next} to={last} onChange={(value) => changeRange(value, pickedEnd)} />

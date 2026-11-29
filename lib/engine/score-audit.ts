@@ -12,7 +12,8 @@ import {
   isPolitical,
   politicalIds,
 } from "@/lib/engine/calculator";
-import { BONUS_FIELDS, fantapuntiToGoals, headToHeadPairings, type GoalBand, type LeagueRules } from "@/lib/league-rules";
+import { AVERAGE_RIVAL, newH2hCalendar } from "@/lib/h2h";
+import { averageRival, BONUS_FIELDS, fantapuntiToGoals, headToHeadPairings, type GoalBand, type LeagueRules } from "@/lib/league-rules";
 import type { PlayerRole } from "@/lib/types";
 
 export type AuditLine = {
@@ -387,9 +388,9 @@ export function explainScore(input: {
       goalConversion: {
         applied: bands.length > 0,
         note: bands.length > 0
-          ? "Lo scontro confronta i gol ricavati dalle soglie della lega: 3 a chi ne ha di più, 1 a testa se sono pari, 3 al riposo."
+          ? "Lo scontro confronta i gol ricavati dalle soglie della lega: 3 a chi ne ha di più, 1 a testa se sono pari. Chi non ha un avversario sfida la media della giornata."
           : input.ranking === "head_to_head"
-            ? "Lo scontro confronta i fantapunti: 3 a chi ne ha di più, 1 a testa se sono pari, 3 al riposo."
+            ? "Lo scontro confronta i fantapunti: 3 a chi ne ha di più, 1 a testa se sono pari. Chi non ha un avversario sfida la media della giornata."
             : "Questa lega somma i fantapunti.",
       },
       fixture,
@@ -405,7 +406,7 @@ function fixtureFor(
   totals: Totals[],
   total: number,
   goalBands: readonly GoalBand[] = [],
-  calendar?: LeagueRules["h2h"],
+  calendar: LeagueRules["h2h"] = newH2hCalendar(),
 ): ScoreAudit["result"]["fixture"] {
   if (ranking === "sum") {
     return {
@@ -417,15 +418,52 @@ function fixtureFor(
       note: `${teamName} porta ${total} fantapunti in classifica. Il punteggio di giornata è questa somma.`,
     };
   }
-  const { pairs, bye } = headToHeadPairings(totals.map((item) => item.fantasyTeamId), weekNumber, calendar);
-  if (bye === fantasyTeamId) {
+  if (calendar.needsStart) {
     return {
-      kind: "bye",
+      kind: "match",
       opponentId: null,
       opponentName: null,
       opponentTotal: null,
-      points: 3,
-      note: `${teamName} è a riposo in questa giornata: 3 punti, senza avversario.`,
+      points: null,
+      note: "Il campionato non è ancora avviato: questa giornata non assegna punti.",
+    };
+  }
+  const teamIds = totals.map((item) => item.fantasyTeamId);
+  const { pairs, alone } = headToHeadPairings(teamIds, weekNumber, calendar);
+  const verdictOf = (mine: number, theirs: number) => {
+    const points = mine === theirs ? 1 : mine > theirs ? 3 : 0;
+    return { points, verdict: points === 1 ? "pareggio" : points === 3 ? "vittoria" : "sconfitta" };
+  };
+  const goals = (value: number) => (goalBands.length > 0 ? fantapuntiToGoals(value, goalBands) : value);
+  if (alone.includes(fantasyTeamId)) {
+    if (weekNumber < calendar.since) {
+      return {
+        kind: "bye",
+        opponentId: null,
+        opponentName: null,
+        opponentTotal: null,
+        points: 3,
+        note: `${teamName} è a riposo in questa giornata: 3 punti, senza avversario.`,
+      };
+    }
+    const byTeam = new Map(totals.map((item) => [item.fantasyTeamId, item.total]));
+    const average = averageRival(fantasyTeamId, teamIds, weekNumber, byTeam, calendar);
+    if (average === null) {
+      return { kind: "match", opponentId: null, opponentName: null, opponentTotal: null, points: 1, note: `${teamName} non ha avversari in questa giornata: 1 punto.` };
+    }
+    const mine = goals(total);
+    const theirs = goals(average);
+    const { points, verdict } = verdictOf(mine, theirs);
+    const scoreText = goalBands.length > 0
+      ? `${teamName} ${total} fantapunti (${mine} gol) contro la media della giornata ${average} (${theirs} gol)`
+      : `${teamName} ${total} contro la media della giornata ${average}`;
+    return {
+      kind: "match",
+      opponentId: null,
+      opponentName: AVERAGE_RIVAL,
+      opponentTotal: average,
+      points,
+      note: `${scoreText}: ${verdict}, ${points} ${points === 1 ? "punto" : "punti"}.`,
     };
   }
   const pair = pairs.find((item) => item.home === fantasyTeamId || item.away === fantasyTeamId);

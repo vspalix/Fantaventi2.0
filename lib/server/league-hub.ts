@@ -6,7 +6,7 @@ import { filedPlayerScore, liveFormula, projectLiveScore, type LineupSlotInput, 
 import { carryLineup, lineupSaveIssue } from "@/lib/formations";
 import { captainDoubleLines, eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines } from "@/lib/lineups/compact-sheet";
-import { headToHeadPoints, weekScoreMode, type LeaguePhase, type LeagueRules } from "@/lib/league-rules";
+import { awaitsStart, hasHeadToHead, headToHeadPoints, weekScoreMode, type LeaguePhase, type LeagueRules } from "@/lib/league-rules";
 import { calendarTeams } from "@/lib/h2h";
 import { teamWeekPoints } from "@/lib/office-lineup";
 import { entryCredit, entryPolicy } from "@/lib/late-entry";
@@ -1047,6 +1047,10 @@ export async function standingsFor(
     const fromDatabase = await standingsFromDatabase(admin, league.id, participants);
     if (fromDatabase) return { rows: fromDatabase, weekPoints: null };
   }
+  // Prima del via del campionato la classifica è vuota.
+  if (settings.ready && awaitsStart(settings.rules)) {
+    return { rows: rankStandings(participants.map((participant) => emptyStanding(participant))), weekPoints: new Map() };
+  }
   let weekPoints: Map<string, number> | null = null;
   if (settings.ready) {
     try {
@@ -1105,6 +1109,7 @@ async function standingsFromDatabase(
       displayName: participant.displayName,
       points: Number(row.total_points ?? 0),
       realPoints: Number(row.real_points ?? 0),
+      fantasy: null,
       entryPoints: Number(row.entry_points ?? 0),
       played: Number(row.played_count ?? 0),
       skipped: Number(row.skipped_count ?? 0),
@@ -1281,6 +1286,9 @@ async function standingsInApp(
     const weekTotals = counted.map((gameweek) => pointsOf(participant.fantasyTeamId, gameweek.id));
     const realPoints = weekTotals.reduce((sum, value) => sum + value, 0);
     const best = weekTotals.length === 0 ? null : Math.max(...weekTotals);
+    const fantasy = hasHeadToHead({ phases: options.phases })
+      ? round2(counted.reduce((sum, gameweek) => sum + fantasyOf(participant.fantasyTeamId, gameweek.id), 0))
+      : null;
     const badge = badgeWeek ? scores.get(`${participant.fantasyTeamId}:${badgeWeek.id}`) : undefined;
     const played = counted.length;
     const average = late ? credit.average : (played === 0 ? null : realPoints / played);
@@ -1290,6 +1298,7 @@ async function standingsInApp(
       ...emptyStanding(participant),
       points: round2(points),
       realPoints: round2(realPoints),
+      fantasy,
       entryPoints: round2(entryPoints),
       played,
       skipped,
@@ -1309,6 +1318,7 @@ function emptyStanding(participant: LeagueHubData["league"]["participants"][numb
     displayName: participant.displayName,
     points: 0,
     realPoints: 0,
+    fantasy: null,
     entryPoints: 0,
     played: 0,
     skipped: 0,
@@ -1326,12 +1336,13 @@ function round2(value: number) {
 function rankStandings(rows: StandingRow[]) {
   const ranked = [...rows].sort((a, b) => {
     if (b.points !== a.points) return b.points - a.points;
+    if ((b.fantasy ?? 0) !== (a.fantasy ?? 0)) return (b.fantasy ?? 0) - (a.fantasy ?? 0);
     if (b.realPoints !== a.realPoints) return b.realPoints - a.realPoints;
     return a.teamName.localeCompare(b.teamName, "it");
   });
   let lastKey = "";
   ranked.forEach((row, index) => {
-    const key = `${row.points}:${row.realPoints}`;
+    const key = `${row.points}:${row.fantasy ?? ""}:${row.realPoints}`;
     if (key !== lastKey) {
       row.rank = index + 1;
       lastKey = key;

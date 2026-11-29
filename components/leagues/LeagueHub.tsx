@@ -50,6 +50,7 @@ import { useTapGuard } from "@/components/useTapGuard";
 import { pushToast } from "@/lib/toast";
 import { triggerHaptic } from "@/lib/native/bridge";
 import { readAction, readableError } from "@/lib/feedback";
+import { awaitsStart } from "@/lib/league-rules";
 
 const BENCH_ROLES: PlayerRole[] = ["GK", "DEF", "MID", "FWD"];
 const ROLE_LETTER: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
@@ -576,6 +577,12 @@ export function LeagueHub({
     }
   }
 
+  /** Rilegge la lega dopo una modifica fatta fuori dalle impostazioni. */
+  async function reloadHub() {
+    const body = await readJson<{ hub: LeagueHubData }>(await fetch(`/api/leagues/${hub.league.id}/hub`));
+    applyHub(body.hub);
+  }
+
   async function saveLeagueAdmin(input: LeagueAdminInput) {
     if (flight.current) return;
     flight.current = true;
@@ -762,7 +769,7 @@ export function LeagueHub({
       {error ? <p className="banner">{error}</p> : null}
       {message ? <p className="banner ok">{message}</p> : null}
       {shownTab === "bacheca" ? <LeagueBoard leagueId={hub.league.id} /> : null}
-      {shownTab === "home" ? <LeagueLanding league={hub.league} needsRoster={mineId !== null && hub.roster.length === 0} onOpen={go} /> : null}
+      {shownTab === "home" ? <LeagueLanding league={hub.league} needsRoster={mineId !== null && hub.roster.length === 0} onOpen={go} onChanged={reloadHub} /> : null}
 
       {shownTab === "squadre" ? (
         <LeagueTeams
@@ -985,6 +992,8 @@ export function LeagueHub({
           mineId={mineId}
           showEntry={hub.league.isManager || hub.league.platformOverride}
           waiting={hub.home.lastRoundNumber == null && hub.standings.every((row) => row.played === 0 && row.points === 0)}
+          pendingStart={awaitsStart(hub.league.rules)}
+          onLeague={() => go("home")}
           onLineup={() => setTab("formazione")}
         />
       ) : null}
@@ -1152,6 +1161,8 @@ function Classifica({
   mineId,
   showEntry,
   waiting,
+  pendingStart,
+  onLeague,
   onLineup,
 }: {
   board: "generale" | "live";
@@ -1165,6 +1176,8 @@ function Classifica({
   mineId: string | null;
   showEntry: boolean;
   waiting: boolean;
+  pendingStart: boolean;
+  onLeague: () => void;
   onLineup: () => void;
 }) {
   const standingsView = standings.filter((row) => namedMatch(query, row.teamName, row.displayName));
@@ -1174,14 +1187,15 @@ function Classifica({
       <div className="board-tools">
         <div className="tabs" role="tablist" aria-label="Tipo di classifica">
           <button className="tab" type="button" data-active={board === "generale"} onClick={() => setBoard("generale")}>Generale</button>
-          {roundLive ? <button className="tab" type="button" data-active={board === "live"} onClick={() => setBoard("live")}>In diretta</button> : null}
+          {roundLive && !pendingStart ? <button className="tab" type="button" data-active={board === "live"} onClick={() => setBoard("live")}>In diretta</button> : null}
         </div>
         <input aria-label="Cerca squadra o partecipante" placeholder="Cerca squadra" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      {board === "live" && roundLive && !liveReady ? <p className="banner">Classifica in diretta non disponibile.</p> : null}
-      {board === "live" && roundLive ? <LiveTable rows={liveView} source={liveRows} mineId={mineId} /> : null}
-      {board === "generale" || (board === "live" && !roundLive) ? (
+      {board === "live" && roundLive && !pendingStart && !liveReady ? <p className="banner">Classifica in diretta non disponibile.</p> : null}
+      {board === "live" && roundLive && !pendingStart ? <LiveTable rows={liveView} source={liveRows} mineId={mineId} /> : null}
+      {board === "generale" || (board === "live" && (!roundLive || pendingStart)) ? (
         standings.length === 0 ? <EmptyState title="Classifica vuota">Nessuna squadra iscritta.</EmptyState>
+          : pendingStart ? <EmptyState title="Campionato da avviare" action={<button className="primary" type="button" onClick={onLeague}>Vai alla lega</button>}>La classifica parte quando l&apos;admin di lega dà il via.</EmptyState>
           : waiting ? <EmptyState title="In attesa della giornata 1" action={<button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>}>I punti partono dopo la prima giornata calcolata.</EmptyState>
             : <StandingBoard rows={standingsView} source={standings} mineId={mineId} showEntry={showEntry} />
       ) : null}
@@ -1201,6 +1215,8 @@ function StandingBoard({
   showEntry: boolean;
 }) {
   const leader = source.reduce((max, row) => Math.max(max, row.points), 0);
+  const duels = source.some((row) => row.fantasy !== null);
+  const columns = 8 + (duels ? 1 : 0) + (showEntry ? 1 : 0);
   const mine = source.find((row) => row.fantasyTeamId === mineId) ?? null;
   const { shown, more } = useShown(rows, 100);
   return (
@@ -1213,6 +1229,7 @@ function StandingBoard({
               <th className="pin">Pos</th>
               <th className="pin pin-team">Squadra</th>
               <th>PT</th>
+              {duels ? <th>Fantapunti</th> : null}
               <th>G</th>
               <th>Media</th>
               <th>Top</th>
@@ -1222,7 +1239,7 @@ function StandingBoard({
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? <tr><td className="pin" colSpan={showEntry ? 9 : 8}>Nessuna squadra con questo nome.</td></tr> : shown.map((row) => (
+            {rows.length === 0 ? <tr><td className="pin" colSpan={columns}>Nessuna squadra con questo nome.</td></tr> : shown.map((row) => (
               <tr key={row.fantasyTeamId} data-mine={row.fantasyTeamId === mineId}>
                 <td className="pin">{row.rank}</td>
                 <td className="pin pin-team">
@@ -1230,6 +1247,7 @@ function StandingBoard({
                   <span>{row.displayName}</span>
                 </td>
                 <td className="board-pt">{formatPoints(row.points)}</td>
+                {duels ? <td>{formatPoints(row.fantasy ?? 0)}</td> : null}
                 <td>{row.played}</td>
                 <td>{row.played > 0 ? formatPoints(row.points / row.played) : "—"}</td>
                 <td>{row.best == null ? "—" : formatPoints(row.best)}</td>
@@ -1243,7 +1261,7 @@ function StandingBoard({
       </div>
       {more}
       <p className="board-legend">
-        <InfoTip label="Colonne classifica">PT è il punteggio in classifica. G sono le giornate disputate. Media è PT diviso G. Top è il miglior punteggio di giornata. Diff è lo scarto dal primo. Grezzi sono i punti senza l&apos;ingresso di chi parte dopo.{showEntry ? " Ingresso si vede solo all'admin di lega." : ""}</InfoTip>
+        <InfoTip label="Colonne classifica">PT è il punteggio in classifica.{duels ? " A parità di PT passa davanti chi ha più fantapunti." : ""} G sono le giornate disputate. Media è PT diviso G. Top è il miglior punteggio di giornata. Diff è lo scarto dal primo. Grezzi sono i punti senza l&apos;ingresso di chi parte dopo.{showEntry ? " Ingresso si vede solo all'admin di lega." : ""}</InfoTip>
       </p>
     </>
   );

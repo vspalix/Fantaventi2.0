@@ -916,6 +916,7 @@ label.check-line { display: flex; align-items: center; gap: 10px; color: var(--t
 .roster-intro { margin: 0; line-height: 1.5; }
 .roster-todo { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .roster-todo h2, .roster-todo p { margin: 0; }
+.champ-card h2, .champ-card p { margin: 0; }
 .roster-done h2, .roster-done p { margin: 0; }
 .roster-reset { justify-self: center; align-self: center; color: var(--danger); }
 .thumb-bar.roster-bar { flex-wrap: nowrap; align-items: center; justify-content: space-between; }

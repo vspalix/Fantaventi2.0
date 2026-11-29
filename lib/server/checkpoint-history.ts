@@ -1,5 +1,5 @@
 import { entryCredit, entryPolicy } from "@/lib/late-entry";
-import { headToHeadPoints, weekScoreMode, type LeagueRules, type MarketCheckpoint } from "@/lib/league-rules";
+import { awaitsStart, hasHeadToHead, headToHeadPoints, weekScoreMode, type LeagueRules, type MarketCheckpoint } from "@/lib/league-rules";
 import { calendarTeams } from "@/lib/h2h";
 import { fantasyPointsForLeague, leagueEntries } from "@/lib/server/league-scores";
 import { reportError } from "@/lib/server/error-report";
@@ -59,6 +59,7 @@ export async function loadCheckpointHistory(input: {
   const configured = ordered.length > 0;
   if (
     !input.teamId
+    || awaitsStart(input.rules)
     || done.length === 0
     || !input.participants.some((person) => person.fantasyTeamId === input.teamId)
   ) {
@@ -176,17 +177,21 @@ export async function loadCheckpointHistory(input: {
           : base;
         const realPoints = counted.reduce((sum, week) => sum + pointsOf(person.fantasyTeamId, week.id), 0);
         const entryPoints = credit.points;
+        const scored = hasHeadToHead(input.rules)
+          ? counted.reduce((sum, week) => sum + fantasyOf(person.fantasyTeamId, week.id), 0)
+          : 0;
         return {
           fantasyTeamId: person.fantasyTeamId,
           teamName: person.teamName,
           points: round2(realPoints + entryPoints),
           realPoints: round2(realPoints),
+          fantasy: round2(scored),
         };
-      }).sort((left, right) => right.points - left.points || right.realPoints - left.realPoints || left.teamName.localeCompare(right.teamName, "it"));
+      }).sort((left, right) => right.points - left.points || right.fantasy - left.fantasy || right.realPoints - left.realPoints || left.teamName.localeCompare(right.teamName, "it"));
       let lastKey = "";
       let lastRank = 0;
       const mine = ranked.map((row, index) => {
-        const key = `${row.points}:${row.realPoints}`;
+        const key = `${row.points}:${row.fantasy}:${row.realPoints}`;
         const rank = key === lastKey ? lastRank : index + 1;
         lastKey = key;
         lastRank = rank;

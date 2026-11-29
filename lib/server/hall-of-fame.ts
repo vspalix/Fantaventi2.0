@@ -1,5 +1,5 @@
 import { publicHandle } from "@/lib/public-name";
-import { weekScoreMode } from "@/lib/league-rules";
+import { awaitsStart, weekScoreMode } from "@/lib/league-rules";
 import { standingsFor, type GameweekRow } from "@/lib/server/league-hub";
 import { readLeagueSettings } from "@/lib/server/league-settings";
 import type { ScoreParts } from "@/lib/server/league-scores";
@@ -178,6 +178,9 @@ async function archiveOf(
     standingsFor(admin, { id: league.id, seasonId: league.season_id, startMatchday: start }, participants, weeks, Date.now(), new Set(), parts),
     readLeagueSettings(admin, league.id),
   ]);
+
+  // Un campionato mai avviato non ha vincitori.
+  if (awaitsStart(settings.rules)) return empty;
 
   const scores: WeekScore[] = [];
   let best: NamedScore | null = null;

@@ -1,9 +1,9 @@
 import { isPolitical, projectLiveScore, type LineupSlotInput, type PlayerStat } from "@/lib/engine/calculator";
 import { captainDoubleLines, eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines, type CompactPlayer } from "@/lib/lineups/compact-sheet";
-import { entryPolicy, weekGain } from "@/lib/late-entry";
-import { calendarTeams } from "@/lib/h2h";
-import { fantapuntiToGoals, headToHeadPairings, headToHeadPoints, inLeagueRange, weekScoreMode } from "@/lib/league-rules";
+import { lateEntryOf, entryPolicy, weekGain } from "@/lib/late-entry";
+import { AVERAGE_RIVAL, calendarTeams } from "@/lib/h2h";
+import { awaitsStart, averageRival, fantapuntiToGoals, hasHeadToHead, headToHeadPairings, headToHeadPoints, inLeagueRange, weekScoreMode } from "@/lib/league-rules";
 import { pitchEvents } from "@/lib/engagement/live-board";
 import { teamWeekPoints } from "@/lib/office-lineup";
 import { fantasyPointsForLeague, leagueEntries, waitingEntries } from "@/lib/server/league-scores";
@@ -58,6 +58,7 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     table: [],
     events: [],
   };
+  if (awaitsStart(league.rules)) return empty;
   const admin = createAdminSupabase();
   const weeks = await admin
     .from("gameweeks")
@@ -88,6 +89,9 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     .filter((row) => (row.status === "scored" || row.status === "final") && Number(row.number) < number && weekScoreMode(league.rules, Number(row.number)) !== "knockout")
     .map((row) => ({ id: row.id as string, number: Number(row.number) }));
   const base = new Map<string, number>();
+  // Negli scontri, a parità di punti passa davanti chi ha più fantapunti.
+  const scoredFantasy = new Map<string, number>();
+  const duelLeague = hasHeadToHead(league.rules);
   if (closed.length > 0) {
     try {
       const [points, entries] = await Promise.all([
@@ -120,6 +124,10 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
         for (const teamId of teamIds) {
           const gained = weekGain(entryContext, entries.fielded, teamId, week, (id) => awarded.get(id) ?? 0);
           base.set(teamId, (base.get(teamId) ?? 0) + gained);
+          const entry = lateEntryOf(entryContext, teamId);
+          if (duelLeague && (entry === null || (week.number >= entry && entries.fielded.has(`${teamId}:${week.id}`)))) {
+            scoredFantasy.set(teamId, (scoredFantasy.get(teamId) ?? 0) + (fantasy.get(teamId) ?? 0));
+          }
         }
       }
     } catch (error) {
@@ -156,35 +164,25 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   if (mode === "sum") {
     for (const teamId of teamIds) weekPoints.set(teamId, livePoints.get(teamId) ?? 0);
   } else if (mode === "head_to_head") {
-    const { pairs, bye } = headToHeadPairings(teamIds, number, league.rules.h2h);
-    const goals = (teamId: string) => {
-      const points = livePoints.get(teamId) ?? 0;
-      return league.rules.goalBands.length > 0 ? fantapuntiToGoals(points, league.rules.goalBands) : points;
-    };
-    for (const pair of pairs) {
-      const home = goals(pair.home);
-      const away = goals(pair.away);
-      if (home === away) {
-        weekPoints.set(pair.home, 1);
-        weekPoints.set(pair.away, 1);
-      } else if (home > away) {
-        weekPoints.set(pair.home, 3);
-        weekPoints.set(pair.away, 0);
-      } else {
-        weekPoints.set(pair.home, 0);
-        weekPoints.set(pair.away, 3);
-      }
+    for (const [teamId, awarded] of headToHeadPoints(teamIds, number, livePoints, league.rules.goalBands, league.rules.h2h)) {
+      weekPoints.set(teamId, awarded);
     }
-    if (bye) weekPoints.set(bye, 3);
   }
+  const tieBreak = (teamId: string) => round2(
+    (scoredFantasy.get(teamId) ?? 0) + (duelLeague && mode !== "knockout" && phase !== "countdown" ? livePoints.get(teamId) ?? 0 : 0),
+  );
   const table = teamIds
     .map((teamId) => ({
+      teamId,
       teamName: names.get(teamId) ?? "Squadra",
       // Prima dell'inizio la giornata non assegna ancora punti (negli scontri lo 0-0 ne darebbe uno).
       points: round2((base.get(teamId) ?? 0) + (mode === "knockout" || phase === "countdown" ? 0 : weekPoints.get(teamId) ?? 0)),
       live: round2(livePoints.get(teamId) ?? 0),
     }))
-    .sort((left, right) => right.points - left.points || left.teamName.localeCompare(right.teamName, "it"));
+    .sort((left, right) => right.points - left.points
+      || tieBreak(right.teamId) - tieBreak(left.teamId)
+      || left.teamName.localeCompare(right.teamName, "it"))
+    .map(({ teamName, points, live }) => ({ teamName, points, live }));
 
   const playerIds = [...new Set(leagueLineups.flatMap((lineup) => lineup.slots.map((slot) => slot.playerId)))];
   const people = await readAllChunks(playerIds, (ids, from, to) => admin
@@ -227,21 +225,25 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
 
   let opponent: LiveCenter["opponent"] = null;
   if (mode !== "sum" && viewerId) {
-    const pair = headToHeadPairings(teamIds, number, league.rules.h2h).pairs.find((item) => item.home === viewerId || item.away === viewerId);
-    if (pair) {
-      const other = pair.home === viewerId ? pair.away : pair.home;
+    const { pairs, alone } = headToHeadPairings(teamIds, number, league.rules.h2h);
+    const pair = pairs.find((item) => item.home === viewerId || item.away === viewerId);
+    const other = pair ? (pair.home === viewerId ? pair.away : pair.home) : null;
+    // Chi non ha un avversario sfida la media delle altre squadre.
+    const average = mode === "head_to_head" && alone.includes(viewerId)
+      ? averageRival(viewerId, teamIds, number, livePoints, league.rules.h2h)
+      : null;
+    if (other !== null || average !== null) {
+      const mineTotal = livePoints.get(viewerId) ?? 0;
+      const otherTotal = other !== null ? livePoints.get(other) ?? 0 : average ?? 0;
       // Senza soglie gol il risultato dello scontro sono i fantapunti.
-      const shown = (teamId: string) => {
-        const points = livePoints.get(teamId) ?? 0;
-        return league.rules.goalBands.length > 0 ? fantapuntiToGoals(points, league.rules.goalBands) : round2(points);
-      };
-      const mineGoals = shown(viewerId);
-      const otherGoals = shown(other);
+      const shown = (points: number) => (
+        league.rules.goalBands.length > 0 ? fantapuntiToGoals(points, league.rules.goalBands) : round2(points)
+      );
       opponent = {
-        teamName: names.get(other) ?? "Avversario",
-        total: round2(livePoints.get(other) ?? 0),
-        goalsFor: mineGoals,
-        goalsAgainst: otherGoals,
+        teamName: other !== null ? names.get(other) ?? "Avversario" : AVERAGE_RIVAL,
+        total: round2(otherTotal),
+        goalsFor: shown(mineTotal),
+        goalsAgainst: shown(otherTotal),
       };
     }
   }

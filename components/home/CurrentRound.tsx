@@ -19,6 +19,7 @@ export function CurrentRound({
   deadlineRound,
   probabiliHref,
   needsRoster = false,
+  waitingStart = false,
 }: {
   leagueId: string;
   teamName: string;
@@ -30,6 +31,7 @@ export function CurrentRound({
   probabiliHref: string;
   /** Senza calciatori non si schiera: prima si crea la rosa. */
   needsRoster?: boolean;
+  waitingStart?: boolean;
 }) {
   // La deadline può passare con la Dashboard aperta: da quel momento la giornata è in corso.
   const startsAt = liveRound === null && nextRound !== null && nextRound === deadlineRound ? deadlineAt : null;
@@ -55,7 +57,7 @@ export function CurrentRound({
     <article className="card dash-block current-round">
       <div className="dash-block-head">
         <h2>Giornata corrente</h2>
-        <span>{[number === null ? null : `Giornata ${number}`, rival ? "scontro diretto" : "sul totale"].filter(Boolean).join(" · ")}</span>
+        <span>{[number === null ? null : `Giornata ${number}`, waitingStart ? "campionato da avviare" : rival ? "scontro diretto" : "sul totale"].filter(Boolean).join(" · ")}</span>
       </div>
       {rival ? (
         <div className="versus">

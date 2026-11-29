@@ -85,6 +85,7 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
         leagueId={focus.id}
         teamName={board.teamName}
         rival={focus.nextRival}
+        waitingStart={focus.waitingStart}
         liveRound={focus.liveRound}
         nextRound={focus.nextRound}
         deadlineAt={board.deadlineAt}

@@ -20,7 +20,7 @@ function inviteCodeOf(next: string | null) {
 export async function generateMetadata({ searchParams }: { searchParams: Query }): Promise<Metadata> {
   const invite = await loadInvitePreview(inviteCodeOf(safeJoinPath((await searchParams).next)));
   if (!invite) return {};
-  const title = `Ti hanno invitato nella lega «${invite.name}»`;
+  const title = invite.closed ? `La lega «${invite.name}»` : `Ti hanno invitato nella lega «${invite.name}»`;
   const description = "Fantacalcio gratuito tra amici: 20 calciatori, uno per ogni club di Serie A.";
   return { title: `${title} · FantaVenti`, description, openGraph: socialPreview(title, description) };
 }
@@ -38,10 +38,17 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
         <div className="card invite-card">
           <p className="small muted">Sei stato invitato</p>
           <h2>{invite.name}</h2>
-          <p>
-            {invite.teams === 1 ? "C'è già 1 squadra." : invite.teams > 1 ? `Ci sono già ${invite.teams} squadre.` : "La lega ti aspetta."}{" "}
-            Crea l&apos;account, oppure accedi se lo hai già: poi entri nella lega.
-          </p>
+          {invite.closed ? (
+            <p>
+              Il campionato di questa lega è già iniziato: non si può più entrare.
+              Se ne fai parte, accedi; altrimenti puoi creare una lega tutta tua.
+            </p>
+          ) : (
+            <p>
+              {invite.teams === 1 ? "C'è già 1 squadra." : invite.teams > 1 ? `Ci sono già ${invite.teams} squadre.` : "La lega ti aspetta."}{" "}
+              Crea l&apos;account, oppure accedi se lo hai già: poi entri nella lega.
+            </p>
+          )}
         </div>
       ) : null}
       {hasPublicSupabaseEnv()

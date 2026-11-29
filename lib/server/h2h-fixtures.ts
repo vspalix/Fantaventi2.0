@@ -1,6 +1,6 @@
 // Le sfide di una giornata e il calendario della propria squadra. Solo letture.
-import { calendarTeams, matchdayPairing } from "@/lib/h2h";
-import { hasHeadToHead, weekScoreMode, type GoalBand } from "@/lib/league-rules";
+import { AVERAGE_RIVAL, calendarTeams, matchdayPairing, teamsOfMatchday } from "@/lib/h2h";
+import { awaitsStart, averageRival, hasHeadToHead, weekScoreMode, type GoalBand } from "@/lib/league-rules";
 import { fantasyPointsForLeague } from "@/lib/server/league-scores";
 import { getLeagueDetail } from "@/lib/server/leagues";
 import { readAllChunks } from "@/lib/server/read-all";
@@ -13,9 +13,19 @@ export type H2hSide = {
   points: number | null;
 };
 
+export type H2hAlone = {
+  team: H2hSide;
+  /** Sfida la media della giornata; `false` nelle vecchie giornate, dove il riposo vale 3 punti. */
+  versusAverage: boolean;
+  /** La media da battere; `null` finché la giornata non è calcolata. */
+  average: number | null;
+  /** Le altre squadre della giornata, per la media in diretta. */
+  others: string[];
+};
+
 export type H2hMyWeek = {
   number: number;
-  /** `null` quando si riposa. */
+  /** `null` quando si riposa (solo nelle vecchie giornate). */
   opponent: string | null;
   points: number | null;
   opponentPoints: number | null;
@@ -23,10 +33,13 @@ export type H2hMyWeek = {
 
 export type H2hFixtures = {
   matchday: number;
+  /** Il campionato aspetta ancora il via dell'admin. */
+  pending: boolean;
   /** La giornata mostrata è di scontri diretti. */
   duel: boolean;
   matches: { home: H2hSide; away: H2hSide }[];
-  bye: { id: string; name: string } | null;
+  /** Chi in questa giornata non ha un avversario. */
+  alone: H2hAlone[];
   myTeamId: string | null;
   /** Le sfide della propria squadra in tutte le giornate di scontri. */
   mine: H2hMyWeek[];
@@ -38,8 +51,8 @@ export async function loadH2hFixtures(userId: string, leagueId: string, matchday
   const members = league.participants.map((team) => team.fantasyTeamId);
   const myTeamId = league.participants.find((team) => team.userId === userId)?.fantasyTeamId ?? null;
   const calendar = league.rules.h2h;
-  const empty: H2hFixtures = { matchday, duel: false, matches: [], bye: null, myTeamId, mine: [], goalBands: league.rules.goalBands };
-  if (!hasHeadToHead(league.rules)) return empty;
+  const empty: H2hFixtures = { matchday, pending: awaitsStart(league.rules), duel: false, matches: [], alone: [], myTeamId, mine: [], goalBands: league.rules.goalBands };
+  if (!hasHeadToHead(league.rules) || empty.pending) return empty;
 
   const admin = createAdminSupabase();
   const weekQuery = await admin
@@ -55,21 +68,32 @@ export async function loadH2hFixtures(userId: string, leagueId: string, matchday
     .filter((week) => weekScoreMode(league.rules, week.number) === "head_to_head");
 
   const selected = weeks.find((week) => week.number === matchday) ?? null;
-  const pairing = selected ? matchdayPairing(calendar, members, selected.number) : { pairs: [], bye: null };
+  const pairing = selected ? matchdayPairing(calendar, members, selected.number) : { pairs: [], alone: [] };
+  const present = selected ? teamsOfMatchday(calendar, members, selected.number) : [];
   const myPairings = myTeamId
     ? weeks.flatMap((week) => {
-      const { pairs, bye } = matchdayPairing(calendar, members, week.number);
-      if (bye === myTeamId) return [{ week, opponentId: null as string | null }];
+      const { pairs, alone } = matchdayPairing(calendar, members, week.number);
+      if (alone.includes(myTeamId)) {
+        return [{ week, opponentId: null as string | null, versusAverage: week.number >= calendar.since }];
+      }
       const pair = pairs.find((item) => item.home === myTeamId || item.away === myTeamId);
       // Chi è entrato dopo non ha sfide nelle giornate di prima.
-      return pair ? [{ week, opponentId: pair.home === myTeamId ? pair.away : pair.home }] : [];
+      return pair ? [{ week, opponentId: pair.home === myTeamId ? pair.away : pair.home, versusAverage: false }] : [];
     })
     : [];
 
   const myOpponents = myPairings.flatMap((item) => (item.opponentId ? [item.opponentId] : []));
-  const [shown, mine] = await Promise.all([
+  // Per la media servono i punti di tutte le squadre di quelle giornate.
+  const averageWeeks = myPairings.flatMap((item) => (item.versusAverage && item.week.settled ? [item.week] : []));
+  const averageTeams = [...new Set(averageWeeks.flatMap((week) => teamsOfMatchday(calendar, members, week.number)))];
+  const [shown, mine, everyone] = await Promise.all([
     selected?.settled
-      ? fantasyPointsForLeague(leagueId, league.seasonId, pairing.pairs.flatMap((pair) => [pair.home, pair.away]), [selected])
+      ? fantasyPointsForLeague(
+        leagueId,
+        league.seasonId,
+        pairing.alone.length > 0 ? present : pairing.pairs.flatMap((pair) => [pair.home, pair.away]),
+        [selected],
+      )
       : Promise.resolve(new Map<string, number>()),
     myTeamId
       ? fantasyPointsForLeague(
@@ -79,10 +103,21 @@ export async function loadH2hFixtures(userId: string, leagueId: string, matchday
         myPairings.map((item) => item.week).filter((week) => week.settled),
       )
       : Promise.resolve(new Map<string, number>()),
+    averageWeeks.length > 0
+      ? fantasyPointsForLeague(leagueId, league.seasonId, averageTeams, averageWeeks)
+      : Promise.resolve(new Map<string, number>()),
   ]);
   const pointsOf = (source: Map<string, number>, teamId: string, week: { id: string; number: number; settled: boolean }) => (
     week.settled ? source.get(`${teamId}:${week.id}`) ?? calendar.gone[teamId]?.[String(week.number)] ?? 0 : null
   );
+  const averageOf = (source: Map<string, number>, teamId: string, week: { id: string; number: number; settled: boolean }) => {
+    if (!week.settled) return null;
+    const byTeam = new Map(teamsOfMatchday(calendar, members, week.number).flatMap((id) => {
+      const points = source.get(`${id}:${week.id}`);
+      return points === undefined ? [] : [[id, points] as [string, number]];
+    }));
+    return averageRival(teamId, members, week.number, byTeam, calendar);
+  };
 
   const names = new Map(league.participants.map((team) => [team.fantasyTeamId, team.teamName]));
   const former = calendarTeams(calendar, members).filter((teamId) => !names.has(teamId));
@@ -106,12 +141,19 @@ export async function loadH2hFixtures(userId: string, leagueId: string, matchday
       home: { id: pair.home, name: nameOf(pair.home), points: pointsOf(shown, pair.home, selected) },
       away: { id: pair.away, name: nameOf(pair.away), points: pointsOf(shown, pair.away, selected) },
     })) : [],
-    bye: pairing.bye ? { id: pairing.bye, name: nameOf(pairing.bye) } : null,
+    alone: selected ? pairing.alone.map((teamId) => ({
+      team: { id: teamId, name: nameOf(teamId), points: pointsOf(shown, teamId, selected) },
+      versusAverage: selected.number >= calendar.since,
+      average: averageOf(shown, teamId, selected),
+      others: present.filter((other) => other !== teamId),
+    })) : [],
     mine: myPairings.map((item) => ({
       number: item.week.number,
-      opponent: item.opponentId ? nameOf(item.opponentId) : null,
+      opponent: item.opponentId ? nameOf(item.opponentId) : item.versusAverage ? AVERAGE_RIVAL : null,
       points: myTeamId ? pointsOf(mine, myTeamId, item.week) : null,
-      opponentPoints: item.opponentId ? pointsOf(mine, item.opponentId, item.week) : null,
+      opponentPoints: item.opponentId
+        ? pointsOf(mine, item.opponentId, item.week)
+        : item.versusAverage && myTeamId ? averageOf(everyone, myTeamId, item.week) : null,
     })),
   };
 }

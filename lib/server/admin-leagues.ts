@@ -24,7 +24,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { alphabeticalOfficeLineup, carryLineup, lineupSaveIssue } from "@/lib/formations";
 import { adjustmentIssue, adjustmentOf, parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
-import { parseLeagueRules } from "@/lib/league-rules";
+import { startedChampionship, parseLeagueRules } from "@/lib/league-rules";
 import { publicHandle } from "@/lib/public-name";
 import { loadAdminLeagues } from "@/lib/server/admin-area";
 import { writeAdminAudit } from "@/lib/server/audit";
@@ -397,6 +397,9 @@ async function restoreTeam(admin: Admin, leagueId: string, fantasyTeamId: string
   const rules = parseLeagueRules(league.settings, league.competition_format);
   if (rules.enrollment === "closed" && rules.maxMembers !== null && teams.length >= rules.maxMembers) {
     throw httpError("La lega è piena: aumenta i posti nelle impostazioni e riprova.", 409);
+  }
+  if (startedChampionship(rules) && !rules.h2h.started?.teams.includes(fantasyTeamId)) {
+    throw httpError("Il campionato è già iniziato senza quella squadra: non si può aggiungere.", 409);
   }
   await freezeH2hCalendars(admin, [leagueId]);
   const inserted = await admin.from("private_league_members").insert({ private_league_id: leagueId, fantasy_team_id: fantasyTeamId });

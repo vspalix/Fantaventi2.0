@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { readableError } from "@/lib/feedback";
+import { AVERAGE_RIVAL } from "@/lib/h2h";
 import { fantapuntiToGoals, type GoalBand } from "@/lib/league-rules";
 import type { H2hFixtures as Fixtures, H2hSide } from "@/lib/server/h2h-fixtures";
 
@@ -76,7 +77,21 @@ export function H2hFixtures({
   // Senza soglie gol il numero grande sono già i fantapunti: non si ripetono sotto i nomi.
   const bands = loaded.goalBands;
   const withLive = (side: H2hSide) => side.points ?? live?.get(side.id) ?? null;
-  const ordered = [...loaded.matches].sort((left, right) => (
+  const liveAverage = (others: string[]) => (
+    live && others.length > 0
+      ? Math.round((others.reduce((sum, id) => sum + (live.get(id) ?? 0), 0) / others.length) * 100) / 100
+      : null
+  );
+  // Chi non ha un avversario compare come gli altri, contro la media della giornata.
+  const duels = [
+    ...loaded.matches,
+    ...loaded.alone.filter((item) => item.versusAverage).map((item) => ({
+      home: item.team,
+      away: { id: `media-${item.team.id}`, name: AVERAGE_RIVAL, points: item.average ?? liveAverage(item.others) },
+    })),
+  ];
+  const resting = loaded.alone.filter((item) => !item.versusAverage);
+  const ordered = [...duels].sort((left, right) => (
     Number(right.home.id === loaded.myTeamId || right.away.id === loaded.myTeamId)
     - Number(left.home.id === loaded.myTeamId || left.away.id === loaded.myTeamId)
   ));
@@ -87,7 +102,9 @@ export function H2hFixtures({
         <h2>Sfide</h2>
         {live && loaded.duel ? <span className="h2h-live">in corso</span> : null}
       </div>
-      {!loaded.duel ? <p className="small muted">In questa giornata non ci sono scontri diretti.</p> : (
+      {loaded.pending ? (
+        <p className="small muted">Il calendario delle sfide nasce quando l&apos;admin di lega avvia il campionato.</p>
+      ) : !loaded.duel ? <p className="small muted">In questa giornata non ci sono scontri diretti.</p> : (
         <>
           <ul className="h2h-list">
             {ordered.slice(0, visible).map(({ home, away }) => {
@@ -112,7 +129,7 @@ export function H2hFixtures({
               );
             })}
           </ul>
-          {loaded.bye ? <p className="small muted">Riposa {loaded.bye.name}: prende 3 punti.</p> : null}
+          {resting.map((item) => <p className="small muted" key={item.team.id}>Riposa {item.team.name}: prende 3 punti.</p>)}
           {ordered.length > visible ? (
             <button className="ghost" type="button" onClick={() => setVisible(visible + PAGE)}>
               Mostra altre {Math.min(PAGE, ordered.length - visible)}

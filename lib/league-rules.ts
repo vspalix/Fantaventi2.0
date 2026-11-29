@@ -1,7 +1,7 @@
 import type { RulesetDefinition } from "@/lib/engine/calculator";
 import { parseScoringHistory, type ScoringChange } from "@/lib/scoring-history";
 import { parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
-import { matchdayPairing, newH2hCalendar, parseH2hCalendar, type H2hCalendar } from "@/lib/h2h";
+import { matchdayPairing, newH2hCalendar, othersAverage, parseH2hCalendar, teamsOfMatchday, type H2hCalendar } from "@/lib/h2h";
 
 export const BONUS_FIELDS = [
   { key: "goal", label: "Gol", fallback: 3 },
@@ -294,6 +294,18 @@ export function parseLeagueRules(value: unknown, formatOverride?: unknown): Leag
   };
 }
 
+/** La lega a scontri diretti aspetta ancora il via dell'admin: non si contano risultati. */
+export function awaitsStart(rules: Pick<LeagueRules, "phases" | "h2h">) {
+  return rules.h2h.needsStart && hasHeadToHead(rules);
+}
+
+/** Dal via di un campionato a scontri diretti non entra più nessuno. */
+export function startedChampionship(rules: Pick<LeagueRules, "phases" | "h2h">) {
+  return rules.h2h.started !== null && hasHeadToHead(rules);
+}
+
+export const CHAMPIONSHIP_STARTED_MESSAGE = "Il campionato è già iniziato: in questa lega non si può più entrare.";
+
 /** La lega ha giornate a scontri diretti. */
 export function hasHeadToHead(rules: Pick<LeagueRules, "phases">) {
   return rules.phases.some((phase) => phase.kind === "regular" && phase.format === "h2h");
@@ -339,9 +351,31 @@ export function headToHeadPairings(teamIds: string[], weekNumber: number, calend
   return matchdayPairing(calendar, teamIds, weekNumber);
 }
 
+/** I fantapunti di una giornata, anche di chi nel frattempo è stato cancellato. */
+function duelPointsOf(fantasyPoints: ReadonlyMap<string, number>, calendar: H2hCalendar, weekNumber: number) {
+  return (teamId: string) => fantasyPoints.get(teamId) ?? calendar.gone[teamId]?.[String(weekNumber)] ?? 0;
+}
+
 /**
- * I punti di classifica di una giornata di scontri. `fantasyPoints` può contenere anche squadre
- * uscite dalla lega; di quelle cancellate valgono i fantapunti rimasti nel calendario.
+ * La media che deve battere chi non ha un avversario. `null` nelle vecchie giornate, dove il riposo
+ * vale 3 punti, e se non ci sono altre squadre.
+ */
+export function averageRival(
+  teamId: string,
+  teamIds: string[],
+  weekNumber: number,
+  fantasyPoints: ReadonlyMap<string, number>,
+  calendar: H2hCalendar = newH2hCalendar(),
+) {
+  if (weekNumber < calendar.since) return null;
+  return othersAverage(teamId, teamsOfMatchday(calendar, teamIds, weekNumber), duelPointsOf(fantasyPoints, calendar, weekNumber));
+}
+
+/**
+ * I punti di classifica di una giornata di scontri: 3 a chi vince, 1 a testa se pari. Chi non ha
+ * avversario sfida la media delle altre squadre (nelle vecchie giornate prendeva 3 punti).
+ * `fantasyPoints` può contenere anche squadre uscite dalla lega; di quelle cancellate valgono
+ * i fantapunti rimasti nel calendario.
  */
 export function headToHeadPoints(
   teamIds: string[],
@@ -351,25 +385,23 @@ export function headToHeadPoints(
   calendar: H2hCalendar = newH2hCalendar(),
 ) {
   const awarded = new Map<string, number>();
-  const { pairs, bye } = headToHeadPairings(teamIds, weekNumber, calendar);
-  const scoreOf = (teamId: string) => {
-    const points = fantasyPoints.get(teamId) ?? calendar.gone[teamId]?.[String(weekNumber)] ?? 0;
-    return goalBands && goalBands.length > 0 ? fantapuntiToGoals(points, goalBands) : points;
-  };
+  const { pairs, alone } = headToHeadPairings(teamIds, weekNumber, calendar);
+  const pointsOf = duelPointsOf(fantasyPoints, calendar, weekNumber);
+  const scoreOf = (points: number) => (goalBands && goalBands.length > 0 ? fantapuntiToGoals(points, goalBands) : points);
+  const verdict = (mine: number, theirs: number) => (mine === theirs ? 1 : mine > theirs ? 3 : 0);
   for (const pair of pairs) {
-    const homePoints = scoreOf(pair.home);
-    const awayPoints = scoreOf(pair.away);
-    if (homePoints === awayPoints) {
-      awarded.set(pair.home, 1);
-      awarded.set(pair.away, 1);
-    } else if (homePoints > awayPoints) {
-      awarded.set(pair.home, 3);
-      awarded.set(pair.away, 0);
-    } else {
-      awarded.set(pair.home, 0);
-      awarded.set(pair.away, 3);
-    }
+    const home = scoreOf(pointsOf(pair.home));
+    const away = scoreOf(pointsOf(pair.away));
+    awarded.set(pair.home, verdict(home, away));
+    awarded.set(pair.away, verdict(away, home));
   }
-  if (bye) awarded.set(bye, 3);
+  for (const teamId of alone) {
+    if (weekNumber < calendar.since) {
+      awarded.set(teamId, 3);
+      continue;
+    }
+    const average = averageRival(teamId, teamIds, weekNumber, fantasyPoints, calendar);
+    awarded.set(teamId, average === null ? 1 : verdict(scoreOf(pointsOf(teamId)), scoreOf(average)));
+  }
   return awarded;
 }

@@ -2428,6 +2428,7 @@ body:has(.sa-root) main.page { width: 100%; max-width: none; padding: 0 !importa
 .db-facts > div:first-child { border-top: 0; }
 .db-facts dt { min-width: 0; color: #ada594; }
 .db-facts dt.db-name { color: #f4efe4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-root a.db-league { color: #f4efe4; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .db-facts dd { margin: 0; text-align: right; white-space: nowrap; }
 .db .db-note { color: #ada594; font-size: 11px; }
 
@@ -2478,6 +2479,39 @@ body:has(.sa-root) main.page { width: 100%; max-width: none; padding: 0 !importa
 .db .sa-btn { min-height: 44px; padding: 0 12px; font-size: 14px; }
 .gd-select { display: flex; align-items: center; gap: 10px; color: #ada594; }
 .gd-select select { flex: 1; min-width: 0; min-height: 44px; margin: 0; }
+
+/* Leghe: elenco con ricerca, scheda di una lega e azioni su una squadra. */
+.adl .adl-search { width: 100%; min-height: 46px; margin: 0; padding: 0 14px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.14); background: #1a1815; color: #f4efe4; font: inherit; font-size: 16px; }
+.adl-row, .sa-root a.adl-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 7px 0; border: 0; background: transparent; color: #f4efe4; font: inherit; text-align: left; cursor: pointer; }
+.adl-row .gd-teams strong, .adl-row .gd-teams small { overflow-wrap: anywhere; }
+.adl-row .sa-chevron { font-size: 22px; }
+.adl-pill { display: inline-flex; align-items: center; min-height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 500; white-space: nowrap; background: #24211c; color: #ada594; }
+.adl-pill[data-tone="ok"] { background: rgba(127, 216, 196, 0.12); color: #7fd8c4; }
+.adl-pill[data-tone="warn"] { background: rgba(240, 195, 107, 0.14); color: #f0c36b; }
+.adl-pill[data-tone="bad"] { background: rgba(241, 154, 138, 0.14); color: #f19a8a; }
+.adl-head { display: grid; gap: 2px; }
+.adl-head .sa-title { overflow-wrap: anywhere; }
+.adl-head p { margin: 0; }
+.sa-root a.adl-back { justify-self: start; display: inline-flex; align-items: center; min-height: 36px; color: #d8b66a; font-size: 14px; }
+.db .sa-card.gd-next[data-tone="calm"] { border-color: rgba(255, 240, 210, 0.14); }
+.adl-week { display: grid; align-content: center; justify-items: center; gap: 3px; min-height: 50px; border-radius: 14px; border: 1px solid rgba(216, 182, 106, 0.45); background: #1a1815; }
+.adl-week strong { font-size: 16px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+.adl-week small { font-size: 12px; color: #ada594; }
+.adl-stack { display: grid; gap: 8px; }
+.db .adl-code { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: 0.16em; user-select: all; overflow-wrap: anywhere; }
+.adl-undone { text-decoration: line-through; color: #ada594; }
+.adl-dim { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center; background: rgba(8, 7, 6, 0.66); }
+.adl-sheet { width: min(520px, 100%); max-height: 88vh; overflow-y: auto; display: grid; gap: 10px; padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); box-sizing: border-box; border-radius: 22px 22px 0 0; background: #1a1815; border: 1px solid rgba(216, 182, 106, 0.4); border-bottom: 0; outline: none; animation: wheel-up 180ms ease-out; }
+.adl-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.adl-sheet h2 { margin: 0; font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
+.db .adl-sheet p { margin: 0; }
+.adl-action { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 56px; padding: 7px 14px; border-radius: 12px; border: 1px solid transparent; background: #24211c; color: #f4efe4; font: inherit; text-align: left; cursor: pointer; }
+.adl-action:disabled { opacity: 0.6; cursor: progress; }
+.adl-action strong { display: block; font-size: 15px; font-weight: 500; }
+.adl-action small { display: block; color: #ada594; font-size: 12px; }
+.adl-action[data-danger="true"] { background: rgba(241, 154, 138, 0.08); border-color: rgba(241, 154, 138, 0.45); }
+.adl-action[data-danger="true"] strong { color: #f19a8a; }
+@media (prefers-reduced-motion: reduce) { .adl-sheet { animation: none; } }
 .db .vote-sheet { gap: 8px; }
 .db .vote-sheet .ghost { min-height: 38px; padding: 0 12px; font-size: 13px; }
 .db .vote-sheet .list .person { gap: 8px; padding-block: 6px; }

@@ -131,7 +131,7 @@ export function findProblems(input: ProblemInput): DashboardProblem[] {
         "warn",
         plural(input.missingLineups, "squadra senza formazione", "squadre senza formazione"),
         hours < 1 ? "Si chiude tra meno di un'ora." : `Si chiude tra ${plural(hours, "ora", "ore")}.`,
-        "/admin/formazioni",
+        "/admin/leghe",
       );
     }
   }

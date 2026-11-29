@@ -101,7 +101,20 @@ export async function runLineupAndPointsChecks() {
   const heir = carryLineup(soldCaptain, PREVIOUS, new Map([["FWD1", "FWD"]]));
   check("Il ceduto esce", Boolean(heir) && ![...heir!.playerIds, ...heir!.benchIds].includes("FWD1"));
   check("Il nuovo acquisto prende il suo posto", heir?.playerIds[8] === "NUOVO", JSON.stringify(heir?.playerIds));
-  check("Capitano ceduto: fascia al vice, nuovo vice", heir?.captainId === "MID1" && heir.viceId !== "MID1" && broken(soldCaptain, heir) === null, String(broken(soldCaptain, heir)));
+  check("Capitano ceduto: il nuovo acquisto eredita la fascia, il vice resta", heir?.captainId === "NUOVO" && heir.viceId === "MID1" && broken(soldCaptain, heir) === null, JSON.stringify(heir));
+
+  const soldVice = swap(ROSTER, "MID1", { id: "NUOVO", role: "MID" });
+  const second = carryLineup(soldVice, PREVIOUS, new Map([["MID1", "MID"]]));
+  check("Vice ceduto: il nuovo acquisto è il vice, il capitano resta", second?.captainId === "FWD1" && second.viceId === "NUOVO", JSON.stringify([second?.captainId, second?.viceId]));
+
+  const both = swap(soldCaptain.filter((player) => player.id !== "NUOVO").concat({ id: "NUOVO-A", role: "FWD" }), "MID1", { id: "NUOVO-C", role: "MID" });
+  const doubled = carryLineup(both, PREVIOUS, new Map([["FWD1", "FWD"], ["MID1", "MID"]]));
+  check("Ceduti capitano e vice: le fasce ai due nuovi", doubled?.captainId === "NUOVO-A" && doubled.viceId === "NUOVO-C", JSON.stringify([doubled?.captainId, doubled?.viceId]));
+
+  // Il nuovo non entra in campo: capitano il vice, e il nuovo vice non è il portiere.
+  const lost = swap(ROSTER, "FWD1", { id: "NUOVO", role: "MID" });
+  const promoted = carryLineup(lost, PREVIOUS, new Map([["FWD1", "FWD"]]));
+  check("Capitano ceduto senza erede in campo: il vice diventa capitano e il nuovo vice è un attaccante", promoted?.captainId === "MID1" && Boolean(promoted.viceId?.startsWith("FWD")) && broken(lost, promoted) === null, JSON.stringify([promoted?.captainId, promoted?.viceId, promoted?.playerIds]));
 
   const otherRole = swap(ROSTER, "FWD2", { id: "NUOVO", role: "MID" });
   const shifted = carryLineup(otherRole, PREVIOUS, new Map([["FWD2", "FWD"]]));

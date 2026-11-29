@@ -122,6 +122,10 @@ export function autoLineup(roster: RosterPlayer[]) {
   };
 }
 
+/**
+ * La formazione d'ufficio di chi non ne ha ancora una: tutto in ordine alfabetico, modulo 3-4-3
+ * (o il più vicino che la rosa permette), capitano il primo attaccante e vice il secondo.
+ */
 export function alphabeticalOfficeLineup(roster: { id: string; role: PlayerRole; name: string }[]) {
   const byName = (left: { id: string; name: string }, right: { id: string; name: string }) =>
     left.name.localeCompare(right.name, "it", { sensitivity: "base" }) || left.id.localeCompare(right.id);
@@ -135,8 +139,8 @@ export function alphabeticalOfficeLineup(roster: { id: string; role: PlayerRole;
   const formation = [...FORMATIONS].sort((left, right) => {
     const delta = score(right) - score(left);
     if (delta !== 0) return delta;
-    if (left.id === "4-4-2") return -1;
-    if (right.id === "4-4-2") return 1;
+    if (left.id === "3-4-3") return -1;
+    if (right.id === "3-4-3") return 1;
     return left.id.localeCompare(right.id);
   })[0];
   if (!formation || score(formation) === 0) return null;
@@ -152,9 +156,15 @@ export function alphabeticalOfficeLineup(roster: { id: string; role: PlayerRole;
     formationId: formation.id,
     starterIds: starters.map((player) => player.id),
     benchIds: bench.map((player) => player.id),
-    captainId: starters[0]?.id ?? null,
-    viceId: starters[1]?.id ?? null,
+    captainId: armOrder(starters)[0]?.id ?? null,
+    viceId: armOrder(starters)[1]?.id ?? null,
   };
+}
+
+/** A chi tocca la fascia se non la decide nessuno: prima gli attaccanti, il portiere per ultimo. */
+function armOrder<Player extends { role: PlayerRole }>(starters: Player[]) {
+  const rank: Record<PlayerRole, number> = { FWD: 0, MID: 1, DEF: 2, GK: 3 };
+  return [...starters].sort((left, right) => rank[left.role] - rank[right.role]);
 }
 
 export type CarriedLineup = {
@@ -168,6 +178,8 @@ export type CarriedLineup = {
  * L'ultima formazione riportata sulla rosa di oggi. Chi non è più in rosa esce,
  * il nuovo acquisto prende il suo posto (se il ruolo lo permette) oppure va in panchina,
  * e il risultato è sempre un modulo ammesso con ogni calciatore della rosa una volta sola.
+ * Capitano e vice restano; se uno è uscito dalla rosa, la fascia passa al nuovo acquisto
+ * che ne prende il posto in campo.
  * `formerRoles` serve a sapere che ruolo aveva chi è uscito.
  */
 export function carryLineup(
@@ -223,7 +235,7 @@ export function carryLineup(
     });
 
     const starters = slots.filter((id): id is string => Boolean(id));
-    return { formation, starters, kept, sameRole };
+    return { formation, slots, starters, kept, sameRole };
   };
 
   const survivors = countRoles(roster, before.filter((id) => roleOf.has(id)));
@@ -254,11 +266,17 @@ export function carryLineup(
   }
 
   const onField = (id: string | null) => (id && onPitch.has(id) ? id : null);
-  const captainId = onField(previous.captainId) ?? onField(previous.viceId) ?? best.starters[0];
-  const oldVice = onField(previous.viceId);
-  const viceId = oldVice && oldVice !== captainId
-    ? oldVice
-    : best.starters.find((id) => id !== captainId) ?? null;
+  /** Il nuovo acquisto che ha preso in campo il posto di chi è uscito dalla rosa. */
+  const heirOf = (gone: string | null) => {
+    if (!gone || roleOf.has(gone)) return null;
+    const next = best.slots[before.indexOf(gone)];
+    return next && incoming.includes(next) ? next : null;
+  };
+  const spare = armOrder(best.starters.map((id) => ({ id, role: roleOf.get(id) as PlayerRole }))).map((player) => player.id);
+  const captainId = onField(previous.captainId) ?? heirOf(previous.captainId)
+    ?? onField(previous.viceId) ?? heirOf(previous.viceId) ?? spare[0];
+  const viceId = [onField(previous.viceId), heirOf(previous.viceId), ...spare]
+    .find((id): id is string => Boolean(id) && id !== captainId) ?? null;
 
   return { playerIds: best.starters, benchIds: nextBench, captainId, viceId };
 }

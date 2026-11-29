@@ -22,7 +22,7 @@ import {
   type LineupSnapshot,
 } from "@/lib/admin-leagues";
 import { randomUUID } from "node:crypto";
-import { autoLineup, carryLineup, lineupSaveIssue } from "@/lib/formations";
+import { alphabeticalOfficeLineup, carryLineup, lineupSaveIssue } from "@/lib/formations";
 import { adjustmentIssue, adjustmentOf, parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
 import { parseLeagueRules } from "@/lib/league-rules";
 import { publicHandle } from "@/lib/public-name";
@@ -531,7 +531,8 @@ export async function loadLineupDraft(leagueId: string, teamId: string, gameweek
   }
   // Riportata sulla rosa di quella giornata: chi non c'è più esce, e nessuno resta fuori.
   const carried = base ? carryLineup(roster, pickOfSlots(base.slots)) : null;
-  const pick = carried ?? autoLineup(roster);
+  const office = carried ? null : alphabeticalOfficeLineup(roster.map((player) => ({ id: player.id, role: player.role, name: player.fullName })));
+  const pick = carried ?? (office ? { playerIds: office.starterIds, benchIds: office.benchIds, captainId: office.captainId, viceId: office.viceId } : null);
   if (!pick) throw httpError("Con questa rosa non si compone una formazione.", 409);
   if (!carried) {
     source = "auto";

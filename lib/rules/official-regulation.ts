@@ -19,9 +19,16 @@ export function buildOfficialRegulation(leagueName: string, rules: LeagueRules) 
     return `| ${field.label} | ${signed(value)} | ${note} |`;
   }).join("\n");
 
+  // Con il capitano spento il testo non lo nomina.
+  const arm = (text: string) => (rules.captainEnabled ? text : "");
   const forgotten = rules.missedLineup === "penalty"
     ? `Chi non invia la formazione prende **${rules.missedLineupPenalty}** punti in quella giornata, al posto della rosa.`
-    : "Chi non invia la formazione riceve d'ufficio l'ultima formazione inviata. Alla prima giornata, se non ne ha ancora una, il sistema schiera la rosa in ordine alfabetico: gli 11 titolari di un modulo ammesso e la panchina, entrambi dalla A alla Z.";
+    : [
+      `Chi non invia la formazione riceve d'ufficio l'ultima formazione schierata: stessi titolari e stessa panchina${arm(", stesso capitano e stesso vice")}.`,
+      `Se nel frattempo un calciatore è uscito dalla rosa, al suo posto gioca il nuovo${arm(", anche come capitano o vice se lo era")}.`,
+      `Se il ruolo del nuovo non permette un modulo ammesso, va in panchina e in campo entra un compagno del ruolo giusto${arm(" (se a uscire era il capitano, lo diventa il vice)")}.`,
+      `Alla prima giornata, se non c'è ancora una formazione, la rosa è schierata in ordine alfabetico con il **3-4-3**${arm(": capitano il primo attaccante, vice il secondo")}; anche la panchina è dalla A alla Z.`,
+    ].join(" ");
   const cleanSheet = rules.cleanSheetEnabled
     ? `L'imbattibilità del portiere vale **${signed(rules.cleanSheetPoints)}** se ha un voto e non subisce gol.`
     : "L'imbattibilità del portiere è **spenta**.";

@@ -189,7 +189,7 @@ export async function runOfficeLineupLiveChecks() {
     check("B: il nuovo acquisto prende il suo posto", bStarters.includes("B-NEW"), bStarters.join());
     check("B: tutti e soli i calciatori in rosa", bIds.length === 20 && bRoster.every((player) => bIds.includes(player.id)), String(bIds.length));
     check("B: modulo ammesso", formationIssue(bRoster, bStarters) === null, String(formationIssue(bRoster, bStarters)));
-    check("B: la fascia passa al vice", b?.slots.find((slot) => slot.isCaptain)?.playerId === "B-MID1");
+    check("B: il nuovo acquisto eredita la fascia del capitano ceduto", b?.slots.find((slot) => slot.isCaptain)?.playerId === "B-NEW", String(b?.slots.find((slot) => slot.isCaptain)?.playerId));
 
     const c = office.get("team-C");
     const cStarters = (c?.slots ?? []).filter((slot) => slot.benchOrder == null).map((slot) => slot.playerId);

@@ -831,16 +831,19 @@ export async function runScoringEngineTestSuite(options: SuiteOptions = {}): Pro
     const sorted = (values: string[]) => [...values].sort((left, right) => left.localeCompare(right, "it")).join(",");
     const onPitch = new Set(picked?.starterIds ?? []);
     return {
-      passed: picked?.formationId === "4-4-2"
+      passed: picked?.formationId === "3-4-3"
+        && names.get(picked.captainId ?? "") === "Rossi"
+        && names.get(picked.viceId ?? "") === "Verdi"
         && starterNames.length === 11
         && starterNames.join(",") === sorted(starterNames)
         && benchNames.join(",") === sorted(benchNames)
         && onPitch.has("gk-a")
         && !onPitch.has("gk-z")
         && !onPitch.has("d5")
+        && !onPitch.has("d4")
         && !onPitch.has("m5")
-        && !onPitch.has("f3"),
-      expected: "4-4-2, Alberti in porta, Esposito Parisi e Zanetti in panchina, entrambi gli elenchi dalla A alla Z",
+        && onPitch.has("f3"),
+      expected: "3-4-3, capitano Rossi e vice Verdi, Dante Esposito e Parisi in panchina, entrambi gli elenchi dalla A alla Z",
       actual: `${picked?.formationId ?? "—"} · ${starterNames.join(", ")} · panchina ${benchNames.join(", ")}`,
       delta: "0",
     };

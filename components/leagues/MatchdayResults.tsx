@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { InfoTip } from "@/components/InfoTip";
 import { CompactLineup, type CompactPlayer } from "@/components/lineups/CompactLineup";
 import { awaitingVotes, compactFromLive, LIVE_NOTE } from "@/lib/lineups/compact-sheet";
@@ -143,8 +143,18 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scored, gameweekId, mineId]);
 
-  function toggle(key: string, team: OpponentLineup) {
+  /** La riga della classifica appena toccata, da portare in cima allo schermo. */
+  const justOpened = useRef<HTMLElement | null>(null);
+  // Aprendo una formazione si chiude quella di prima: se stava sopra, lo schermo finirebbe
+  // a metà di quella nuova. Si parte sempre dalla riga toccata, così si legge dall'alto.
+  useLayoutEffect(() => {
+    justOpened.current?.scrollIntoView({ block: "start" });
+    justOpened.current = null;
+  }, [openId]);
+
+  function toggle(key: string, team: OpponentLineup, row: HTMLElement | null = null) {
     const opening = openId !== key;
+    justOpened.current = opening ? row : null;
     setOpenId(opening ? key : null);
     // Per chi non ha schierato non c’è nulla da chiedere.
     if (opening && scored && team.filed) void loadDetail(team.fantasyTeamId);
@@ -326,7 +336,7 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
                         team={team}
                         standing={pointsById.get(team.fantasyTeamId)}
                         open={open}
-                        onOpen={() => toggle(team.fantasyTeamId, team)}
+                        onOpen={(row) => toggle(team.fantasyTeamId, team, row)}
                       />
                       {open ? detailFor(team) : null}
                     </div>
@@ -362,10 +372,10 @@ function TeamRow({
   team: OpponentLineup;
   standing: { rank: number; points: number | null } | undefined;
   open: boolean;
-  onOpen: () => void;
+  onOpen: (row: HTMLElement | null) => void;
 }) {
   return (
-    <button className="cal-team" type="button" aria-expanded={open} data-open={open} data-mine={team.isMine} onClick={onOpen}>
+    <button className="cal-team" type="button" aria-expanded={open} data-open={open} data-mine={team.isMine} onClick={(event) => onOpen(event.currentTarget.parentElement)}>
       <span className="cal-rank">{standing?.points == null ? "–" : `${standing.rank}°`}</span>
       <span className="cal-name">
         <strong>{team.teamName}</strong>

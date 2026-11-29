@@ -27,12 +27,12 @@ export const NOTIFICATION_INFO: Record<NotificationKind, { label: string; when: 
   },
   bonus: {
     label: "Bonus dei tuoi giocatori",
-    when: "Durante le partite, quando un tuo titolare segna, fa assist o para un rigore.",
-    words: [["{player}", "nome del calciatore"], ["{event}", "gol, assist o rigore parato"], ["{matchday}", "numero della giornata"]],
+    when: "Appena arrivano i voti (fine primo tempo e fine partita), quando un tuo titolare segna, fa assist o para un rigore.",
+    words: [["{player}", "nome del calciatore"], ["{event}", "gol, rigore segnato, assist o rigore parato"], ["{matchday}", "numero della giornata"]],
   },
   overtake: {
     label: "Sorpasso in classifica",
-    when: "Durante la giornata, quando un'altra squadra della lega ti supera nella classifica live.",
+    when: "Appena arrivano i voti (fine primo tempo e fine partita), quando un'altra squadra della lega ti supera nella giornata.",
     words: [["{opponent}", "squadra che ti ha superato"], ["{matchday}", "numero della giornata"]],
   },
 };

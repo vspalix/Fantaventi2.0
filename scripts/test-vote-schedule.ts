@@ -94,6 +94,7 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
     fetches: [] as number[],
     official: [] as { match: string; at: number }[],
     projections: 0,
+    alerted: [] as { at: number; clubs: string[] }[],
     calculations: [] as { at: number; rewrite: boolean }[],
     notes: [] as string[],
     inserted: [] as VoteReport[],
@@ -144,6 +145,9 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
     async notify(message) { state.notes.push(message); },
     async reportVotes(report) { state.inserted.push(structuredClone(report)); },
     async reportScored(gameweek, rewrite) { state.scored.push({ gameweek, rewrite }); },
+    async alertPlayers(_week, votes) {
+      state.alerted.push({ at: state.now, clubs: [...new Set(votes.map((vote) => vote.teamSlug))] });
+    },
   };
   async function call(now: number): Promise<CycleReport | null> {
     state.now = now;
@@ -195,6 +199,13 @@ export async function runVoteScheduleChecks() {
     normal.state.calculations.length === 1 && normal.state.calculations[0].at === at("2026-12-01", "08:00") + 2000,
     normal.state.calculations.map((row) => clock(row.at)).join(", "));
   add("Turno normale senza avvisi", normal.state.notes.length === 0, normal.state.notes.join(" | "));
+  add("Avvisi ai giocatori: a fine primo tempo e a fine partita, appena entrano i voti",
+    normal.state.alerted.length === 18 && normal.state.alerted.some((row) => row.at === at("2026-11-29", "13:20") + 2000),
+    `${normal.state.alerted.length}: ${normal.state.alerted.map((row) => clock(row.at)).join(", ")}`);
+  add("Avvisi ai giocatori: niente la mattina dopo il turno",
+    normal.state.alerted.every((row) => row.at < at("2026-12-01", "08:00")), normal.state.alerted.map((row) => clock(row.at)).join(", "));
+  const lunch = normal.state.alerted.find((row) => row.at === at("2026-11-29", "13:20") + 2000);
+  add("Avvisi ai giocatori: solo le partite giocate da poco", lunch?.clubs.length === 2, lunch?.clubs.join(", ") ?? "nessun avviso");
   add("Un solo annuncio di giornata calcolata", normal.state.scored.length === 1 && !normal.state.scored[0].rewrite, `${normal.state.scored.length}`);
 
   // Cosa arriva su Telegram, supponendo nel listone tutti i calciatori letti.
@@ -361,8 +372,11 @@ export async function runVoteScheduleChecks() {
   manual.state.now = at("2026-11-30", "23:30");
   await runManualRead(manual.deps, manual.state.now);
   add("Forza sync prima delle 08:00: solo provvisorio", manual.state.official.length === 0 && manual.state.calculations.length === 0 && manual.state.projections === 1, `${manual.state.official.length}`);
+  add("Forza sync durante il turno: avvisa solo sulle partite giocate da poco",
+    manual.state.alerted.length === 1 && manual.state.alerted[0].clubs.length === 2, manual.state.alerted.map((row) => row.clubs.join("+")).join(" | "));
   manual.state.now = at("2026-12-01", "09:00");
   await runManualRead(manual.deps, manual.state.now);
+  add("Forza sync dopo le 08:00: nessun avviso ai giocatori", manual.state.alerted.length === 1, `${manual.state.alerted.length}`);
   add("Forza sync dopo le 08:00: ufficiale e calcolo, senza consumare tentativi",
     manual.state.official.length === 10 && manual.state.calculations.length === 1 && manual.state.reads.length === 0,
     `${manual.state.official.length}`);

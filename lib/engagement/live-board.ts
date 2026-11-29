@@ -59,6 +59,30 @@ export function pitchEvents(rows: { playerId: string; playerName: string; teamNa
     .map(({ weight: _weight, ...event }) => event);
 }
 
+/** Cosa merita l'avviso «Bonus in campo»: autogol, cartellini e rigori sbagliati no. */
+const BONUS_LABELS = new Set(["gol", "rigore segnato", "assist", "rigore parato"]);
+
+export function isBonusEvent(label: string) {
+  return BONUS_LABELS.has(label.replace(/^\d+ /, ""));
+}
+
+export type BonusAlert = { key: string; userId: string; playerId: string; playerName: string; label: string };
+
+/**
+ * Un avviso per persona e bonus: chi ha lo stesso calciatore titolare in più squadre ne riceve uno solo.
+ * key evita di rimandarlo ai giri successivi.
+ */
+export function bonusAlerts(gameweekId: string, lineups: { userId: string; events: PitchEvent[] }[]): BonusAlert[] {
+  const alerts = new Map<string, BonusAlert>();
+  for (const { userId, events } of lineups) {
+    for (const event of events) {
+      const key = `bonus:${gameweekId}:${userId}:${event.playerId}:${event.label}`;
+      if (!alerts.has(key)) alerts.set(key, { key, userId, playerId: event.playerId, playerName: event.playerName, label: event.label });
+    }
+  }
+  return [...alerts.values()];
+}
+
 export function heavyMalus(stat: PlayerStat) {
   return (stat.penaltiesMissed ?? 0) * 3 + (stat.redCards ?? 0) + (stat.ownGoals ?? 0) * 2;
 }
@@ -111,24 +135,20 @@ export function awardBadges(rows: { teamId: string; teamName: string; benchBonus
   return awards;
 }
 
-function ranks(rows: StandingSpot[]) {
-  const sorted = [...rows].sort((left, right) => right.points - left.points || left.teamId.localeCompare(right.teamId));
-  return new Map(sorted.map((row, index) => [row.teamId, index]));
-}
-
+/** Chi era davanti e adesso è dietro. Partire alla pari non è un sorpasso. */
 export function overtakes(before: StandingSpot[], after: StandingSpot[]) {
-  const previous = ranks(before);
-  const next = ranks(after);
+  const previous = new Map(before.map((row) => [row.teamId, row.points]));
   const moves: { teamId: string; byTeamId: string }[] = [];
   for (const row of after) {
     const was = previous.get(row.teamId);
-    const now = next.get(row.teamId);
-    if (was === undefined || now === undefined || now <= was) continue;
-    const passer = after.find((other) => {
+    if (was === undefined) continue;
+    // Se a superare sono in più, si nomina chi ha più punti.
+    let passer: StandingSpot | null = null;
+    for (const other of after) {
       const otherWas = previous.get(other.teamId);
-      const otherNow = next.get(other.teamId);
-      return otherWas !== undefined && otherNow !== undefined && otherWas > was && otherNow < now;
-    });
+      if (otherWas === undefined || otherWas >= was || other.points <= row.points) continue;
+      if (!passer || other.points > passer.points) passer = other;
+    }
     if (passer) moves.push({ teamId: row.teamId, byTeamId: passer.teamId });
   }
   return moves;

@@ -2,7 +2,6 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { pickCurrentWeek } from "@/lib/admin-matchday";
 import { getCurrentSeason } from "@/lib/server/catalog";
-import { leagueTeamIds } from "@/lib/server/league-members";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { ADMIN_LEAGUE_COOKIE } from "@/lib/admin-area";
@@ -117,36 +116,4 @@ export const loadAdminLeagues = cache(async (): Promise<AdminLeagues> => {
 export async function resolveAdminLeague() {
   const [data, id] = await Promise.all([loadAdminLeagues(), readAdminLeagueId()]);
   return { data, selected: data.leagues.find((league) => league.id === id) ?? null };
-}
-
-export type TeamLineup ={ id: string; name: string; filed: boolean; savedAt: string | null };
-
-/** Squadre di una lega e stato della formazione nella giornata corrente. */
-export async function loadLeagueLineups(leagueId: string, weekId: string | null): Promise<TeamLineup[]> {
-  const admin = createAdminSupabase();
-  const ids = await leagueTeamIds(admin, leagueId);
-  if (ids.length === 0) return [];
-  const teams = await readAllChunks(ids, (part, from, to) => admin.from("fantasy_teams").select("id, name").in("id", part).order("id").range(from, to));
-  if (teams.error) throw new Error(teams.error.message);
-  const saved = new Map<string, string | null>();
-  if (weekId) {
-    const lineups = await readAllChunks(ids, (part, from, to) => admin
-      .from("lineups")
-      .select("fantasy_team_id, saved_at")
-      .eq("gameweek_id", weekId)
-      .eq("origin", "user")
-      .in("fantasy_team_id", part)
-      .order("id")
-      .range(from, to));
-    if (lineups.error) throw new Error(lineups.error.message);
-    for (const row of lineups.data) saved.set(row.fantasy_team_id as string, (row.saved_at as string | null) ?? null);
-  }
-  return teams.data
-    .map((row) => ({
-      id: row.id as string,
-      name: String(row.name ?? "Squadra"),
-      filed: saved.has(row.id as string),
-      savedAt: saved.get(row.id as string) ?? null,
-    }))
-    .sort((a, b) => Number(a.filed) - Number(b.filed) || a.name.localeCompare(b.name, "it"));
 }

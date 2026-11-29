@@ -125,9 +125,9 @@ export function runAdminDashboardChecks() {
   add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Notifiche,Menu");
   add(
     "Barra: ogni pagina accende la sua voce",
-    activeAdminTab("/admin") === "/admin" && activeAdminTab("/admin/import-voti") === "/admin/giornata" && activeAdminTab("/admin/sponsor") === "/admin/notifiche" && activeAdminTab("/admin/formazioni") === "/admin/menu",
+    activeAdminTab("/admin") === "/admin" && activeAdminTab("/admin/import-voti") === "/admin/giornata" && activeAdminTab("/admin/sponsor") === "/admin/notifiche" && activeAdminTab("/admin/leghe") === "/admin/menu",
   );
-  add("Selettore della lega solo nelle sezioni di lega", LEAGUE_PAGES.join() === "/admin/formazioni,/admin/leghe,/admin/rules-editor", LEAGUE_PAGES.join());
+  add("Selettore della lega solo nelle sezioni di lega", LEAGUE_PAGES.join() === "/admin/rules-editor", LEAGUE_PAGES.join());
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { passed: cases.length - failures.length, total: cases.length, failures, cases };

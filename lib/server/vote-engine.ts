@@ -62,9 +62,32 @@ export type ClockDeps = {
   reportVotes(report: VoteReport): Promise<void>;
   /** Giornata calcolata: si manda sempre. Non lancia errori. */
   reportScored(gameweek: number, rewrite: boolean): Promise<void>;
+  /** Avvisi ai giocatori sui voti appena salvati durante il turno. Non lancia errori. */
+  alertPlayers(week: ClockWeek, votes: FantacalcioPlayerVote[]): Promise<void>;
 };
 
 export type CycleReport = MatchVoteSyncResult & { reads: string[]; calendarChanged: number };
+
+/** Oltre questo tempo dal calcio d'inizio un bonus non è più una notizia. */
+export const ALERT_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+type FreshVotes = { week: ClockWeek; votes: FantacalcioPlayerVote[] };
+
+/** I voti delle partite giocate da poco: solo questi fanno partire gli avvisi. */
+function freshVotes(page: VotePage, week: ClockWeek, now: number): FreshVotes {
+  const recent = playableMatches(week).filter((match) => {
+    const age = now - new Date(match.kickoffAt).getTime();
+    return age >= 0 && age <= ALERT_WINDOW_MS;
+  });
+  return { week, votes: recent.flatMap((match) => votesForClubs(page.votes, match.home, match.away)) };
+}
+
+/** Per ultimi, così letture, avvisi su Telegram e calcolo non aspettano le notifiche. */
+async function alertFresh(deps: ClockDeps, fresh: FreshVotes[]) {
+  for (const item of fresh) {
+    if (item.votes.length > 0) await deps.alertPlayers(item.week, item.votes);
+  }
+}
 
 const LABEL: Record<ReadTask["kind"], string> = {
   halftime: "fine primo tempo",
@@ -183,6 +206,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
   let plan = firstPlan;
   const reads: ReadRow[] = [...snapshot.reads];
   const attempted: ReadTask[] = [];
+  const fresh: FreshVotes[] = [];
 
   async function claim(target: ClaimTarget, attempt: number) {
     if (!await deps.claim(target, attempt, now)) return false;
@@ -251,6 +275,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
       } else if (page.votes.length > 0 && week.status !== "scored") {
         await deps.writeProjection(week, page.votes);
         report.projected.push(week.number);
+        fresh.push(freshVotes(page, week, now));
         for (const task of claimed) {
           const read = week.matches.filter((match) => task.matchIds.includes(match.id));
           await deps.reportVotes({ gameweek: week.number, label: LABEL[task.kind], matches: reportMatches(page, read, () => false) });
@@ -291,6 +316,8 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
     if (reason) await alertOnce({ key: `calc:${week.id}`, weekId: week.id, kind: "calc" }, `Giornata ${week.number}: calcolo non riuscito. ${reason}`);
   }
 
+  // 5. Bonus e sorpassi, solo per le letture durante il turno: la mattina dopo non avvisa nessuno.
+  await alertFresh(deps, fresh);
   return report;
 }
 
@@ -300,6 +327,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
  */
 export async function runManualRead(deps: ClockDeps, now: number): Promise<CycleReport> {
   const report = emptyReport();
+  const fresh: FreshVotes[] = [];
   const snapshot = await deps.snapshot();
   for (const week of snapshot.weeks) {
     if (week.status === "final") continue;
@@ -319,6 +347,7 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
         if (page.votes.length > 0 && week.status !== "scored") {
           await deps.writeProjection(week, page.votes);
           report.projected.push(week.number);
+          fresh.push(freshVotes(page, week, now));
           await deps.reportVotes({ gameweek: week.number, label: "lettura manuale", matches: reportMatches(page, started, () => false) });
         }
         continue;
@@ -335,5 +364,6 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
       report.errors.push({ gameweekNumber: week.number, matchId: null, message: text(error) });
     }
   }
+  await alertFresh(deps, fresh);
   return report;
 }

@@ -2,9 +2,9 @@
 
 Stato al 29/11/2026, dopo il sì dell'utente:
 
-- **Passo 1 fatto** sul ramo `feat/classifiche-salvate-passo-1`.
+- **Passo 1 pubblicato** (29/11/2026).
 - **Passo 2 fatto:** il file SQL è stato eseguito dall'utente (29/11/2026).
-- **Passo 3 scritto** sullo stesso ramo: vedi «Il passo 3 in pratica».
+- **Passo 3 pubblicato** (29/11/2026): vedi «Il passo 3 in pratica».
 - Passi 4-6 non iniziati.
 
 ## In breve
@@ -105,7 +105,7 @@ Nessuna schermata cambia: le classifiche si salvano e si confrontano «in ombra�
 
 - **Quando:** dopo ogni chiamata della sveglia dei voti (`/api/cron/sync-match-votes`), nel tempo che resta (fino a 40 secondi dall'inizio). Il giro dopo riprende da dove era. Dal PC non parte.
 - **Cambiamenti di tutta la stagione:** il giro tiene un'impronta di giornate, partite rinviate, voti delle giornate calcolate, ruoli e regole generali. Se cambia, tutte le leghe sono da ricalcolare.
-- **Cambiamenti di una lega:** regole e giornate della lega, ingressi, uscite, utenze eliminate, rose, formazioni riaperte e recupero delle giornate passate segnano la lega.
+- **Cambiamenti di una lega:** regole e giornate della lega, ingressi, uscite, squadre rimesse dall'admin, utenze eliminate, rose e recupero delle giornate passate segnano la lega.
 - **Confronto:** quando non c'è niente da ricalcolare, una volta all'ora fino a 5 leghe prese a caso si confrontano con il calcolo delle schermate. Una differenza manda un avviso Telegram (al massimo uno al giorno per lega), resta annotata e la lega viene rifatta.
 - **Interruttore:** non serve ancora, perché nessuna schermata legge il salvato. Arriva con il passo 4.
 

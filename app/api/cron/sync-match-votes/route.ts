@@ -7,6 +7,7 @@ import { requireSuperAdmin } from "@/lib/server/platform-role";
 import { errorMessage } from "@/lib/server/session";
 import { runLineupReminderSafely } from "@/lib/server/lineup-reminder";
 import { refreshSavedStandingsSafely } from "@/lib/server/saved-standings";
+import { freezeStartedCupsSafely } from "@/lib/server/cup-freeze";
 import { alertVoteSync } from "@/lib/server/telegram-alert";
 import { writeSyncLog, type SyncLogEntry } from "@/lib/server/system-settings";
 import { prepareVoteClock, runPlannedReads, syncDueMatchVotes } from "@/lib/server/sync-match-votes";
@@ -109,6 +110,7 @@ async function run(request: Request) {
       // Promemoria delle formazioni e classifiche salvate usano la stessa sveglia, dopo la risposta.
       after(async () => {
         await runLineupReminderSafely(now.getTime());
+        await freezeStartedCupsSafely(now.getTime(), standingsUntil);
         await refreshSavedStandingsSafely(standingsUntil);
       });
       return NextResponse.json({ skipped: true, reason: snapshot.auto ? "Niente da fare adesso." : "Sincronizzazione automatica disattivata." });
@@ -125,6 +127,7 @@ async function run(request: Request) {
       } catch (error) {
         await failed(error, "cron");
       }
+      await freezeStartedCupsSafely(now.getTime(), standingsUntil);
       await refreshSavedStandingsSafely(standingsUntil);
     });
     return NextResponse.json({

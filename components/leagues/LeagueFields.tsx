@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 // Interruttore e numero con − e +: gli stessi nella creazione e nelle impostazioni di una lega.
 
 export function Switch({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (next: boolean) => void }) {
@@ -25,13 +27,30 @@ export function Stepper({ label, value, step, min, max, disabled, onChange }: {
   onChange: (next: number) => void;
 }) {
   const clamp = (next: number) => Math.min(max ?? next, Math.max(min ?? next, next));
+  // Ciò che si sta scrivendo: finché non è un numero ammesso non cambia niente, così «12»
+  // non diventa «22» quando il minimo è 2.
+  const [draft, setDraft] = useState<string | null>(null);
+  const write = (text: string) => {
+    setDraft(text);
+    const next = Number(text);
+    if (text.trim() !== "" && Number.isFinite(next) && clamp(next) === next) onChange(next);
+  };
+  const leave = () => {
+    if (draft === null) return;
+    if (draft.trim() !== "" && Number.isFinite(Number(draft))) onChange(clamp(Number(draft)));
+    setDraft(null);
+  };
+  const press = (next: number) => {
+    setDraft(null);
+    onChange(clamp(next));
+  };
   return (
     <div className="lg-stepper">
       <span>{label}</span>
       <div>
-        <button type="button" aria-label={`${label}: diminuisci`} disabled={disabled || (min !== undefined && value <= min)} onClick={() => onChange(clamp(value - step))}>−</button>
-        <input type="number" aria-label={label} step={step} min={min} max={max} disabled={disabled} value={value} onChange={(event) => onChange(Number(event.target.value))} />
-        <button type="button" aria-label={`${label}: aumenta`} disabled={disabled || (max !== undefined && value >= max)} onClick={() => onChange(clamp(value + step))}>+</button>
+        <button type="button" aria-label={`${label}: diminuisci`} disabled={disabled || (min !== undefined && value <= min)} onClick={() => press(value - step)}>−</button>
+        <input type="number" aria-label={label} step={step} min={min} max={max} disabled={disabled} value={draft ?? value} onChange={(event) => write(event.target.value)} onBlur={leave} />
+        <button type="button" aria-label={`${label}: aumenta`} disabled={disabled || (max !== undefined && value >= max)} onClick={() => press(value + step)}>+</button>
       </div>
     </div>
   );

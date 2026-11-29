@@ -1,6 +1,7 @@
 import { publicHandle } from "@/lib/public-name";
-import { awaitsStart, weekScoreMode } from "@/lib/league-rules";
+import { awaitsStart, isDirectCup, weekScoreMode } from "@/lib/league-rules";
 import { standingsFor, type GameweekRow } from "@/lib/server/league-hub";
+import { cupViewFor } from "@/lib/server/cup-view";
 import { readLeagueSettings } from "@/lib/server/league-settings";
 import type { ScoreParts } from "@/lib/server/league-scores";
 import { inChunks, readAllChunks } from "@/lib/server/read-all";
@@ -42,6 +43,11 @@ export type LeagueArchive = {
   /** Cosa conta la classifica: punti degli scontri diretti oppure somma dei fantapunti. */
   unit: "punti" | "fantapunti";
   bestWeek: NamedScore | null;
+  /**
+   * Solo per le leghe con la coppa. Con la regular season il podio è il suo;
+   * nell'eliminazione diretta non c'è podio, ci sono vincitrice e finalista.
+   */
+  cup: { winner: string | null; runnerUp: string | null; direct: boolean } | null;
 } & LeagueAwards;
 
 export type SeasonArchive = {
@@ -155,6 +161,7 @@ async function archiveOf(
     podium: [],
     unit: "fantapunti",
     bestWeek: null,
+    cup: null,
     roundWins: null,
     captain: null,
     defense: null,
@@ -194,9 +201,22 @@ async function archiveOf(
     }
   }
 
+  const cup = settings.rules.format === "hybrid"
+    ? await cupViewFor(admin, { id: league.id, seasonId: league.season_id, startMatchday: start, endMatchday: end }, settings.rules, participants, { weeks })
+    : null;
+
+  const final = cup?.champion ? cup.rounds.at(-1)?.matches[0] : undefined;
+  const second = [final?.home, final?.away].find((side) => side && side !== "tbd" && side.seed !== final?.winnerSeed);
+  const direct = isDirectCup(settings.rules);
+  // Con la persona accanto: più squadre possono chiamarsi allo stesso modo.
+  const labelled = (side: { name: string; person: string }) => (side.person ? `${side.name} · ${side.person}` : side.name);
+
   return {
     ...empty,
-    podium: standings.rows.slice(0, 3).map((row) => ({
+    cup: cup && cup.status !== "off"
+      ? { winner: cup.champion ? labelled(cup.champion) : null, runnerUp: second && second !== "tbd" ? labelled(second) : null, direct }
+      : null,
+    podium: (direct ? [] : standings.rows).slice(0, 3).map((row) => ({
       teamId: row.fantasyTeamId,
       rank: row.rank,
       teamName: row.teamName,

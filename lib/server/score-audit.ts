@@ -224,7 +224,8 @@ async function openWeekAudit(
     const savedNumber = official ? saved.total : saved.is_live ? saved.provisional_total : null;
     storedByTeam.set(saved.fantasy_team_id ?? "", savedNumber == null || !Number.isFinite(Number(savedNumber)) ? null : Number(savedNumber));
   }
-  const ranking = weekScoreMode(rules, gameweekNumber) === "sum" ? "sum" as const : "head_to_head" as const;
+  const phaseMode = weekScoreMode(rules, gameweekNumber);
+  const ranking = phaseMode === "head_to_head" ? "head_to_head" as const : "sum" as const;
   const goalBands = ranking === "sum" ? [] : rules.goalBands;
   const explainTeam = (teamId: string) => {
     const slots = slotsOf(lineupByTeam.get(teamId) ?? "");
@@ -241,6 +242,7 @@ async function openWeekAudit(
       mode,
       matchFinished,
       ranking,
+      cup: phaseMode === "knockout",
       goalBands,
       calendar: rules.h2h,
       totals,

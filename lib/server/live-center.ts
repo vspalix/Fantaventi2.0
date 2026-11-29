@@ -224,12 +224,13 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   } : null;
 
   let opponent: LiveCenter["opponent"] = null;
-  if (mode !== "sum" && viewerId) {
+  // In coppa le sfide stanno nel tabellone: qui lo scontro c'è solo nelle giornate a scontri diretti.
+  if (mode === "head_to_head" && viewerId) {
     const { pairs, alone } = headToHeadPairings(teamIds, number, league.rules.h2h);
     const pair = pairs.find((item) => item.home === viewerId || item.away === viewerId);
     const other = pair ? (pair.home === viewerId ? pair.away : pair.home) : null;
     // Chi non ha un avversario sfida la media delle altre squadre.
-    const average = mode === "head_to_head" && alone.includes(viewerId)
+    const average = alone.includes(viewerId)
       ? averageRival(viewerId, teamIds, number, livePoints, league.rules.h2h)
       : null;
     if (other !== null || average !== null) {

@@ -1982,6 +1982,42 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .h2h-result[data-result="V"] b { color: var(--ok); }
 .h2h-result[data-result="P"] b { color: var(--danger); }
 .versus .side .duel-points { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+/* Coppa: tabellone, costruttore nelle impostazioni e zona qualificate in classifica. */
+.cup { display: grid; gap: 10px; }
+.cup h2, .cup p { margin: 0; }
+.cup-champion { display: grid; gap: 4px; justify-items: center; text-align: center; border-color: var(--accent); }
+.cup-champion p { margin: 0; }
+.cup-champion strong { color: var(--accent); font-size: 24px; overflow-wrap: anywhere; }
+.cup-story { font-weight: 600; }
+.cup-rounds { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.cup-rounds::-webkit-scrollbar { display: none; }
+.cup-rounds button { flex: 0 0 auto; display: grid; gap: 1px; min-height: 48px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--text); text-align: left; }
+.cup-rounds button[aria-selected="true"] { border-color: var(--accent); }
+.cup-rounds strong { font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.cup-rounds small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.cup-matches { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cup-matches li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.cup-matches li[data-mine="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.cup-matches p { color: var(--muted); font-size: var(--fs-xs); }
+.cup-line { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.cup-matches[data-numbered="false"] .cup-line { grid-template-columns: minmax(0, 1fr) auto; }
+.cup-line b { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.cup-line > span { font-size: var(--fs-sm); line-height: 1.3; overflow-wrap: anywhere; }
+.cup-line small { display: block; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.cup-line i { margin-left: 8px; color: var(--ok); font-size: var(--fs-xs); font-style: normal; font-weight: 600; text-transform: uppercase; }
+.cup-line em { font-size: 18px; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cup-line em[data-live="true"] { color: var(--accent); }
+.cup-line[data-result="win"] > span { font-weight: 600; }
+.cup-line[data-result="out"], .cup-line[data-empty="true"] { color: var(--muted); }
+.cup-planner { display: grid; gap: 12px; }
+.cup-plan { display: grid; gap: 8px; }
+.cup-plan h3, .cup-plan p { margin: 0; }
+.cup-plan ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cup-plan li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.cup-plan li span, .cup-plan li small { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.cup-note { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; }
+.cup-note p { margin: 0; }
+.standings.board tr[data-cup] td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .how-steps strong { display: block; }
 .how-steps span { color: var(--muted); font-size: 14px; line-height: 1.45; }
 

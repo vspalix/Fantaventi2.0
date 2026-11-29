@@ -2,17 +2,14 @@
 
 import { useShown } from "@/components/ShowMore";
 import { CopyInviteLink, ShareJoinCode } from "@/components/leagues/CopyInviteLink";
-import { BONUS_FIELDS, COMPETITION_FORMATS, type LeagueRules } from "@/lib/league-rules";
+import { BONUS_FIELDS, gameModeLabel, hasHeadToHead, isDirectCup } from "@/lib/league-rules";
+import { CUP_LENGTHS } from "@/lib/cup";
 import type { LeagueDetail } from "@/lib/types";
 
 const POINTS = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
 
 function points(value: number) {
   return POINTS.format(value);
-}
-
-function formatLabel(rules: LeagueRules) {
-  return COMPETITION_FORMATS.find((item) => item.id === rules.format)?.label ?? rules.format;
 }
 
 export function LeagueRulesReadout({ league }: { league: LeagueDetail }) {
@@ -26,7 +23,7 @@ export function LeagueRulesReadout({ league }: { league: LeagueDetail }) {
         <dl className="rule-readout">
           <div><dt>Nome</dt><dd>{league.name}</dd></div>
           <div><dt>Giornate</dt><dd>{league.startMatchday}–{league.endMatchday}</dd></div>
-          <div><dt>Formato</dt><dd>{formatLabel(rules)}</dd></div>
+          <div><dt>Formato</dt><dd>{gameModeLabel(rules)}</dd></div>
           <div><dt>Visibilità</dt><dd>{rules.visibility === "public" ? "Pubblica" : "Privata"}</dd></div>
           <div><dt>Iscrizioni</dt><dd>{rules.enrollment === "closed" ? `Chiuse${rules.maxMembers ? `, ${rules.maxMembers} posti` : ""}` : "Aperte"}</dd></div>
           <div><dt>Rose esclusive</dt><dd>{rules.exclusiveRosters ? "Sì" : "No"}</dd></div>
@@ -42,7 +39,7 @@ export function LeagueRulesReadout({ league }: { league: LeagueDetail }) {
             </div>
           ))}
         </dl>
-        {rules.format !== "classic" ? (
+        {hasHeadToHead(rules) ? (
           <div className="stack">
             <h3>Soglie gol</h3>
             <ul className="list">
@@ -52,15 +49,20 @@ export function LeagueRulesReadout({ league }: { league: LeagueDetail }) {
             </ul>
           </div>
         ) : null}
-        {rules.phases.length > 1 ? (
+        {rules.format === "hybrid" ? (
           <div className="stack">
             <h3>Fasi</h3>
             <ul className="list">
               {rules.phases.map((phase) => (
                 <li key={`${phase.kind}-${phase.fromMatchday}`}>
-                  {phase.kind === "knockout" ? "Coppa" : "Regular season"} · giornate {phase.fromMatchday}–{phase.toMatchday}
+                  {phase.kind === "knockout" ? "Coppa" : `Regular season (${phase.format === "h2h" ? "1 contro 1" : "tutti contro tutti"})`} · giornate {phase.fromMatchday}–{phase.toMatchday}
                 </li>
               ))}
+              {rules.format === "hybrid" ? (
+                <li>
+                  In coppa {rules.cup.qualifiers === 0 ? "tutte le squadre" : `le prime ${rules.cup.qualifiers}`}{isDirectCup(rules) ? ", a sorteggio" : ""} · {CUP_LENGTHS.find((item) => item.id === rules.cup.length)?.label.toLowerCase()}
+                </li>
+              ) : null}
             </ul>
           </div>
         ) : null}

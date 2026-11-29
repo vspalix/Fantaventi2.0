@@ -9,7 +9,12 @@ import type { LiveCenter } from "@/lib/server/live-center";
  * Quello che la classifica di giornata non dice mentre si gioca: lo scontro diretto,
  * la classifica con i punti partita e gli eventi dei titolari.
  */
-export function LiveDetails({ leagueId, gameweekId }: { leagueId: string; gameweekId: string }) {
+export function LiveDetails({ leagueId, gameweekId, ranked = true }: {
+  leagueId: string;
+  gameweekId: string;
+  /** La lega ha una classifica: nell'eliminazione diretta no. */
+  ranked?: boolean;
+}) {
   const [live, setLive] = useState<LiveCenter | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,9 +58,9 @@ export function LiveDetails({ leagueId, gameweekId }: { leagueId: string; gamewe
           </p>
         </article>
       ) : null}
-      {headToHead ? (
+      {headToHead && ranked ? (
         <details className="card live-fold">
-          <summary>{live.mode === "knockout" ? "Coppa, fuori dalla classifica" : "Classifica in diretta"}</summary>
+          <summary>{live.mode === "knockout" ? "Classifica della regular season" : "Classifica in diretta"}</summary>
           <ol className="live-table">
             {table.shown.map((row, index) => (
               <li key={`${row.teamName}-${index}`}><span>{index + 1}°</span><span>{row.teamName}</span><strong>{row.points.toLocaleString("it-IT")}</strong></li>

@@ -1,5 +1,5 @@
 import { entryCredit, entryPolicy } from "@/lib/late-entry";
-import { awaitsStart, hasHeadToHead, headToHeadPoints, weekScoreMode, type LeagueRules, type MarketCheckpoint } from "@/lib/league-rules";
+import { awaitsStart, hasHeadToHead, headToHeadPoints, isDirectCup, weekScoreMode, type LeagueRules, type MarketCheckpoint } from "@/lib/league-rules";
 import { calendarTeams } from "@/lib/h2h";
 import { fantasyPointsForLeague, leagueEntries } from "@/lib/server/league-scores";
 import { reportError } from "@/lib/server/error-report";
@@ -211,8 +211,9 @@ export async function loadCheckpointHistory(input: {
         points: mine?.points ?? 0,
         bonus: round2(bonus),
         malus: round2(malus),
-        rank: mine?.rank ?? input.participants.length,
-        teams: input.participants.length,
+        // Senza classifica (eliminazione diretta) non c'è una posizione da ricordare.
+        rank: isDirectCup(input.rules) ? 0 : mine?.rank ?? input.participants.length,
+        teams: isDirectCup(input.rules) ? 0 : input.participants.length,
       };
     }),
   };

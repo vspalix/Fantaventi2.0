@@ -59,6 +59,7 @@ export function runMenuTitleChecks() {
   const landing = read("components/leagues/LeagueLanding.tsx");
   const inside: [string, string][] = [
     ["Squadre", "components/leagues/LeagueTeams.tsx"],
+    ["Coppa", "components/leagues/LeagueHub.tsx"],
     ["Bacheca", "components/leagues/LeagueHub.tsx"],
     ["Regolamento", "components/leagues/LeagueHub.tsx"],
     ["Impostazioni lega", "components/leagues/LeagueHub.tsx"],

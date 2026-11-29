@@ -3,7 +3,7 @@
 // cominciata si può tornare indietro.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { H2hCalendar } from "@/lib/h2h";
-import { awaitsStart, hasHeadToHead, parseLeagueRules } from "@/lib/league-rules";
+import { awaitsStart, hasHeadToHead, moveHybridPhases, parseLeagueRules, weekScoreMode } from "@/lib/league-rules";
 import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { getLeagueDetail } from "@/lib/server/leagues";
@@ -55,11 +55,17 @@ function stateOf(league: LeagueDetail, weeks: Week[], now: number): Championship
   const duel = hasHeadToHead(league.rules);
   const start = duel ? league.rules.h2h.started : null;
   const first = start ? weeks.find((week) => week.number === start.matchday) : undefined;
+  const pending = awaitsStart(league.rules);
+  // Chi aspetta il via parte dalla prima giornata aperta; chi giocava già, dalla prima di scontri.
+  const next = weeks.find((week) => stillOpen(week, now)
+    && (pending || weekScoreMode(league.rules, week.number) === "head_to_head"))?.number ?? null;
+  // Con la coppa servono due giornate: una di regular season e una di coppa.
+  const noRoomForCup = pending && league.rules.format === "hybrid" && next !== null && next >= league.endMatchday;
   return {
     duel,
-    pending: awaitsStart(league.rules),
+    pending,
     startedAt: start?.matchday ?? null,
-    nextMatchday: weeks.find((week) => stillOpen(week, now))?.number ?? null,
+    nextMatchday: noRoomForCup ? null : next,
     teams: start ? start.teams.length : league.participants.length,
     canReopen: Boolean(first && stillOpen(first, now)),
   };
@@ -119,13 +125,17 @@ export async function startChampionship(userId: string, leagueId: string, now = 
     started: { matchday: from, teams: [...teams].sort(), fresh: state.pending },
     frozen: state.pending ? [] : rules.h2h.frozen,
   };
-  // Una lega che aspettava il via comincia da qui: le giornate passate non la riguardano.
-  await saveCalendar(admin, leagueId, settings, calendar, state.pending ? from : undefined);
+  // Una lega che aspettava il via comincia da qui: le giornate passate non la riguardano, e nelle
+  // leghe «A fasi» la regular season parte dal via con la coppa che resta in fondo.
+  const written = state.pending && rules.format === "hybrid"
+    ? { ...settings, phases: moveHybridPhases(rules.phases, from, league.endMatchday) }
+    : settings;
+  await saveCalendar(admin, leagueId, written, calendar, state.pending ? from : undefined);
   // Chi è entrato proprio in questi istanti fa parte del campionato.
   const after = await leagueTeamIds(admin, leagueId);
   if (after.some((teamId) => !teams.includes(teamId))) {
     const everyone = [...new Set([...teams, ...after])].sort();
-    await saveCalendar(admin, leagueId, settings, { ...calendar, started: { matchday: from, teams: everyone, fresh: state.pending } });
+    await saveCalendar(admin, leagueId, written, { ...calendar, started: { matchday: from, teams: everyone, fresh: state.pending } });
   }
   await markLeagueStandingsStale([leagueId]);
   return { matchday: from, teams: teams.length };

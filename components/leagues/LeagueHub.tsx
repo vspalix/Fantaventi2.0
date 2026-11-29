@@ -14,6 +14,9 @@ import { BackLink } from "@/components/leagues/BackLink";
 import { LeagueLanding } from "@/components/leagues/LeagueLanding";
 import { LeagueTeams } from "@/components/leagues/LeagueTeams";
 import { MatchdayResults, type Arrival } from "@/components/leagues/MatchdayResults";
+import { CupBracket } from "@/components/leagues/CupBracket";
+import { cupSize } from "@/lib/cup";
+import { cupWindow, isDirectCup } from "@/lib/league-rules";
 import { MyPagelle } from "@/components/leagues/MyPagelle";
 import { Pitch } from "@/components/leagues/Pitch";
 import { TeamBadge } from "@/components/TeamBadge";
@@ -747,6 +750,11 @@ export function LeagueHub({
             </div>
           ) : null}
         </header>
+      ) : shownTab === "coppa" ? (
+        <header>
+          <BackLink label={hub.league.name} onClick={() => go("home")} />
+          <h1 className="section-title">Coppa</h1>
+        </header>
       ) : shownTab === "regolamento" ? (
         <header>
           <BackLink label={hub.league.name} onClick={() => go("home")} />
@@ -976,10 +984,17 @@ export function LeagueHub({
       ) : null}
 
       {shownTab === "risultati" ? (
-        <MatchdayResults hub={hub} arrival={arrival} onArrived={() => setArrival(null)} />
+        <MatchdayResults hub={hub} arrival={arrival} onArrived={() => setArrival(null)} onCup={() => go("coppa")} />
       ) : null}
 
-      {shownTab === "classifica" ? (
+      {shownTab === "classifica" && isDirectCup(hub.league.rules) ? (
+        <>
+          <p className="small muted">Questa lega è a eliminazione diretta: non c&apos;è una classifica, conta il tabellone.</p>
+          <CupBracket leagueId={hub.league.id} live={cupLive(hub)} />
+        </>
+      ) : null}
+
+      {shownTab === "classifica" && !isDirectCup(hub.league.rules) ? (
         <Classifica
           board={board}
           setBoard={setBoard}
@@ -995,7 +1010,13 @@ export function LeagueHub({
           pendingStart={awaitsStart(hub.league.rules)}
           onLeague={() => go("home")}
           onLineup={() => setTab("formazione")}
+          cup={cupCut(hub)}
+          onCup={() => go("coppa")}
         />
+      ) : null}
+
+      {shownTab === "coppa" ? (
+        <CupBracket leagueId={hub.league.id} live={cupLive(hub)} />
       ) : null}
 
       {shownTab === "regolamento" ? <RegulationPanel leagueId={hub.league.id} /> : null}
@@ -1149,6 +1170,22 @@ function MinePin({ rank, name, detail, points }: { rank: string; name: string; d
   );
 }
 
+/** I punti provvisori della giornata in corso, per il tabellone. */
+function cupLive(hub: LeagueHubData) {
+  if (hub.home.phase !== "live" || hub.home.gameweekNumber === null) return null;
+  const points = new Map(hub.home.lastRound.flatMap((row) => (row.points == null ? [] : [[row.fantasyTeamId, row.points] as [string, number]])));
+  return { matchday: hub.home.gameweekNumber, points };
+}
+
+/** Quante squadre della classifica vanno in coppa, per dirlo sotto la tabella. */
+function cupCut(hub: LeagueHubData) {
+  const window = cupWindow(hub.league.rules, { from: hub.league.startMatchday, to: hub.league.endMatchday });
+  if (!window) return null;
+  const size = hub.league.rules.cup.seeds.length
+    || cupSize(hub.league.rules.cup.qualifiers, hub.league.participants.length, window.to - window.from + 1);
+  return size >= 2 ? { size, from: window.from, to: window.to, seeds: hub.league.rules.cup.seeds } : null;
+}
+
 function Classifica({
   board,
   setBoard,
@@ -1164,6 +1201,8 @@ function Classifica({
   pendingStart,
   onLeague,
   onLineup,
+  cup,
+  onCup,
 }: {
   board: "generale" | "live";
   setBoard: (board: "generale" | "live") => void;
@@ -1179,7 +1218,11 @@ function Classifica({
   pendingStart: boolean;
   onLeague: () => void;
   onLineup: () => void;
+  cup: ReturnType<typeof cupCut>;
+  onCup: () => void;
 }) {
+  // Prima del tabellone contano le prime della classifica di adesso, poi le qualificate vere.
+  const qualified = new Set(cup ? (cup.seeds.length > 0 ? cup.seeds : standings.slice(0, cup.size).map((row) => row.fantasyTeamId)) : []);
   const standingsView = standings.filter((row) => namedMatch(query, row.teamName, row.displayName));
   const liveView = liveRows.filter((row) => namedMatch(query, row.teamName, row.displayName));
   return (
@@ -1197,7 +1240,15 @@ function Classifica({
         standings.length === 0 ? <EmptyState title="Classifica vuota">Nessuna squadra iscritta.</EmptyState>
           : pendingStart ? <EmptyState title="Campionato da avviare" action={<button className="primary" type="button" onClick={onLeague}>Vai alla lega</button>}>La classifica parte quando l&apos;admin di lega dà il via.</EmptyState>
           : waiting ? <EmptyState title="In attesa della giornata 1" action={<button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>}>I punti partono dopo la prima giornata calcolata.</EmptyState>
-            : <StandingBoard rows={standingsView} source={standings} mineId={mineId} showEntry={showEntry} />
+            : <StandingBoard rows={standingsView} source={standings} mineId={mineId} showEntry={showEntry} qualified={qualified} />
+      ) : null}
+      {cup && !pendingStart ? (
+        <div className="cup-note">
+          <p className="small muted">
+            Classifica della regular season. Le {cup.size} squadre segnate {cup.seeds.length > 0 ? "sono in coppa" : "andrebbero in coppa"} (giornate {cup.from}–{cup.to}).
+          </p>
+          <button className="text-button" type="button" onClick={onCup}>Vedi il tabellone</button>
+        </div>
       ) : null}
     </section>
   );
@@ -1208,11 +1259,14 @@ function StandingBoard({
   source,
   mineId,
   showEntry,
+  qualified,
 }: {
   rows: LeagueHubData["standings"];
   source: LeagueHubData["standings"];
   mineId: string | null;
   showEntry: boolean;
+  /** Le squadre in zona coppa. */
+  qualified: ReadonlySet<string>;
 }) {
   const leader = source.reduce((max, row) => Math.max(max, row.points), 0);
   const duels = source.some((row) => row.fantasy !== null);
@@ -1240,7 +1294,7 @@ function StandingBoard({
           </thead>
           <tbody>
             {rows.length === 0 ? <tr><td className="pin" colSpan={columns}>Nessuna squadra con questo nome.</td></tr> : shown.map((row) => (
-              <tr key={row.fantasyTeamId} data-mine={row.fantasyTeamId === mineId}>
+              <tr key={row.fantasyTeamId} data-mine={row.fantasyTeamId === mineId} data-cup={qualified.has(row.fantasyTeamId) || undefined}>
                 <td className="pin">{row.rank}</td>
                 <td className="pin pin-team">
                   <strong>{row.teamName}</strong>

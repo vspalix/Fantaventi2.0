@@ -740,6 +740,7 @@ async function loadPreview(gameweekId: string, leagueId: string, teamIds: string
     const { definition, rules } = await definitionForLeague(createAdminSupabase(), leagueId, preview.definition, preview.gameweekNumber);
     const stats = preview.stats;
     return {
+      gameweekNumber: preview.gameweekNumber,
       definition,
       rules,
       stats,
@@ -1130,7 +1131,9 @@ async function liveStandingsFor(
   preview: Awaited<ReturnType<typeof loadPreview>>,
 ) {
   const settings = await readLeagueSettings(createAdminSupabase(), leagueId);
-  if (!preview || settings.rules.ranking === "head_to_head") {
+  // In diretta i fantapunti si sommano solo dove la classifica è a somma: non negli scontri
+  // diretti e non nelle giornate di coppa, che restano fuori dalla classifica.
+  if (!preview || weekScoreMode(settings.rules, preview.gameweekNumber) !== "sum") {
     return { rows: official.map((row) => ({ ...row })), ready: true };
   }
   const extra = new Map(preview.scores.map((score) => [score.fantasyTeamId, score]));

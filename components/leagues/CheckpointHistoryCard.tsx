@@ -43,7 +43,7 @@ export function CheckpointHistoryCard({
                 <strong>Checkpoint {index + 1}</strong>
                 <div className="person-card-meta">
                   <span className="status-pill">Chiuso · dopo la {row.afterMatchday}</span>
-                  <span className="badge">{row.rank}° su {row.teams}</span>
+                  {row.teams > 0 ? <span className="badge">{row.rank}° su {row.teams}</span> : null}
                 </div>
                 <p className="small">
                   Punti {formatPoints(row.points)} · Bonus {signedPoints(row.bonus)} · Malus {signedPoints(row.malus)}
@@ -70,7 +70,7 @@ export function CheckpointHistoryCard({
                   <td data-label="Punti">{formatPoints(row.points)}</td>
                   <td data-label="Bonus">{signedPoints(row.bonus)}</td>
                   <td data-label="Malus">{signedPoints(row.malus)}</td>
-                  <td data-label="Posizione">{row.rank}° su {row.teams}</td>
+                  <td data-label="Posizione">{row.teams > 0 ? `${row.rank}° su ${row.teams}` : "—"}</td>
                 </tr>
               ))}
             </tbody>

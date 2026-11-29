@@ -3,6 +3,7 @@ import { readAllRows } from "@/lib/server/read-all";
 import { leaguesOfTeams, markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import { reportError } from "@/lib/server/error-report";
 import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
+import { fitDirectCups, keepCupBrackets } from "@/lib/server/cup-freeze";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type PlatformUserRow = {
@@ -181,6 +182,7 @@ async function keepPlayedDuels(admin: SupabaseClient, leagueIds: string[], teamI
   } catch (error) {
     void reportError("Cancellazione account: calendario degli scontri", error);
   }
+  await keepCupBrackets(createAdminSupabase(), leagueIds, { erased: teamIds });
 }
 
 async function deleteTeam(admin: SupabaseClient, teamId: string) {
@@ -207,6 +209,7 @@ export async function deletePlatformUser(userId: string) {
     if (memberships.error && !missing(memberships.error.message)) throw new Error(memberships.error.message);
     await deleteTeam(admin, teamId);
   }
+  await fitDirectCups(createAdminSupabase(), touched);
   await markLeagueStandingsStale(touched);
   const removed = await admin.auth.admin.deleteUser(userId);
   if (removed.error) throw new Error(removed.error.message);
@@ -256,6 +259,7 @@ export async function deleteOwnAccount(userId: string) {
   const touched = await leaguesOfTeams(teamIds);
   await keepPlayedDuels(admin, touched, teamIds);
   for (const teamId of teamIds) await deleteTeam(admin, teamId);
+  await fitDirectCups(createAdminSupabase(), touched);
   await markLeagueStandingsStale(touched);
   await quietDelete(admin, "user_notices", "user_id", userId);
   await quietDelete(admin, "push_subscriptions", "user_id", userId);

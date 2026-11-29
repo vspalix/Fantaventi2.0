@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { createJoinCode } from "@/lib/join-code";
 import { publicHandle } from "@/lib/public-name";
-import { CHAMPIONSHIP_STARTED_MESSAGE, hasHeadToHead, startedChampionship, newLeagueRange, parseLeagueRules, type LeagueRange, type LeagueRules } from "@/lib/league-rules";
+import { CHAMPIONSHIP_STARTED_MESSAGE, awaitsStart, cupWindow, directCupPhases, fitHybridPhases, hasHeadToHead, isDirectCup, moveHybridPhases, newLeagueRange, parseLeagueRules, startedChampionship, type LeagueRange, type LeagueRules } from "@/lib/league-rules";
 import { leagueActor } from "@/lib/server/access-policy";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -14,7 +14,9 @@ import { leagueTeamIds } from "@/lib/server/league-members";
 import { rosterAppliesFrom } from "@/lib/server/gameweek-cycle";
 import { missingSandboxColumn } from "@/lib/server/sandbox-flag";
 import { markLeagueStandingsStale } from "@/lib/server/standings-stale";
-import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
+import { freezeH2hCalendars, lastStartedMatchday } from "@/lib/server/h2h-calendar";
+import { assertCupAcceptsTeam, cupWeeks, fitDirectCups, keepCupBrackets } from "@/lib/server/cup-freeze";
+import { cupCapacity } from "@/lib/cup";
 import { newH2hCalendar } from "@/lib/h2h";
 
 type LeagueRow = {
@@ -208,6 +210,8 @@ export async function ensureLeagueTeam(userId: string, leagueId: string, preferr
     }
     return existing;
   }
+  // In una lega con la coppa non si entra a coppa iniziata.
+  await assertCupAcceptsTeam(admin, leagueId);
 
   if (startedChampionship((await readLeagueSettings(admin, leagueId)).rules)) {
     throw httpError(CHAMPIONSHIP_STARTED_MESSAGE, 409);
@@ -242,13 +246,15 @@ export async function ensureLeagueTeam(userId: string, leagueId: string, preferr
     if (error) throw new Error(error.message);
     team.name = name;
   }
-  // Chi entra non cambia le sfide già giocate.
+  // Chi entra non cambia le sfide già giocate né il tabellone della coppa.
   await freezeH2hCalendars(admin, [leagueId]);
+  await keepCupBrackets(admin, [leagueId]);
   const { error } = await admin.from("private_league_members").insert({
     private_league_id: leagueId,
     fantasy_team_id: team.id,
   });
   if (error && error.code !== "23505") throw new Error(error.message);
+  await fitDirectCups(admin, [leagueId]);
   if (setAside && options?.carry !== false) await carryRoster(admin, leagueId, seasonId, team.id, setAside.id);
   await markLeagueStandingsStale([leagueId]);
   return team;
@@ -336,10 +342,17 @@ export async function createLeague(
   if (trimmed.length < 2 || trimmed.length > 40) {
     throw new Error("Il nome della lega deve avere tra 2 e 40 caratteri.");
   }
-  // Una lega nuova non ha giornate passate con regole diverse, né medie da conservare.
-  const rules = { ...parseLeagueRules(rulesInput), scoringHistory: [], lateEntryKept: [], pointAdjustments: [] };
-  // Con gli scontri diretti il campionato aspetta il via dell'admin.
-  rules.h2h = newH2hCalendar(hasHeadToHead(rules));
+  // Una lega nuova non ha giornate passate con regole diverse, né medie da conservare, né un tabellone.
+  const parsed = parseLeagueRules(rulesInput);
+  const rules = {
+    ...parsed,
+    scoringHistory: [],
+    lateEntryKept: [],
+    pointAdjustments: [],
+    // Con gli scontri diretti il campionato aspetta il via dell'admin.
+    h2h: newH2hCalendar(hasHeadToHead(parsed)),
+    cup: { ...parsed.cup, seeds: [], out: {}, gone: {} },
+  };
 
   const admin = createAdminSupabase();
   await ensureProfile(admin, userId, email);
@@ -352,6 +365,18 @@ export async function createLeague(
     const range = newLeagueRange(rangeInput.startMatchday, rangeInput.endMatchday, calendar.next, calendar.last);
     if (typeof range === "string") throw httpError(range, 400);
     chosen = range;
+  }
+  if (isDirectCup(rules)) {
+    // La fine non si sceglie: è la finale, e segue le squadre iscritte.
+    const from = chosen?.from ?? 1;
+    assertDirectRoom(rules, from, calendar.last, 1);
+    rules.phases = directCupPhases(rules.cup, from, 1, calendar.last);
+    chosen = { from, to: rules.phases[0].toMatchday };
+  } else if (rules.format === "hybrid") {
+    const from = chosen?.from ?? 1;
+    const to = chosen?.to ?? calendar.last;
+    if (to <= from) throw httpError(CUP_TOO_SHORT, 400);
+    rules.phases = fitHybridPhases(rules.phases, from, to);
   }
 
   let joinCode = createJoinCode();
@@ -816,6 +841,71 @@ async function firstOpenMatchday(admin: ReturnType<typeof createAdminSupabase>, 
   return (rounds > 0 ? rounds : 38) + 1;
 }
 
+const CUP_TOO_SHORT = "Per la coppa servono almeno due giornate: una di regular season e una di coppa.";
+
+/** Un'eliminazione diretta deve poter far giocare tutte entro la fine del campionato. */
+function assertDirectRoom(rules: LeagueRules, from: number, last: number, members: number) {
+  const room = cupCapacity(last - from + 1);
+  const asked = Math.max(members, rules.enrollment === "closed" ? rules.maxMembers ?? 0 : 0, 2);
+  if (asked > room) {
+    throw httpError(`Dalla giornata ${from} il campionato ha posto per ${room} squadre al massimo: scegli di partire prima o riduci i posti.`, 400);
+  }
+}
+
+/**
+ * Una lega «A fasi»: la coppa finisce con la lega, parte da una giornata non ancora cominciata
+ * e, una volta cominciata, non si cambia più. Sistema le fasi di `rules`.
+ * Restituisce l'ultima giornata quando la decide il tabellone (eliminazione diretta).
+ */
+async function checkCupChange(
+  admin: ReturnType<typeof createAdminSupabase>,
+  league: { seasonId: string; startMatchday: number; endMatchday: number; roundCount: number; participants: unknown[] },
+  current: LeagueRules,
+  rules: LeagueRules,
+  range: LeagueRange,
+) {
+  const direct = isDirectCup(rules);
+  const last = league.roundCount > 0 ? league.roundCount : 38;
+  if (direct) {
+    assertDirectRoom(rules, range.from, last, league.participants.length);
+    rules.phases = directCupPhases(rules.cup, range.from, league.participants.length, last);
+  } else if (rules.format === "hybrid") {
+    if (range.to <= range.from) throw httpError(CUP_TOO_SHORT, 400);
+    rules.phases = fitHybridPhases(rules.phases, range.from, range.to);
+  }
+  const end = direct ? rules.phases[0].toMatchday : null;
+  const shape = (value: LeagueRules, from: number, to: number) => {
+    if (value.format !== "hybrid") return "";
+    // Nell'eliminazione diretta contano partenza e durata dei turni: la fine segue da sé.
+    return isDirectCup(value)
+      ? JSON.stringify(["diretta", from, value.cup.length])
+      : JSON.stringify([fitHybridPhases(value.phases, from, to), value.cup.qualifiers, value.cup.length]);
+  };
+  if (shape(current, league.startMatchday, league.endMatchday) === shape(rules, range.from, range.to)) {
+    // Il tabellone già fissato resta con le sue giornate.
+    if (direct && current.cup.seeds.length > 0) {
+      rules.phases = current.phases;
+      return league.endMatchday;
+    }
+    if (!direct && rules.format === "hybrid") rules.phases = fitHybridPhases(current.phases, range.from, range.to);
+    return end;
+  }
+  const weeks = await cupWeeks(admin, { id: "", seasonId: league.seasonId, startMatchday: 1, endMatchday: 1000 });
+  const now = Date.now();
+  const old = cupWindow(current, { from: league.startMatchday, to: league.endMatchday });
+  // Con una squadra sola la coppa non è partita davvero: la si può ancora spostare.
+  const playing = old && lastStartedMatchday(weeks, league.startMatchday, now) >= old.from && league.participants.length >= 2;
+  if (old && (current.cup.seeds.length > 0 || (playing && !awaitsStart(current)))) {
+    throw httpError("La coppa è già iniziata: formato, giornate e tabellone non si cambiano più.", 409);
+  }
+  const next = cupWindow(rules, range);
+  const started = lastStartedMatchday(weeks, range.from, now);
+  if (next && next.from <= started) {
+    throw httpError(`La coppa deve partire da una giornata non ancora cominciata: la prima possibile è la ${started + 1}.`, 400);
+  }
+  return end;
+}
+
 export async function updateLeague(
   userId: string,
   leagueId: string,
@@ -864,18 +954,25 @@ export async function updateLeague(
     patch.end_matchday = end;
   }
 
+  // A coppa iniziata il tabellone si fissa con le regole di prima, non con quelle nuove.
+  if (input.rules || hasRange) await keepCupBrackets(admin, [leagueId]);
   const current = (await readLeagueSettings(admin, leagueId)).rules;
   if (startedChampionship(current) && patch.start_matchday !== undefined && patch.start_matchday !== detail.startMatchday) {
     throw httpError("Il campionato è avviato: la giornata di inizio non si può più cambiare.", 409);
   }
-  const rules = input.rules ? parseLeagueRules({
+  // Cambiando solo le giornate di una lega a fasi si adatta anche il periodo della coppa.
+  const changes: Partial<LeagueRules> | undefined = input.rules ?? (hasRange && current.format === "hybrid" ? {
+    phases: moveHybridPhases(current.phases, patch.start_matchday ?? detail.startMatchday, patch.end_matchday ?? detail.endMatchday),
+  } : undefined);
+  const rules = changes ? parseLeagueRules({
     ...current,
-    ...input.rules,
-    bonusMalus: { ...current.bonusMalus, ...input.rules.bonusMalus },
-    bonusEnabled: { ...current.bonusEnabled, ...input.rules.bonusEnabled },
-    phases: input.rules.phases ?? current.phases,
-    checkpoints: input.rules.checkpoints ?? current.checkpoints,
-  }, input.rules.format ?? current.format) : null;
+    ...changes,
+    bonusMalus: { ...current.bonusMalus, ...changes.bonusMalus },
+    bonusEnabled: { ...current.bonusEnabled, ...changes.bonusEnabled },
+    phases: changes.phases ?? current.phases,
+    checkpoints: changes.checkpoints ?? current.checkpoints,
+    cup: { ...current.cup, ...changes.cup },
+  }, changes.format ?? current.format) : null;
   if (rules) {
     // Storico dei bonus, medie conservate e correzioni li scrive solo il server: quelli della richiesta non contano.
     rules.scoringHistory = current.scoringHistory;
@@ -893,6 +990,16 @@ export async function updateLeague(
       // Passando agli scontri prima che si giochi, il campionato aspetta il via dell'admin.
       const waits = await firstOpenMatchday(admin, detail.seasonId) <= (patch.start_matchday ?? detail.startMatchday);
       rules.h2h = { ...current.h2h, needsStart: waits, started: null };
+    }
+    rules.cup = { ...rules.cup, seeds: current.cup.seeds, out: current.cup.out, gone: current.cup.gone };
+    const end = await checkCupChange(admin, detail, current, rules, {
+      from: patch.start_matchday ?? detail.startMatchday,
+      to: patch.end_matchday ?? detail.endMatchday,
+    });
+    // Nell'eliminazione diretta l'ultima giornata la decide il tabellone.
+    if (end !== null && detail.rangeReady) {
+      patch.start_matchday = patch.start_matchday ?? detail.startMatchday;
+      patch.end_matchday = end;
     }
     if (rules.enrollment === "closed" && detail.participants.length > (rules.maxMembers ?? 0)) {
       throw httpError(`Nella lega ci sono già ${detail.participants.length} squadre: i posti non possono essere di meno.`, 409);
@@ -956,6 +1063,7 @@ export async function updateLeague(
   }
   if (error) throw new Error(error.message);
   if (rules || hasRange) await markLeagueStandingsStale([leagueId]);
+  if (rules) await fitDirectCups(admin, [leagueId]);
   return getLeagueDetail(userId, leagueId);
 }
 
@@ -965,12 +1073,14 @@ export async function removeParticipant(userId: string, leagueId: string, fantas
 
   const admin = createAdminSupabase();
   await freezeH2hCalendars(admin, [leagueId]);
+  await keepCupBrackets(admin, [leagueId], { leaving: [fantasyTeamId] });
   const { error } = await admin
     .from("private_league_members")
     .delete()
     .eq("private_league_id", leagueId)
     .eq("fantasy_team_id", fantasyTeamId);
   if (error) throw new Error(error.message);
+  await fitDirectCups(admin, [leagueId]);
   await markLeagueStandingsStale([leagueId]);
   return getLeagueDetail(userId, leagueId);
 }

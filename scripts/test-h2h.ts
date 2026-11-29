@@ -10,6 +10,7 @@ import {
   roundRobin,
   ROUND_ROBIN_FROM,
 } from "../lib/h2h";
+import { seedTeams } from "../lib/cup";
 import { averageRival, DEFAULT_GOAL_BANDS, headToHeadPoints, parseLeagueRules } from "../lib/league-rules";
 import { buildOfficialRegulation } from "../lib/rules/official-regulation";
 
@@ -167,6 +168,37 @@ async function runStartChecks(fake: FakeSupabase, check: Check) {
   const thinner = await loadH2hFixtures(userId("A"), id, 4);
   check("Se una squadra esce il calendario non si rimescola", thinner.matches.length === 1 && thinner.alone.length === 1 && fixed.matches.some((match) => match.home.id === thinner.matches[0].home.id && match.away.id === thinner.matches[0].away.id), JSON.stringify(thinner.matches));
   Object.assign(third, { status: "open", deadline_at: "2099-09-03T14:00:00.000Z" });
+
+  // --- «A fasi» con la regular season 1 contro 1: il via sposta la regular season, la coppa resta in fondo
+  const phased = await leagues.createLeague(userId("B"), "b@prova.test", "Fasi", {
+    format: "hybrid", cup: { qualifiers: 2, length: "one" },
+    phases: [{ kind: "regular", format: "h2h", fromMatchday: 3, toMatchday: 3 }, { kind: "knockout", format: "h2h", fromMatchday: 4, toMatchday: 4 }],
+  }, { startMatchday: 3, endMatchday: 4 });
+  for (const team of fake.tables.fantasy_teams) team.is_sandbox ??= false;
+  const row = fake.tables.private_leagues.find((item) => item.id === phased.id)!;
+  row.is_sandbox ??= false;
+  check("Una lega a fasi con scontri aspetta il via", settingsOf(phased.id).h2h.needsStart === true);
+  // L'admin si è fatto aspettare: sulla carta la coppa sarebbe già cominciata.
+  row.start_matchday = 1;
+  (row.settings as { phases: unknown }).phases = [{ kind: "regular", format: "h2h", fromMatchday: 1, toMatchday: 1 }, { kind: "knockout", format: "h2h", fromMatchday: 2, toMatchday: 4 }];
+  check("Prima del via si entra anche se le date della coppa sono passate", (await refusal(() => leagues.joinLeague(userId("C"), "c@prova.test", phased.joinCode))) === "");
+  for (const team of fake.tables.fantasy_teams) team.is_sandbox ??= false;
+  await startChampionship(userId("B"), phased.id);
+  const phases = (row.settings as { phases: { kind: string; fromMatchday: number; toMatchday: number }[] }).phases;
+  check("Al via la regular season parte da lì e la coppa viene dopo", Number(row.start_matchday) === 3
+    && JSON.stringify(phases.map((phase) => [phase.kind, phase.fromMatchday, phase.toMatchday])) === JSON.stringify([["regular", 3, 3], ["knockout", 4, 4]]), JSON.stringify([row.start_matchday, phases]));
+  check("Dal via nella lega a fasi non si entra", (await refusal(() => leagues.joinLeague(userId("E"), "e@prova.test", phased.joinCode))).includes("già iniziato"));
+  const late = await leagues.createLeague(userId("C"), "c@prova.test", "Tardi", { format: "hybrid", phases: [{ kind: "regular", format: "h2h", fromMatchday: 3, toMatchday: 3 }, { kind: "knockout", format: "h2h", fromMatchday: 4, toMatchday: 4 }] }, { startMatchday: 3, endMatchday: 4 });
+  for (const team of fake.tables.fantasy_teams) team.is_sandbox ??= false;
+  const lateRow = fake.tables.private_leagues.find((item) => item.id === late.id)!;
+  lateRow.is_sandbox ??= false;
+  lateRow.end_matchday = 3;
+  await leagues.joinLeague(userId("B"), "b@prova.test", late.joinCode);
+  for (const team of fake.tables.fantasy_teams) team.is_sandbox ??= false;
+  check("Con una giornata sola la lega a fasi non si avvia", (await championshipState(userId("C"), late.id)).nextMatchday === null
+    && (await refusal(() => startChampionship(userId("C"), late.id))).includes("giornate"));
+  const candidate = (teamId: string, tieBreak: number, realPoints: number) => ({ teamId, teamName: teamId, points: 9, tieBreak, realPoints, fantasyPoints: tieBreak, played: 3 });
+  check("In coppa entra per prima chi ha più fantapunti a parità di punti", seedTeams([candidate("A", 200, 9), candidate("B", 230, 6)], 2, 2).join() === "B,A");
 
   // --- Una lega che giocava già può chiudere le iscrizioni senza perdere i risultati
   const played = await rows(LEAGUE);

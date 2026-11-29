@@ -13,6 +13,7 @@ export function CurrentRound({
   leagueId,
   teamName,
   rival,
+  cup = false,
   liveRound,
   nextRound,
   deadlineAt,
@@ -24,6 +25,8 @@ export function CurrentRound({
   leagueId: string;
   teamName: string;
   rival: string | null;
+  /** La giornata è di coppa. */
+  cup?: boolean;
   liveRound: number | null;
   nextRound: number | null;
   deadlineAt: string | null;
@@ -57,7 +60,7 @@ export function CurrentRound({
     <article className="card dash-block current-round">
       <div className="dash-block-head">
         <h2>Giornata corrente</h2>
-        <span>{[number === null ? null : `Giornata ${number}`, waitingStart ? "campionato da avviare" : rival ? "scontro diretto" : "sul totale"].filter(Boolean).join(" · ")}</span>
+        <span>{[number === null ? null : `Giornata ${number}`, waitingStart ? "campionato da avviare" : cup ? "coppa" : rival ? "scontro diretto" : "sul totale"].filter(Boolean).join(" · ")}</span>
       </div>
       {rival ? (
         <div className="versus">

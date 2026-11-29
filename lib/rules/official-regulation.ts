@@ -1,4 +1,5 @@
-import { BONUS_FIELDS, hasHeadToHead, type LeagueRules } from "@/lib/league-rules";
+import { BONUS_FIELDS, hasHeadToHead, isDirectCup, type LeagueRules } from "@/lib/league-rules";
+import { cupRegulation } from "@/lib/rules/cup-regulation";
 import { scoringHistoryLines } from "@/lib/scoring-history";
 
 function signed(value: number) {
@@ -110,13 +111,21 @@ L'admin della lega può scegliere ${six ? "in alternativa l'**S.V.**" : "in alte
   const duelScore = rules.goalBands.length > 0
     ? "i fantapunti diventano gol con le soglie della lega, poi"
     : "vince chi fa più fantapunti (in questa lega non ci sono soglie gol):";
-  const duels = hasHeadToHead(rules);
   const championship = "Chi in una giornata non ha un avversario (squadre dispari, o avversario uscito) sfida la media dei fantapunti delle altre squadre, con le stesse regole di vittoria, pareggio e sconfitta. Il campionato parte quando l'admin di lega dà il via: nasce il calendario con le squadre di quel momento. A parità di punti in classifica passa davanti chi ha più fantapunti.";
+  const duels = `1 contro 1 (scontri diretti): ${duelScore} 3 punti alla vittoria, 1 al pareggio e 0 alla sconfitta. Il calendario è all'italiana: si incontrano a turno tutte le squadre, poi si ricomincia. ${championship}`;
+  const regular = rules.phases.find((phase) => phase.kind === "regular");
+  const cup = rules.phases.find((phase) => phase.kind === "knockout");
   const formatName = rules.format === "h2h"
-    ? `1 contro 1 (scontri diretti): ${duelScore} 3 punti alla vittoria, 1 al pareggio e 0 alla sconfitta. Il calendario è all'italiana: si incontrano a turno tutte le squadre, poi si ricomincia. ${championship}`
-    : rules.format === "hybrid"
-      ? `A fasi: la regular season segue il formato scelto e la coppa resta fuori da quella classifica.${duels ? ` ${championship}` : ""}`
+    ? duels
+    : isDirectCup(rules)
+      ? `**Eliminazione diretta**: si gioca la coppa dalla giornata **${cup?.fromMatchday}**, senza regular season e senza classifica. In ogni sfida passa chi fa più fantapunti e la lega finisce con la finale (punto 16).`
+      : rules.format === "hybrid"
+      ? `A fasi: prima la **regular season**, poi la **coppa** a eliminazione diretta.
+
+- **Regular season**, giornate ${regular?.fromMatchday}–${regular?.toMatchday}. ${regular?.format === "h2h" ? duels : "Tutti contro tutti (classifica a somma): ogni giornata aggiunge i fantapunti."}
+- **Coppa**, ${cup ? `giornate ${cup.fromMatchday}–${cup.toMatchday}` : "nelle ultime giornate"}: le meglio classificate si sfidano e passa chi fa più fantapunti (punto 16). Queste giornate non entrano nella classifica della regular season.`
       : "Tutti contro tutti (classifica a somma): ogni giornata aggiunge i fantapunti.";
+  const cupChapter = rules.format === "hybrid" ? `\n## 16. La coppa\n\n${cupRegulation(rules)}\n` : "";
   const roseShare = rules.exclusiveRosters
     ? "In questa lega le rose sono esclusive: lo stesso calciatore non può stare in due squadre."
     : "Le rose non sono esclusive: più squadre della stessa lega possono scegliere lo stesso calciatore.";
@@ -125,7 +134,13 @@ L'admin della lega può scegliere ${six ? "in alternativa l'**S.V.**" : "in alte
     : rules.checkpoints
       .map((item) => `- Dopo la giornata **${item.afterMatchday}**: massimo **${item.changes}** cambi, fino alla chiusura della giornata successiva.`)
       .join("\n");
-  const late = duels && (rules.h2h.needsStart || rules.h2h.started)
+  // Con la coppa le porte si chiudono quando comincia.
+  const cupDoor = rules.format === "hybrid" && cup ? ` Quando comincia la coppa (giornata ${cup.fromMatchday}) non entra più nessuno.` : "";
+  // Con gli scontri diretti le porte si chiudono al via del campionato.
+  const closesAtStart = hasHeadToHead(rules) && (rules.h2h.needsStart || rules.h2h.started !== null);
+  const late = isDirectCup(rules)
+    ? `Si entra solo prima della chiusura delle formazioni della giornata ${cup?.fromMatchday}${rules.enrollment === "closed" ? ", finché ci sono posti" : ""}: non c'è ingresso in media.`
+    : closesAtStart
     ? "Si entra solo finché l'admin di lega non avvia il campionato: dal via non entra più nessuno e non c'è ingresso in media."
     : rules.enrollment === "closed"
     ? rules.lateEntryKept.length > 0
@@ -234,6 +249,6 @@ Dopo **24 ore** la giornata diventa definitiva e non si ricalcola.
 
 ## 15. Ingresso in corso
 
-${late}
-`;
+${late}${isDirectCup(rules) || rules.enrollment === "closed" ? "" : cupDoor}
+${cupChapter}`;
 }

@@ -3,18 +3,29 @@
 import { useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { BonusRow, Stepper, Switch } from "@/components/leagues/LeagueFields";
-import { hasHeadToHead } from "@/lib/league-rules";
 import {
   BONUS_FIELDS,
-  COMPETITION_FORMATS,
   DEFAULT_LEAGUE_RULES,
   defaultPhases,
-  type CompetitionFormat,
+  directCupPhases,
+  GAME_MODES,
+  hybridPhases,
+  type GameMode,
   type LeaguePhase,
   type LeagueRules,
 } from "@/lib/league-rules";
+import { CupPlanner } from "@/components/leagues/CupPlanner";
+import { cupCapacity, cupPlanDays, MAX_CUP_TEAMS, cupRoundName, cupSchedule, cupSize, suggestedQualifiers, type CupSettings } from "@/lib/cup";
 
 const STEPS = ["Nome e modalità", "Punteggi", "Chi può entrare", "Rose e mercato", "Formazioni e rinvii"] as const;
+/**
+ * Le leghe con la coppa hanno un passo in più, per disegnare il tabellone: viene dopo
+ * «Chi può entrare», perché a numero chiuso le squadre sono i posti.
+ */
+const CUP_STEPS = ["Nome e modalità", "Chi può entrare", "Coppa", "Punteggi", "Rose e mercato", "Formazioni e rinvii"] as const;
+const START_HINT = "Con gli scontri diretti il campionato parte quando dai il via dalla pagina della lega: fino ad allora si può entrare, poi non più.";
+/** Le squadre previste finché non si scrive un numero. */
+const EXPECTED_TEAMS = 8;
 
 /** Le giornate del campionato: `next` è la prima ancora da chiudere. */
 export type SeasonCalendar = { next: number; last: number; nextDeadlineAt: string | null };
@@ -78,30 +89,72 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
   /** null finché non si sceglie: vale la prima giornata da chiudere e la fine del campionato. */
   const [pickedStart, setPickedStart] = useState<number | null>(null);
   const [pickedEnd, setPickedEnd] = useState<number | null>(null);
-  // Le fasi seguono le giornate scelte, finché non le cambi a mano.
-  const [editedPhases, setEditedPhases] = useState<LeaguePhase[] | null>(null);
+  // Nelle leghe «A fasi» le giornate di regular season e coppa seguono il tabellone.
+  const [regularFormat, setRegularFormat] = useState<LeaguePhase["format"]>("classic");
+  const [expected, setExpected] = useState(EXPECTED_TEAMS);
+  /** Finché non si sceglie quante vanno in coppa, vale il numero consigliato. */
+  const [pickedCup, setPickedCup] = useState(false);
+  /** Eliminazione diretta: una lega «A fasi» senza regular season. */
+  const [direct, setDirect] = useState(false);
   const next = calendar?.next ?? 1;
   const last = calendar?.last ?? 38;
   const start = Math.min(Math.max(pickedStart ?? next, next), last);
   const end = Math.min(Math.max(pickedEnd ?? last, start), last);
-  const phases = editedPhases ?? defaultPhases(rules.format, start, end);
+  const hybrid = rules.format === "hybrid";
+  const knockoutOnly = hybrid && direct;
+  const mode: GameMode = knockoutOnly ? "knockout" : rules.format;
+  /** Con i posti contati il tabellone si disegna sui posti. */
+  const seats = rules.enrollment === "closed";
+  const teams = seats ? rules.maxMembers ?? EXPECTED_TEAMS : expected;
+  // Il consigliato segue il numero di squadre, ovunque lo si scriva, finché non si sceglie.
+  const cup = pickedCup ? rules.cup : { ...rules.cup, qualifiers: suggestedQualifiers(teams) };
+  const phases = knockoutOnly
+    ? directCupPhases(cup, start, teams, last)
+    : hybrid
+      ? hybridPhases(regularFormat, start, end, cupPlanDays(cup, teams))
+      : defaultPhases(rules.format, start, end);
+  /** L'ultima giornata: nell'eliminazione diretta è quella della finale. */
+  const finish = knockoutOnly ? phases[0].toMatchday : end;
+  const steps: readonly string[] = hybrid ? CUP_STEPS : STEPS;
+  const current = steps[step];
   const nameOk = name.trim().length >= 2;
-  const ready = nameOk && calendar !== null;
-  const final = step === STEPS.length - 1;
-  const headToHead = rules.format !== "classic";
+  const final = step === steps.length - 1;
+  /** Che cosa impedisce di andare avanti, oltre al nome. */
+  const blocked = knockoutOnly && teams > cupCapacity(last - start + 1)
+    ? current === "Coppa" || final
+    : hybrid && !direct && end <= start;
+  const ready = nameOk && calendar !== null && !blocked;
+  const headToHead = rules.format === "h2h" || (hybrid && !direct && regularFormat === "h2h");
+  const cupPhase = phases.find((phase) => phase.kind === "knockout");
+  const cupRounds = cupPhase
+    ? cupSchedule(cupSize(knockoutOnly ? 0 : cup.qualifiers, teams, cupPhase.toMatchday - cupPhase.fromMatchday + 1), cupPhase.fromMatchday, cupPhase.toMatchday)
+    : [];
+  const cupTeams = cupPhase ? cupSize(knockoutOnly ? 0 : cup.qualifiers, teams, cupPhase.toMatchday - cupPhase.fromMatchday + 1) : 0;
 
   function change(patch: Partial<LeagueRules>) {
     setRules((current) => ({ ...current, ...patch }));
   }
 
+  function changeCup(patch: Partial<CupSettings>) {
+    if (patch.qualifiers !== undefined) setPickedCup(true);
+    change({ cup: { ...cup, ...patch } });
+  }
+
+  function changeExpected(next: number) {
+    setExpected(next);
+    // A numero chiuso il numero scritto qui sono i posti della lega.
+    if (seats) change({ maxMembers: next });
+  }
+
+  function changeMode(next: GameMode) {
+    const format = next === "knockout" ? "hybrid" : next;
+    setDirect(next === "knockout");
+    change({ format, ranking: format === "h2h" ? "head_to_head" : "sum" });
+  }
+
   function changeRange(nextStart: number | null, nextEnd: number | null) {
     setPickedStart(nextStart);
     setPickedEnd(nextEnd);
-    setEditedPhases(null);
-  }
-
-  function setPhase(index: number, patch: Partial<LeaguePhase>) {
-    setEditedPhases(phases.map((phase, at) => (at === index ? { ...phase, ...patch } : phase)));
   }
 
   async function submit() {
@@ -111,10 +164,14 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
       setStep(step + 1);
       return;
     }
-    if (await onCreate({ name, rules: { ...rules, phases }, startMatchday: start, endMatchday: end })) {
+    if (await onCreate({ name, rules: { ...rules, cup, phases }, startMatchday: start, endMatchday: finish })) {
       setName("");
       setStep(0);
       setRules(DEFAULT_LEAGUE_RULES);
+      setRegularFormat("classic");
+      setExpected(EXPECTED_TEAMS);
+      setPickedCup(false);
+      setDirect(false);
       changeRange(null, null);
     }
   }
@@ -122,30 +179,25 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
   return (
     <form className="stack" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <div className="lg-progress">
-        <p><span>Passo {step + 1} di {STEPS.length}</span><strong>{STEPS[step]}</strong></p>
+        <p><span>Passo {step + 1} di {steps.length}</span><strong>{current}</strong></p>
         <div aria-hidden="true">
-          {STEPS.map((title, index) => <i key={title} data-done={index <= step} />)}
+          {steps.map((title, index) => <i key={title} data-done={index <= step} />)}
         </div>
       </div>
-      {step === 0 ? (
+      {current === "Nome e modalità" ? (
         <>
           <label>
             Nome della lega
-            <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Lega degli uffici" />
+            <input value={name} maxLength={40} onChange={(event) => setName(event.target.value)} placeholder="Lega degli uffici" />
           </label>
-          <Choices<CompetitionFormat>
+          <Choices<GameMode>
             legend="Modalità di gioco"
             name="lg-format"
-            value={rules.format}
-            options={COMPETITION_FORMATS}
-            onChange={(format) => {
-              change({ format, ranking: format === "h2h" ? "head_to_head" : "sum" });
-              setEditedPhases(null);
-            }}
+            value={mode}
+            options={GAME_MODES}
+            onChange={changeMode}
           />
-          {hasHeadToHead({ phases }) ? (
-            <p className="lg-hint">Con gli scontri diretti il campionato parte quando dai il via dalla pagina della lega: fino ad allora si può entrare, poi non più.</p>
-          ) : null}
+          {headToHead ? <p className="lg-hint">{START_HINT}</p> : null}
           {calendar ? (
             <>
               <Matchday label="Da quale giornata parte la lega?" value={start} from={next} to={last} onChange={(value) => changeRange(value, pickedEnd)} />
@@ -153,33 +205,28 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
                 Le giornate precedenti non contano.
                 {calendar.nextDeadlineAt ? ` La giornata ${next} chiude ${DEADLINE.format(new Date(calendar.nextDeadlineAt))}.` : ""}
               </p>
-              <Matchday label="Ultima giornata" value={end} from={start} to={last} onChange={(value) => changeRange(pickedStart, value)} />
+              {knockoutOnly
+                ? <p className="lg-hint">L&apos;ultima giornata non si sceglie: la lega finisce con la finale.</p>
+                : <Matchday label="Ultima giornata" value={end} from={start} to={last} onChange={(value) => changeRange(pickedStart, value)} />}
             </>
           ) : <p className="lg-hint">Leggo le giornate del campionato…</p>}
-          {rules.format === "hybrid" ? (
-            <>
-              <p className="lg-hint">La regular season entra in classifica. La coppa usa gli scontri diretti e resta fuori.</p>
-              {phases.map((phase, index) => (
-                <div className="lg-pair" key={`${phase.kind}-${index}`}>
-                  <strong>{phase.kind === "knockout" ? "Coppa" : "Regular season"}</strong>
-                  {phase.kind === "regular" ? (
-                    <Choices<LeaguePhase["format"]>
-                      legend="Come si gioca"
-                      name={`lg-phase-${index}`}
-                      value={phase.format}
-                      options={[{ id: "classic", label: "Tutti contro tutti" }, { id: "h2h", label: "1 contro 1" }]}
-                      onChange={(format) => setPhase(index, { format })}
-                    />
-                  ) : null}
-                  <Matchday label="Dalla" value={phase.fromMatchday} from={start} to={end} onChange={(fromMatchday) => setPhase(index, { fromMatchday, toMatchday: Math.max(fromMatchday, phase.toMatchday) })} />
-                  <Matchday label="Alla" value={phase.toMatchday} from={phase.fromMatchday} to={end} onChange={(toMatchday) => setPhase(index, { toMatchday })} />
-                </div>
-              ))}
-            </>
-          ) : null}
+          {hybrid ? <p className="lg-hint">Più avanti, al passo «Coppa», disegni il tabellone.</p> : null}
+          {hybrid && !direct && calendar && end <= start ? <p className="banner">Per la coppa dopo la regular season servono almeno due giornate.</p> : null}
         </>
       ) : null}
-      {step === 1 ? (
+      {current === "Coppa" ? (
+        <CupPlanner
+          cup={cup}
+          phases={phases}
+          teams={teams}
+          direct={knockoutOnly}
+          seats={seats}
+          onCup={changeCup}
+          onTeams={changeExpected}
+          onRegular={setRegularFormat}
+        />
+      ) : null}
+      {current === "Punteggi" ? (
         <>
           <Switch label="Modificatore difesa" checked={rules.defenseEnabled} onChange={(defenseEnabled) => change({ defenseEnabled })} />
           <Switch label="Bonus capitano" checked={rules.captainEnabled} onChange={(captainEnabled) => change({ captainEnabled })} />
@@ -237,7 +284,7 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
           ) : null}
         </>
       ) : null}
-      {step === 2 ? (
+      {current === "Chi può entrare" ? (
         <>
           <Choices<LeagueRules["visibility"]>
             legend="Visibilità"
@@ -254,17 +301,23 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
             name="lg-enrollment"
             value={rules.enrollment}
             options={[
-              { id: "open", label: "Aperta", detail: "Con ingresso in media." },
+              {
+                id: "open",
+                label: "Aperta",
+                detail: knockoutOnly
+                  ? "Si entra fino alla chiusura delle formazioni della prima giornata."
+                  : hybrid ? "Con ingresso in media, fino all'inizio della coppa." : "Con ingresso in media.",
+              },
               { id: "closed", label: "Numero chiuso", detail: "Decidi quanti posti ci sono. Si entra solo prima dell'inizio." },
             ]}
-            onChange={(enrollment) => change({ enrollment, maxMembers: enrollment === "closed" ? (rules.maxMembers ?? 8) : null })}
+            onChange={(enrollment) => change({ enrollment, maxMembers: enrollment === "closed" ? (rules.maxMembers ?? (hybrid ? expected : 8)) : null })}
           />
           {rules.enrollment === "closed" ? (
-            <Stepper label="Posti" step={1} min={2} value={rules.maxMembers ?? 8} onChange={(maxMembers) => change({ maxMembers })} />
+            <Stepper label="Posti" step={1} min={2} max={MAX_CUP_TEAMS} value={rules.maxMembers ?? 8} onChange={(maxMembers) => change({ maxMembers })} />
           ) : null}
         </>
       ) : null}
-      {step === 3 ? (
+      {current === "Rose e mercato" ? (
         <>
           <p className="lg-hint">La rosa non usa crediti. Vale un calciatore per club e i limiti di ruolo del listone.</p>
           <Switch
@@ -276,7 +329,7 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
           <p className="lg-hint">Checkpoint di mercato: finestre per cambiare la rosa dopo la giornata scelta. Se non ne aggiungi, non ce ne sono.</p>
           {rules.checkpoints.map((item, index) => (
             <div className="lg-pair" key={index}>
-              <Stepper label="Dopo la giornata" step={1} min={start} max={end} value={item.afterMatchday} onChange={(afterMatchday) => change({ checkpoints: rules.checkpoints.map((other, at) => (at === index ? { ...other, afterMatchday } : other)) })} />
+              <Stepper label="Dopo la giornata" step={1} min={start} max={finish} value={item.afterMatchday} onChange={(afterMatchday) => change({ checkpoints: rules.checkpoints.map((other, at) => (at === index ? { ...other, afterMatchday } : other)) })} />
               <Stepper label="Cambi massimi" step={1} min={1} value={item.changes} onChange={(changes) => change({ checkpoints: rules.checkpoints.map((other, at) => (at === index ? { ...other, changes } : other)) })} />
               <button className="text-button" type="button" onClick={() => change({ checkpoints: rules.checkpoints.filter((_, at) => at !== index) })}>Togli il checkpoint</button>
             </div>
@@ -286,7 +339,7 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
             type="button"
             onClick={() => {
               const previous = rules.checkpoints.at(-1)?.afterMatchday;
-              const afterMatchday = Math.min(previous === undefined ? start + 6 : previous + 6, end);
+              const afterMatchday = Math.min(previous === undefined ? start + 6 : previous + 6, finish);
               change({ checkpoints: [...rules.checkpoints, { afterMatchday, changes: 3 }] });
             }}
           >
@@ -294,7 +347,7 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
           </button>
         </>
       ) : null}
-      {step === 4 ? (
+      {current === "Formazioni e rinvii" ? (
         <>
           <Choices<LeagueRules["missedLineup"]>
             legend="Formazione non inviata"
@@ -320,8 +373,14 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
             onChange={(postponement) => change({ postponement })}
           />
           <p className="lg-hint">
-            <strong>{name.trim()}</strong>: {COMPETITION_FORMATS.find((item) => item.id === rules.format)?.label.toLowerCase()}, dalla giornata {start} alla {end}. Le regole restano sulla lega e il calcolo le legge da lì.
+            <strong>{name.trim()}</strong>: {GAME_MODES.find((item) => item.id === mode)?.label.toLowerCase()}, dalla giornata {start} alla {finish}{hybrid && !direct && cupPhase ? `, con la coppa dalla ${cupPhase.fromMatchday}` : ""}. Le regole restano sulla lega e il calcolo le legge da lì.
           </p>
+          {headToHead && hybrid ? <p className="lg-hint">{START_HINT}</p> : null}
+          {hybrid && cupRounds.length > 0 ? (
+            <p className="lg-hint">
+              Tabellone con {teams} squadre ({cupTeams} in coppa): {cupRounds.map((matchdays, index) => `${cupRoundName(index, cupTeams).toLowerCase()} G${matchdays.length > 1 ? `${matchdays[0]}–${matchdays[matchdays.length - 1]}` : matchdays[0]}`).join(", ")}.
+            </p>
+          ) : null}
         </>
       ) : null}
       <div className="lg-actions">

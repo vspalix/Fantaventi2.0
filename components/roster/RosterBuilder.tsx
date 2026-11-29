@@ -236,11 +236,11 @@ export function RosterBuilder({
         pushToast("err", text);
         return;
       }
-      const saved = `Rosa salvata. Vale dalla giornata ${body.roster?.appliesFrom ?? appliesFrom}.`;
-      setMessage(saved);
+      const from = `Vale dalla giornata ${body.roster?.appliesFrom ?? appliesFrom}.`;
+      setMessage(from);
       setJustSaved(true);
       setFirstRoster(false);
-      pushToast("ok", saved);
+      pushToast("ok", `Rosa salvata. ${from}`);
       window.scrollTo(0, 0);
     } catch (reason) {
       const text = readableError(reason, "Salvataggio non riuscito.");
@@ -405,7 +405,7 @@ export function RosterBuilder({
       <div className="thumb-bar lineup-bar roster-bar">
         <p className="roster-count" data-ok={report.ready} role="status">
           <strong>{report.total}/{rules.squadSize}</strong>
-          <span>{rosterTodo(report, rules)}</span>
+          <span>{justSaved ? "Salvata" : rosterTodo(report, rules)}</span>
         </p>
         <button className="primary" type="button" disabled={pending || picks.locked || locked || !report.ready || !catalog} aria-busy={pending} onClick={() => void save()}>
           <BusyLabel pending={pending} idle="Salva rosa" busy="Salvataggio..." />

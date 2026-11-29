@@ -100,7 +100,7 @@ export function ClubModal({
                     {player.fullName}
                     <AvailabilityBadge player={{ ...player, availability: form?.availability[player.id] }} />
                   </strong>
-                  <span className="small muted">{reason ?? ROLE_LABEL[player.role]}</span>
+                  {reason ? <span className="small muted">{reason}</span> : null}
                   <PlayerFormLine player={player} form={form} />
                 </span>
                 <span className="row">

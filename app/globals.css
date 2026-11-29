@@ -883,7 +883,10 @@ label.check-line { display: flex; align-items: center; gap: 10px; color: var(--t
 .club-tile[data-covered="true"] .club-tile-code,
 .club-tile[data-covered="true"] strong { color: var(--muted-dim); }
 .club-tile[data-covered="true"] .club-tile-player { color: var(--text); font-weight: 650; }
-.club-tile-player { display: flex; align-items: center; gap: 6px; }
+/* «Togli» sotto il nome: così il cognome sta su una riga. */
+.club-tile { flex-direction: column; align-items: stretch; }
+.club-tile .togli { align-self: flex-start; }
+.club-tile-player { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .club-tile-player .role-chip { min-width: 22px; height: 20px; padding: 0 4px; }
 .role-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
 .role-bar button {
@@ -993,6 +996,10 @@ label.check-line { display: flex; align-items: center; gap: 10px; color: var(--t
 }
 .modal-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .modal h2 { margin: 0; }
+/* Nome e numeri a sinistra, ruolo e «Scegli» sempre a destra. */
+.player.player-choice { width: 100%; text-align: left; flex-wrap: nowrap; }
+.player-choice .player-main { flex: 1; min-width: 0; align-items: flex-start; }
+.player-choice > .row { flex: 0 0 auto; flex-direction: column; flex-wrap: nowrap; gap: 6px; align-items: center; }
 .player-choice[data-blocked="true"],
 .player-choice:disabled {
   opacity: 0.38;
@@ -1051,8 +1058,10 @@ body:has(.thumb-bar) .page { padding-bottom: calc(104px + env(safe-area-inset-bo
 .thumb-bar.lineup-bar { bottom: calc(84px + env(safe-area-inset-bottom)); padding-top: 6px; padding-bottom: 6px; }
 .thumb-bar.lineup-bar .primary, .thumb-bar.lineup-bar .ghost { min-height: 44px; }
 .lineup-quick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
-.lineup-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.lineup-head-row .clock-pill { margin: 0; }
+.lineup-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lineup-head-row p { min-width: 0; }
+.lineup-head-row .clock-pill { flex: none; margin: 0; padding: 6px 10px; white-space: nowrap; }
+.lineup-head-row .clock-pill { font-size: var(--fs-md); }
 @media (max-width: 720px) {
   .pitch:not(.compact) { min-height: 540px; }
   .pitch:not(.compact) .pitch-rows { min-height: 492px; }

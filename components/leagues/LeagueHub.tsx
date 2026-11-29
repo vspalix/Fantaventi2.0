@@ -792,7 +792,7 @@ export function LeagueHub({
             <p className="lock-badge">Formazione bloccata - Giornata in corso</p>
           ) : null}
           {closedNote ? <p className="banner" role="status">{closedNote}</p> : null}
-          {unsavedNote ? (
+          {unsavedNote && !(saveBlocked && fielded.length === 0) ? (
             <p className="lineup-status" role="status">
               {unsavedNote}
             </p>
@@ -843,15 +843,17 @@ export function LeagueHub({
                             {fielded.length === 0 ? "Schiera per me" : "Completa per me"}
                           </button>
                         ) : null}
-                        <button
-                          className="text-button"
-                          type="button"
-                          disabled={pending || picks.locked || (playerIds.length === 0 && benchIds.length === 0)}
-                          aria-busy={picks.busyId === "clear"}
-                          onClick={clearPitch}
-                        >
-                          Svuota campo
-                        </button>
+                        {fielded.length > 0 ? (
+                          <button
+                            className="text-button"
+                            type="button"
+                            disabled={pending || picks.locked}
+                            aria-busy={picks.busyId === "clear"}
+                            onClick={clearPitch}
+                          >
+                            Svuota campo
+                          </button>
+                        ) : null}
                       </div>
                       <p className="small muted">Tocca un giocatore per cambiarlo</p>
                     </div>

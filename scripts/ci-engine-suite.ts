@@ -118,6 +118,10 @@ async function main() {
   console.log(`Bonus cambiati a lega iniziata: ${history.failures.length === 0 ? "PASSED" : "FAILED"} ${history.passed}/${history.total}`);
   for (const failure of history.failures) console.log(`- ${failure}`);
 
+  const ownership = runIsolated("test-league-ownership.ts");
+  console.log(`Presidenza e scioglimento: ${ownership.failures.length === 0 ? "PASSED" : "FAILED"} ${ownership.passed}/${ownership.total}`);
+  for (const failure of ownership.failures) console.log(`- ${failure}`);
+
   const office = runIsolated("test-office-lineup-live.ts");
   console.log(`Formazione d'ufficio in diretta: ${office.failures.length === 0 ? "PASSED" : "FAILED"} ${office.passed}/${office.total}`);
   for (const failure of office.failures) console.log(`- ${failure}`);

@@ -91,8 +91,8 @@ export function LeagueOnboarding() {
 
   return (
     <article className="card">
-      <h2>Un&apos;altra lega</h2>
-      <p>Puoi averne più di una: creane una nuova oppure entra con un codice.</p>
+      <h2>Comincia da qui</h2>
+      <p>Per giocare serve una lega: entra con il codice di un amico oppure creane una.</p>
       {actions}
     </article>
   );

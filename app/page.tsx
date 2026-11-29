@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { RememberBoard } from "@/components/home/HomeCache";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
+import { HowToPlay } from "@/components/home/HowToPlay";
+import { LegalLinks } from "@/components/LegalLinks";
 import { readBrand } from "@/lib/server/brand";
 import { loadHomeBoard } from "@/lib/server/home-board";
 import { publicError } from "@/lib/server/api-error";
@@ -31,14 +33,31 @@ export default async function HomePage() {
   }
 
   return (
-    <section className="hero">
-      <p className="small muted">Fantaventi</p>
-      {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="" /> : null}
-      <h1>Costruisci la rosa. Invita la lega.</h1>
-      <p className="lede">Un calciatore per club. Entra e trovi la tua lega.</p>
-      <div className="landing-actions">
-        <Link className="primary" href="/accesso">Accedi / Registrati</Link>
-      </div>
-    </section>
+    <div className="landing stack">
+      <section className="hero">
+        {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="" /> : null}
+        <h1>Costruisci la rosa. Invita la lega.</h1>
+        <p className="lede">Il fantacalcio gratuito tra amici con venti scelte: un calciatore per ogni club di Serie A.</p>
+        <div className="landing-actions">
+          <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account</Link>
+          <Link className="ghost" href="/accesso">Ho già un account</Link>
+        </div>
+      </section>
+      <section className="card stack">
+        <h2>Come si gioca</h2>
+        <HowToPlay />
+      </section>
+      <section className="card stack">
+        <h2>In breve</h2>
+        <ul className="landing-points">
+          <li>Gratis: niente crediti, quote o premi in denaro.</li>
+          <li>Crei la tua lega e inviti gli amici con un link.</li>
+          <li>Voti e bonus arrivano a fine partita, con la classifica in diretta.</li>
+          <li>Se dimentichi di schierare, la lega ha una regola per te.</li>
+        </ul>
+        <Link className="ghost" href="/regolamento">Leggi il regolamento</Link>
+      </section>
+      <LegalLinks />
+    </div>
   );
 }

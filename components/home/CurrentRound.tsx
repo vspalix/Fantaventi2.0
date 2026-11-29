@@ -18,6 +18,7 @@ export function CurrentRound({
   deadlineAt,
   deadlineRound,
   probabiliHref,
+  needsRoster = false,
 }: {
   leagueId: string;
   teamName: string;
@@ -27,6 +28,8 @@ export function CurrentRound({
   deadlineAt: string | null;
   deadlineRound: number | null;
   probabiliHref: string;
+  /** Senza calciatori non si schiera: prima si crea la rosa. */
+  needsRoster?: boolean;
 }) {
   // La deadline può passare con la Dashboard aperta: da quel momento la giornata è in corso.
   const startsAt = liveRound === null && nextRound !== null && nextRound === deadlineRound ? deadlineAt : null;
@@ -68,7 +71,9 @@ export function CurrentRound({
         </div>
       ) : middle ?? <p>Nessuna deadline aperta.</p>}
       <div className="dash-actions">
-        {live !== null ? (
+        {needsRoster ? (
+          <Link className="primary" href="/rosa?componi=1">Crea la tua rosa</Link>
+        ) : live !== null ? (
           <Link className="primary" href={`/leghe/${leagueId}?tab=risultati&giornata=${live}&formazione=mia`}>Live</Link>
         ) : (
           <Link className="primary" href={`/leghe/${leagueId}?tab=formazione`}>Inserisci Formazione</Link>

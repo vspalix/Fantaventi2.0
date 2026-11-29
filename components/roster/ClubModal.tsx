@@ -3,7 +3,10 @@
 import { useEffect, useRef } from "react";
 import { TeamBadge } from "@/components/TeamBadge";
 import type { CatalogPlayer, ClubRef, PlayerRole, RosterRules } from "@/lib/types";
-import { ROLE_LABEL } from "@/lib/types";
+import { ROLE_LABEL, ROLE_LETTER } from "@/lib/types";
+import { AvailabilityBadge } from "@/components/lineups/AvailabilityBadge";
+import { PlayerFormLine } from "@/components/players/PlayerFormLine";
+import type { PlayerFormData } from "@/lib/player-form";
 
 function roleMax(role: PlayerRole, rules: RosterRules) {
   return role === "GK" ? rules.gkMax : rules.outfieldMax;
@@ -17,6 +20,7 @@ export function ClubModal({
   rules,
   locked,
   busyId,
+  form,
   onToggle,
   onClose,
 }: {
@@ -27,6 +31,7 @@ export function ClubModal({
   rules: RosterRules;
   locked: boolean;
   busyId: string | null;
+  form: PlayerFormData | null;
   onToggle: (player: CatalogPlayer) => void;
   onClose: () => void;
 }) {
@@ -93,12 +98,14 @@ export function ClubModal({
                 <span className="player-main">
                   <strong>
                     {player.fullName}
+                    <AvailabilityBadge player={{ ...player, availability: form?.availability[player.id] }} />
                   </strong>
                   <span className="small muted">{reason ?? ROLE_LABEL[player.role]}</span>
+                  <PlayerFormLine player={player} form={form} />
                 </span>
                 <span className="row">
                   {busy ? <span className="spinner" aria-hidden="true" /> : null}
-                  <span className={`badge ${player.role}`}>{player.role}</span>
+                  <span className="role-chip" data-role={player.role}>{ROLE_LETTER[player.role]}</span>
                   <span className="small">{busy ? "Scelgo..." : selected ? "Togli" : "Scegli"}</span>
                 </span>
               </button>

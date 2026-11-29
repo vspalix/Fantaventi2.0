@@ -1,0 +1,77 @@
+// I controlli del modulo di registrazione. Senza database: li usano il server e le verifiche.
+// Servono solo username, email e password; nome, cognome e telefono sono facoltativi.
+import { moderateText } from "@/lib/moderation";
+import { isPublicHandle } from "@/lib/public-name";
+
+export type RegistrationInput = {
+  firstName?: string;
+  lastName?: string;
+  username?: string;
+  phone?: string;
+  email?: string;
+  /** Il modulo non le chiede più; se arrivano, devono coincidere. */
+  emailConfirm?: string;
+  password?: string;
+  passwordConfirm?: string;
+  acceptRules?: boolean;
+};
+
+export type CleanRegistration = {
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  email: string;
+  password: string;
+  username: string;
+};
+
+function fail(message: string) {
+  const error = new Error(message);
+  (error as Error & { status: number }).status = 400;
+  return error;
+}
+
+function cleanName(value: string | undefined, label: string) {
+  const name = value?.trim().replace(/\s+/g, " ") ?? "";
+  if (!name) return null;
+  if (name.length < 2 || name.length > 40 || !/^[\p{L}][\p{L}'’ -]*$/u.test(name)) {
+    throw fail(`${label} deve avere tra 2 e 40 lettere.`);
+  }
+  return name;
+}
+
+function cleanPhone(value: string | undefined) {
+  const raw = value?.trim() ?? "";
+  if (!raw) return null;
+  const digits = raw.replace(/[^\d+]/g, "");
+  const numeric = digits.replace(/\D/g, "");
+  if (numeric.length < 8 || numeric.length > 15 || !/^\+?\d+$/.test(digits)) {
+    throw fail("Il numero di telefono non è valido: correggilo oppure lascia il campo vuoto.");
+  }
+  return digits.startsWith("+") ? digits : numeric;
+}
+
+function cleanEmail(value: string | undefined) {
+  const email = value?.trim().toLowerCase() ?? "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
+    throw fail("Inserisci un'email valida.");
+  }
+  return email;
+}
+
+export function cleanRegistration(input: RegistrationInput): CleanRegistration {
+  const username = (input.username ?? "").trim();
+  if (!isPublicHandle(username)) throw fail("Lo username deve avere da 3 a 20 lettere, numeri, punti, trattini o underscore.");
+  const rejected = moderateText(username);
+  if (rejected) throw fail(rejected);
+  const email = cleanEmail(input.email);
+  if (input.emailConfirm !== undefined && cleanEmail(input.emailConfirm) !== email) throw fail("Le due email non coincidono.");
+  const password = input.password ?? "";
+  if (password.length < 8 || password.length > 72) throw fail("La password deve avere almeno 8 caratteri.");
+  if (input.passwordConfirm !== undefined && input.passwordConfirm !== password) throw fail("Le due password non coincidono.");
+  const firstName = cleanName(input.firstName, "Il nome");
+  const lastName = cleanName(input.lastName, "Il cognome");
+  const phone = cleanPhone(input.phone);
+  if (input.acceptRules !== true) throw fail("Per registrarti accetta i termini, la privacy e il regolamento.");
+  return { firstName, lastName, phone, email, password, username };
+}

@@ -299,6 +299,9 @@ export const DEFAULT_RULES: RosterRules = {
   outfieldMax: 9,
 };
 
+/** La sigla italiana del ruolo, quella che si vede nell'app. */
+export const ROLE_LETTER: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
+
 export const ROLE_LABEL: Record<PlayerRole, string> = {
   GK: "Portieri",
   DEF: "Difensori",

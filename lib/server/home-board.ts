@@ -59,6 +59,8 @@ export type HomeLeagueCard = {
 export type HomeBoard = {
   competitionName: string;
   teamId: string | null;
+  /** La squadra non ha ancora calciatori: la Dashboard invita a creare la rosa. */
+  needsRoster: boolean;
   teamName: string;
   teamPrimary: string;
   teamSecondary: string;
@@ -114,7 +116,7 @@ export async function loadHomeBoard(userId: string, wantedId?: string): Promise<
   ));
 
   const weekIds = calendar.map((week) => week.id as string);
-  const [fixtures, focus, look, sponsors] = await Promise.all([
+  const [fixtures, focus, look, sponsors, needsRoster] = await Promise.all([
     (async (): Promise<HomeFixture[]> => {
       if (weekIds.length === 0) return [];
       const matches = await admin
@@ -142,10 +144,12 @@ export async function loadHomeBoard(userId: string, wantedId?: string): Promise<
       : Promise.resolve(null),
     readTeamLook(focusLeague?.teamId ?? null, focusLeague?.teamName || "La tua squadra"),
     readSponsors(),
+    rosterMissing(admin, focusLeague?.teamId ?? null),
   ]);
   return {
     competitionName: season.competitionName,
     teamId: focusLeague?.teamId ?? null,
+    needsRoster,
     teamName: look.name,
     teamPrimary: look.primary,
     teamSecondary: look.secondary,
@@ -159,6 +163,22 @@ export async function loadHomeBoard(userId: string, wantedId?: string): Promise<
     promo: promo.banner,
     probabiliHref: promo.probabiliHref,
   };
+}
+
+/** Nessun calciatore oggi né in arrivo. Se la lettura non riesce, non si disturba nessuno. */
+async function rosterMissing(admin: ReturnType<typeof createAdminSupabase>, teamId: string | null) {
+  if (!teamId) return false;
+  const open = await admin
+    .from("roster_stints")
+    .select("player_id")
+    .eq("fantasy_team_id", teamId)
+    .is("active_until_gameweek", null)
+    .limit(1);
+  if (open.error) {
+    void reportError("Home: rosa della squadra", open.error);
+    return false;
+  }
+  return (open.data ?? []).length === 0;
 }
 
 async function leagueCard(

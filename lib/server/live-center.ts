@@ -1,4 +1,4 @@
-import { isPolitical, projectLiveScore, type PlayerStat } from "@/lib/engine/calculator";
+import { isPolitical, projectLiveScore, type LineupSlotInput, type PlayerStat } from "@/lib/engine/calculator";
 import { captainDoubleLines, eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines, type CompactPlayer } from "@/lib/lineups/compact-sheet";
 import { entryPolicy, weekGain } from "@/lib/late-entry";
@@ -188,10 +188,11 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     ?? leagueLineups[0]?.fantasyTeamId;
   const viewer = viewerId ? leagueLineups.find((lineup) => lineup.fantasyTeamId === viewerId) : undefined;
   const viewerScore = viewerId ? scores.get(viewerId) : undefined;
-  const cardOf = (playerId: string, starter: boolean) => {
+  // Il ruolo viene dalla rosa: chi non ha ancora un voto non è per forza un centrocampista.
+  const cardOf = ({ playerId, role: listed }: LineupSlotInput, starter: boolean) => {
     const player = viewerScore?.players.find((item) => item.playerId === playerId);
     const stat = stats.get(playerId);
-    const role = player?.role ?? stat?.role ?? "MID";
+    const role = listed ?? player?.role ?? stat?.role ?? "MID";
     const political = isPolitical(stat, definition);
     return {
       id: playerId,
@@ -208,8 +209,8 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     teamName: names.get(viewer.fantasyTeamId) ?? "La tua squadra",
     total: round2(livePoints.get(viewer.fantasyTeamId) ?? viewerScore?.total ?? 0),
     office: office.has(viewer.fantasyTeamId),
-    starters: viewer.slots.filter((slot) => slot.benchOrder == null).map((slot) => cardOf(slot.playerId, true)),
-    bench: viewer.slots.filter((slot) => slot.benchOrder != null).sort((left, right) => (left.benchOrder ?? 0) - (right.benchOrder ?? 0)).map((slot) => cardOf(slot.playerId, false)),
+    starters: viewer.slots.filter((slot) => slot.benchOrder == null).map((slot) => cardOf(slot, true)),
+    bench: viewer.slots.filter((slot) => slot.benchOrder != null).sort((left, right) => (left.benchOrder ?? 0) - (right.benchOrder ?? 0)).map((slot) => cardOf(slot, false)),
   } : null;
 
   let opponent: LiveCenter["opponent"] = null;

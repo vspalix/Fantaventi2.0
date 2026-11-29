@@ -22,6 +22,10 @@ import { CompactLineup } from "@/components/lineups/CompactLineup";
 import { compactFromLive, LIVE_NOTE } from "@/lib/lineups/compact-sheet";
 import { WheelPicker } from "@/components/lineups/WheelPicker";
 import { BenchOrder } from "@/components/lineups/BenchOrder";
+import { DeadlineCountdown } from "@/components/home/DeadlineCountdown";
+import { PlayerFormLine } from "@/components/players/PlayerFormLine";
+import { usePlayerForm } from "@/components/players/usePlayerForm";
+import { pickScore } from "@/lib/player-form";
 import {
   FORMATIONS,
   autoLineup,
@@ -31,6 +35,7 @@ import {
   inferFormation,
   missingStarters,
   roleCap,
+  suggestLineup,
   trimToFormation,
   type FormationId,
 } from "@/lib/formations";
@@ -61,6 +66,18 @@ function savedPick(hub: LeagueHubData): LeagueHubData["lineup"] {
   return hub.lineupOrigin === "saved" || hub.lineupOrigin === "office"
     ? hub.lineup
     : { playerIds: [], benchIds: [], captainId: null, viceId: null };
+}
+
+/** «venerdì 4 dicembre alle ore 20:10», ora italiana. */
+function closingTime(deadlineAt: string) {
+  return new Intl.DateTimeFormat("it-IT", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Rome",
+  }).format(new Date(deadlineAt));
 }
 
 function formatPoints(value: number | null) {
@@ -189,6 +206,13 @@ export function LeagueHub({
     ),
   );
   const canEdit = hub.editable && countdownOpen && !selectedStarted;
+  const playerForm = usePlayerForm(shownTab === "formazione" && canEdit);
+  // Partite e indisponibili valgono solo se parlano della giornata che si sta schierando.
+  const weekForm = playerForm && selected && playerForm.matchday === selected.number ? playerForm : null;
+  /** Nelle finestre di scelta i migliori stanno in alto. */
+  const byForm = (players: CatalogPlayer[]) => (weekForm
+    ? [...players].sort((left, right) => pickScore(right, weekForm) - pickScore(left, weekForm))
+    : players);
 
   // Panchina sempre completa: chi non è in campo entra in fondo alla panchina, poi si riordina trascinando.
   useEffect(() => {
@@ -362,6 +386,31 @@ export function LeagueHub({
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     setBenchIds(next);
+  }
+
+  function completeLineup() {
+    if (!canEdit || pending) return;
+    picks.hold("complete", () => {
+      const byId = new Map(hub.roster.map((player) => [player.id, player]));
+      const picked = suggestLineup(hub.roster, { playerIds, benchIds, captainId, viceId }, formationId, (id) => {
+        const player = byId.get(id);
+        return player ? pickScore(player, weekForm) : -1000;
+      });
+      if (!picked) {
+        pushToast("err", "In rosa non c'è un modulo valido da schierare.");
+        return;
+      }
+      setFormationId(picked.formationId);
+      setPlayerIds(picked.playerIds);
+      setBenchIds(picked.benchIds);
+      setCaptainId(picked.captainId);
+      setViceId(picked.viceId);
+      setPickerRole(null);
+      setReplacingId(null);
+      setError(null);
+      setMessage(null);
+      pushToast("ok", "Formazione pronta: controllala e premi «Salva formazione».");
+    });
   }
 
   function clearPitch() {
@@ -662,11 +711,11 @@ export function LeagueHub({
   /** «a», «a e b», «a, b e c». */
   const saveReason = saveProblems.join(", ").replace(/, ([^,]*)$/, " e $1");
   const pickerPlayers = pickerRole
-    ? hub.roster.filter((player) => player.role === pickerRole && !playerIds.includes(player.id))
+    ? byForm(hub.roster.filter((player) => player.role === pickerRole && !playerIds.includes(player.id)))
     : [];
   const replacing = hub.roster.find((player) => player.id === replacingId) ?? null;
   const replacementPlayers = replacing
-    ? hub.roster.filter((player) => player.role === replacing.role && !playerIds.includes(player.id))
+    ? byForm(hub.roster.filter((player) => player.role === replacing.role && !playerIds.includes(player.id)))
     : [];
 
   return (
@@ -683,9 +732,12 @@ export function LeagueHub({
         <header className="lineup-head">
           <h1 className="section-title">Formazione</h1>
           {selected ? (
-            <p className="small muted">
-              Giornata {selected.number}{canEdit ? " · modificabile fino alla deadline" : ""}
-            </p>
+            <div className="lineup-head-row">
+              <p className="small muted" suppressHydrationWarning>
+                Giornata {selected.number}{canEdit ? ` · chiude ${closingTime(selected.deadlineAt)}` : ""}
+              </p>
+              {canEdit ? <DeadlineCountdown deadlineAt={selected.deadlineAt} label="" compact /> : null}
+            </div>
           ) : null}
         </header>
       ) : shownTab === "regolamento" ? (
@@ -710,7 +762,7 @@ export function LeagueHub({
       {error ? <p className="banner">{error}</p> : null}
       {message ? <p className="banner ok">{message}</p> : null}
       {shownTab === "bacheca" ? <LeagueBoard leagueId={hub.league.id} /> : null}
-      {shownTab === "home" ? <LeagueLanding league={hub.league} onOpen={go} /> : null}
+      {shownTab === "home" ? <LeagueLanding league={hub.league} needsRoster={mineId !== null && hub.roster.length === 0} onOpen={go} /> : null}
 
       {shownTab === "squadre" ? (
         <LeagueTeams
@@ -763,12 +815,12 @@ export function LeagueHub({
           {hub.liveSheet ? <PlayedLineup sheet={hub.liveSheet} /> : null}
           {hub.liveSheet ? null : (
             <section className="roster-main lineup-panel" data-pending={pending || picks.locked}>
-              {canEdit && saveBlocked ? (
-                <p className="banner">Non puoi salvare: {saveReason}.</p>
+              {canEdit && saveBlocked && hub.roster.length > 0 ? (
+                <p className="lineup-todo">Per salvare: {saveReason}.</p>
               ) : null}
               {hub.roster.length === 0 ? (
-                <EmptyState title="Rosa mancante" action={<Link className="primary" href="/rosa">Vai alla rosa</Link>}>
-                  Senza calciatori in rosa non puoi schierare.
+                <EmptyState title="Prima crea la rosa" action={<Link className="primary" href="/rosa?componi=1">Crea la tua rosa</Link>}>
+                  La formazione si sceglie tra i tuoi 20 calciatori, uno per club.
                 </EmptyState>
               ) : (
                 <div className="lineup-field">
@@ -785,6 +837,22 @@ export function LeagueHub({
                           {FORMATIONS.map((item) => <option key={item.id} value={item.id}>{item.id}</option>)}
                         </select>
                       </label>
+                      <div className="lineup-quick">
+                        {saveBlocked ? (
+                          <button className="ghost" type="button" disabled={pending || picks.locked} aria-busy={picks.busyId === "complete"} onClick={completeLineup}>
+                            {fielded.length === 0 ? "Schiera per me" : "Completa per me"}
+                          </button>
+                        ) : null}
+                        <button
+                          className="text-button"
+                          type="button"
+                          disabled={pending || picks.locked || (playerIds.length === 0 && benchIds.length === 0)}
+                          aria-busy={picks.busyId === "clear"}
+                          onClick={clearPitch}
+                        >
+                          Svuota campo
+                        </button>
+                      </div>
                       <p className="small muted">Tocca un giocatore per cambiarlo</p>
                     </div>
                   ) : null}
@@ -827,7 +895,7 @@ export function LeagueHub({
                   })}
                 </div>
               ) : null}
-              <div className="lineup-card">
+              {hub.roster.length === 0 ? null : <div className="lineup-card">
               <div className="lineup-card-head">
                 <h2>Panchina</h2>
                 <span>{bench.length}</span>
@@ -863,11 +931,11 @@ export function LeagueHub({
                   </div>
                 );
               }) : null}
-              </div>
+              </div>}
             </section>
           )}
-          {canEdit && !hub.liveSheet ? (
-            <div className="thumb-bar">
+          {canEdit && !hub.liveSheet && hub.roster.length > 0 ? (
+            <div className="thumb-bar lineup-bar">
               <span
                 className="save-lineup"
                 data-blocked={saveBlocked}
@@ -879,16 +947,6 @@ export function LeagueHub({
                   <BusyLabel pending={pending} idle={shownAsSaved === lineupBody ? "✓ Salvata" : "Salva formazione"} busy="Salvataggio..." />
                 </button>
               </span>
-              <button
-                className="ghost"
-                type="button"
-                disabled={pending || picks.locked || (playerIds.length === 0 && benchIds.length === 0)}
-                aria-busy={picks.busyId === "clear"}
-                onClick={clearPitch}
-              >
-                {picks.busyId === "clear" ? <span className="spinner" aria-hidden="true" /> : null}
-                Svuota campo
-              </button>
               {allowTestFill ? (
                 <button className="ghost" type="button" disabled={pending || picks.locked || hub.roster.length === 0} onClick={() => void fileTestLineup()}>
                   Schiera di test
@@ -995,6 +1053,7 @@ export function LeagueHub({
                       {picks.busyId === player.id ? "Sostituisco..." : <><TeamBadge teamName={player.clubShort} /> {player.clubShort}</>}
                       {picks.busyId === player.id ? "" : benchIds.includes(player.id) ? " · in panchina" : ""}
                     </span>
+                    <PlayerFormLine player={player} form={weekForm} />
                   </button>
                 ))}
               </div>
@@ -1027,6 +1086,7 @@ export function LeagueHub({
                       {picks.busyId === player.id ? "Schiero..." : <><TeamBadge teamName={player.clubShort} /> {player.clubShort}</>}
                       {picks.busyId === player.id ? "" : benchIds.includes(player.id) ? " · in panchina" : ""}
                     </span>
+                    <PlayerFormLine player={player} form={weekForm} />
                   </button>
                 ))}
               </div>

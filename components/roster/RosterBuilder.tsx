@@ -10,14 +10,15 @@ import { TeamBadge } from "@/components/TeamBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { ClubGrid } from "@/components/roster/ClubGrid";
 import { ClubModal } from "@/components/roster/ClubModal";
-import { RosterSidebar } from "@/components/roster/RosterSidebar";
+import { RoleBar, rosterTodo } from "@/components/roster/RoleBar";
+import { PlayerFormLine } from "@/components/players/PlayerFormLine";
+import { usePlayerForm } from "@/components/players/usePlayerForm";
 import { useTapGuard } from "@/components/useTapGuard";
 import { evaluateRoster } from "@/lib/constraints";
-import { DEFAULT_RULES, ROLE_LABEL, type CatalogPlayer, type CatalogResponse, type CheckpointHistory, type PlayerRole, type RosterImportSource, type RosterMarket, type RosterState } from "@/lib/types";
+import { DEFAULT_RULES, ROLE_LABEL, ROLE_LETTER, type CatalogPlayer, type CatalogResponse, type CheckpointHistory, type PlayerRole, type RosterImportSource, type RosterMarket, type RosterState } from "@/lib/types";
 import { readableError } from "@/lib/feedback";
 import { CheckpointHistoryCard } from "@/components/leagues/CheckpointHistoryCard";
-
-const ROLE_LETTER: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
+import { AvailabilityBadge } from "@/components/lineups/AvailabilityBadge";
 
 const ROLE_ORDER: Record<PlayerRole, number> = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
 
@@ -57,6 +58,7 @@ export function RosterBuilder({
   checkpointNote = null,
   leagueId = null,
   leagueName = "",
+  startEditing = false,
 }: {
   signedIn: boolean;
   catalog: CatalogResponse | null;
@@ -65,6 +67,8 @@ export function RosterBuilder({
   checkpointNote?: string | null;
   leagueId?: string | null;
   leagueName?: string;
+  /** Si arriva da «Crea la tua rosa»: si apre subito la scelta dei calciatori. */
+  startEditing?: boolean;
 }) {
   const rules = catalog?.rules ?? DEFAULT_RULES;
   const players = catalog?.players ?? [];
@@ -85,7 +89,11 @@ export function RosterBuilder({
   const picks = useTapGuard();
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   /** «edit» è la scelta dei calciatori, che si apre dal Checkpoint. */
-  const [mode, setMode] = useState<"rosa" | "checkpoint" | "edit">("rosa");
+  /** Chi non ha ancora una rosa la compone: non è un cambio e non passa dal Checkpoint. */
+  const [firstRoster, setFirstRoster] = useState(Boolean(initialRoster) && (initialRoster?.playerIds.length ?? 0) === 0);
+  const [mode, setMode] = useState<"rosa" | "checkpoint" | "edit">(startEditing || firstRoster ? "edit" : "rosa");
+  const [justSaved, setJustSaved] = useState(false);
+  const playerForm = usePlayerForm(signedIn);
   const [info, setInfo] = useState(false);
   const market: RosterMarket = initialRoster?.market ?? { locked: false, gameweekNumber: null, message: null };
   const [appliesFrom, setAppliesFrom] = useState(initialRoster?.appliesFrom ?? 1);
@@ -140,6 +148,7 @@ export function RosterBuilder({
     if (locked || pending) return;
     picks.occupy(playerId, () => {
       setMessage(null);
+      setJustSaved(false);
       setSelectedIds((current) => current.filter((id) => id !== playerId));
     });
   }
@@ -162,6 +171,7 @@ export function RosterBuilder({
     if (locked || pending) return;
     picks.occupy(player.id, () => {
       setMessage(null);
+      setJustSaved(false);
       setSelectedIds((current) => {
         if (current.includes(player.id)) return current.filter((id) => id !== player.id);
         const currentPlayers = current
@@ -226,9 +236,12 @@ export function RosterBuilder({
         pushToast("err", text);
         return;
       }
-      const saved = `Rosa salvata. I cambi valgono dalla giornata ${body.roster?.appliesFrom ?? appliesFrom}.`;
-      setMessage(`${saved} Ruoli e club sono controllati.`);
+      const saved = `Rosa salvata. Vale dalla giornata ${body.roster?.appliesFrom ?? appliesFrom}.`;
+      setMessage(saved);
+      setJustSaved(true);
+      setFirstRoster(false);
       pushToast("ok", saved);
+      window.scrollTo(0, 0);
     } catch (reason) {
       const text = readableError(reason, "Salvataggio non riuscito.");
       setError(text);
@@ -300,7 +313,7 @@ export function RosterBuilder({
   );
   const infoCard = info ? (
     <p className="card rosa-info">
-      Dal checkpoint apri un club e scegli un calciatore: la lista si chiude da sola. Togli sta a destra sulla tessera del club.
+      Apri un club e scegli un calciatore: la lista si chiude da sola. Togli sta a destra sulla tessera del club.
       Durante le partite della giornata la rosa resta ferma. Al salvataggio restano un club ciascuno e i limiti di ruolo.
       Questa rosa vale solo in questa lega.
       I cambi valgono dalla giornata {appliesFrom}.
@@ -348,7 +361,14 @@ export function RosterBuilder({
             <section className="rosa-role rosa-role-card" key={role}>
               <h2><span className="role-chip" data-role={role} aria-hidden="true">{ROLE_LETTER[role]}</span>{ROLE_LABEL[role]}<small>{rows.length}</small></h2>
               {rows.map((player) => (
-                <p className="rosa-line" key={player.id}><TeamBadge teamName={player.clubShort} /><strong>{player.fullName}</strong><span>{player.clubShort}</span></p>
+                <div className="rosa-line" key={player.id}>
+                  <TeamBadge teamName={player.clubShort} />
+                  <div className="rosa-name">
+                    <strong>{player.fullName}<AvailabilityBadge player={{ ...player, availability: playerForm?.availability[player.id] }} /></strong>
+                    <PlayerFormLine player={player} form={playerForm} />
+                  </div>
+                  <span>{player.clubShort}</span>
+                </div>
               ))}
             </section>
           );
@@ -357,66 +377,71 @@ export function RosterBuilder({
     );
   }
 
+  const lineupHref = leagueId ? `/leghe/${leagueId}?tab=formazione` : "/leghe";
+
   return (
-    <div>
+    <div className="stack">
       {head}
       {infoCard}
+      {justSaved ? (
+        <section className="card stack roster-done" role="status">
+          <h2>Rosa salvata</h2>
+          <p>{message} Ora schiera la formazione.</p>
+          <Link className="primary" href={lineupHref}>Schiera la formazione</Link>
+        </section>
+      ) : null}
+      {firstRoster ? (
+        <p className="roster-intro">
+          Scegli un calciatore per ogni club: {rules.squadSize} in tutto. Portieri da {rules.gkMin} a {rules.gkMax}, gli altri ruoli da {rules.outfieldMin} a {rules.outfieldMax}.
+        </p>
+      ) : null}
       <div className="row roster-toolbar">
-        <button className="ghost" type="button" onClick={() => setMode("checkpoint")}>Torna al checkpoint</button>
+        {firstRoster ? null : <button className="ghost" type="button" onClick={() => setMode("rosa")}>Torna alla rosa</button>}
         <label className="team-name-field">
           Nome squadra
           <input value={teamName} onChange={(event) => setTeamName(event.target.value)} disabled={pending} />
         </label>
       </div>
-      <div className="thumb-bar">
-        <button className="danger" type="button" disabled={pending || picks.locked || locked || selectedIds.length === 0} aria-busy={picks.busyId === "reset"} onClick={resetRoster}>
-          {picks.busyId === "reset" ? <span className="spinner" aria-hidden="true" /> : null}
-          Ricomincia da zero
-        </button>
+      <div className="thumb-bar lineup-bar roster-bar">
+        <p className="roster-count" data-ok={report.ready} role="status">
+          <strong>{report.total}/{rules.squadSize}</strong>
+          <span>{rosterTodo(report, rules)}</span>
+        </p>
         <button className="primary" type="button" disabled={pending || picks.locked || locked || !report.ready || !catalog} aria-busy={pending} onClick={() => void save()}>
           <BusyLabel pending={pending} idle="Salva rosa" busy="Salvataggio..." />
         </button>
       </div>
-      {market.message ? <p className="banner">{market.message}</p> : (
+      {market.message ? <p className="banner">{market.message}</p> : firstRoster || justSaved ? null : (
         <p className="small muted">{checkpointNote ?? `I cambi valgono dalla giornata ${appliesFrom}.`}</p>
       )}
       {inviteCode ? <p className="banner ok">Hai un invito in sospeso. Salva la rosa e entri in lega senza digitare il codice.</p> : null}
       {error ? <p className="banner">{error}</p> : null}
-      {message ? <p className="banner ok">{message}</p> : null}
-      <div className="roster-layout">
-        <section className="panel roster-main" data-pending={pending || picks.locked}>
-          <div className="roster-main-head">
-            <h2>Per club</h2>
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cerca un club o un calciatore"
-              aria-label="Cerca un club o un calciatore"
-            />
-          </div>
-          <ClubGrid
-            clubs={clubCards}
-            locked={locked || pending}
-            busyId={picks.busyId}
-            onOpen={(clubId) => {
-              if (locked || pending) return;
-              picks.occupy(clubId, () => setOpenClubId(clubId));
-            }}
-            onRemove={removePlayer}
+      <section className="panel roster-main" data-pending={pending || picks.locked}>
+        <div className="roster-main-head">
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Cerca un club o un calciatore"
+            aria-label="Cerca un club o un calciatore"
           />
-        </section>
-        <RosterSidebar
-          report={report}
-          rules={rules}
-          selected={selected}
-          roleFocus={roleFocus}
-          onRoleFocus={setRoleFocus}
-          onOpenClub={(clubId) => {
+        </div>
+        <RoleBar report={report} rules={rules} roleFocus={roleFocus} onRoleFocus={setRoleFocus} />
+        <ClubGrid
+          clubs={clubCards}
+          locked={locked || pending}
+          busyId={picks.busyId}
+          onOpen={(clubId) => {
             if (locked || pending) return;
             picks.occupy(clubId, () => setOpenClubId(clubId));
           }}
+          onRemove={removePlayer}
         />
-      </div>
+      </section>
+      {selectedIds.length > 0 ? (
+        <button className="text-button roster-reset" type="button" disabled={pending || picks.locked || locked} aria-busy={picks.busyId === "reset"} onClick={resetRoster}>
+          Ricomincia da zero
+        </button>
+      ) : null}
       {openClub ? (
         <ClubModal
           club={openClub}
@@ -426,6 +451,7 @@ export function RosterBuilder({
           rules={rules}
           locked={locked || pending}
           busyId={picks.busyId}
+          form={playerForm}
           onToggle={togglePlayer}
           onClose={closeClub}
         />

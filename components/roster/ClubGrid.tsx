@@ -1,5 +1,5 @@
 import { TeamBadge } from "@/components/TeamBadge";
-import type { CatalogPlayer, ClubRef } from "@/lib/types";
+import { ROLE_LETTER, type CatalogPlayer, type ClubRef } from "@/lib/types";
 
 export type ClubCard = {
   club: ClubRef;
@@ -37,7 +37,7 @@ export function ClubGrid({
             <span className="club-tile-code">{busyId === club.id ? <span className="spinner" aria-hidden="true" /> : null}<TeamBadge teamName={club.shortName} /> {club.shortName}</span>
             <strong>{club.name}</strong>
             {chosen ? (
-              <span className="club-tile-player">{chosen.fullName}</span>
+              <span className="club-tile-player"><span className="role-chip" data-role={chosen.role}>{ROLE_LETTER[chosen.role]}</span>{chosen.fullName}</span>
             ) : (
               <span className="club-tile-empty">Scegli un calciatore</span>
             )}

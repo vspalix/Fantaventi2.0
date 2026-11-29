@@ -8,6 +8,7 @@ import { runScoringEngineTestSuite, withChecks, type EngineTestReport } from "@/
 import { runAnnouncementChecks } from "./test-announcements";
 import { runErrorReportChecks } from "./test-error-report";
 import { runHomeRoundChecks } from "./test-home-round";
+import { runLaunchChecks } from "./test-launch";
 import { runLeagueStartChecks } from "./test-league-start";
 import { runLineupAndPointsChecks } from "./test-lineup-and-points";
 import { runLineupSaveChecks } from "./test-lineup-save";
@@ -187,11 +188,15 @@ async function main() {
   console.log(`Admin, Calciatori: ${adminPlayers.failures.length === 0 ? "PASSED" : "FAILED"} ${adminPlayers.passed}/${adminPlayers.total}`);
   for (const failure of adminPlayers.failures) console.log(`- ${failure}`);
 
-  const total = adminPlayers.total + adminMessages.total + weekPrizes.total + savedStandings.total + matchAlerts.total + adminLeagues.total + recovery.total + dashboard.total + largeSite.total + largeLeague.total + hallOfFame.total + report.checks.length + lifecycle.total + substitutions.total + rules.total + gaps.total + schedule.total + errors.total + lineups.total + lineupSave.total + reminders.total + leagueStart.total + office.total + announcements.total + homeRound.total + outbound.total + titles.total + history.total + rivals.total;
-  const passed = adminPlayers.passed + adminMessages.passed + weekPrizes.passed + savedStandings.passed + matchAlerts.passed + adminLeagues.passed + recovery.passed + dashboard.passed + largeSite.passed + largeLeague.passed + hallOfFame.passed + report.passed + lifecycle.passedCount + substitutions.passed + rules.passed + gaps.passed + schedule.passed + errors.passed + lineups.passed + lineupSave.passed + reminders.passed + leagueStart.passed + office.passed + announcements.passed + homeRound.passed + outbound.passed + titles.passed + history.passed + rivals.passed;
+  const launch = runLaunchChecks();
+  console.log(`Nuovi iscritti e scelta dei calciatori: ${launch.failures.length === 0 ? "PASSED" : "FAILED"} ${launch.passed}/${launch.total}`);
+  for (const failure of launch.failures) console.log(`- ${failure}`);
+
+  const total = launch.total + adminPlayers.total + adminMessages.total + weekPrizes.total + savedStandings.total + matchAlerts.total + adminLeagues.total + recovery.total + dashboard.total + largeSite.total + largeLeague.total + hallOfFame.total + report.checks.length + lifecycle.total + substitutions.total + rules.total + gaps.total + schedule.total + errors.total + lineups.total + lineupSave.total + reminders.total + leagueStart.total + office.total + announcements.total + homeRound.total + outbound.total + titles.total + history.total + rivals.total;
+  const passed = launch.passed + adminPlayers.passed + adminMessages.passed + weekPrizes.passed + savedStandings.passed + matchAlerts.passed + adminLeagues.passed + recovery.passed + dashboard.passed + largeSite.passed + largeLeague.passed + hallOfFame.passed + report.passed + lifecycle.passedCount + substitutions.passed + rules.passed + gaps.passed + schedule.passed + errors.passed + lineups.passed + lineupSave.passed + reminders.passed + leagueStart.passed + office.passed + announcements.passed + homeRound.passed + outbound.passed + titles.passed + history.passed + rivals.passed;
   console.log(`Verifica complessiva: ${passed}/${total}`);
 
-  if (adminPlayers.failures.length > 0 || adminMessages.failures.length > 0 || broken.length > 0 || !lifecycle.passed || substitutions.failures.length > 0 || rules.failures.length > 0 || gaps.failures.length > 0 || schedule.failures.length > 0 || errors.failures.length > 0 || lineups.failures.length > 0 || lineupSave.failures.length > 0 || reminders.failures.length > 0 || leagueStart.failures.length > 0 || office.failures.length > 0 || announcements.failures.length > 0 || homeRound.failures.length > 0 || outbound.failures.length > 0 || titles.failures.length > 0 || history.failures.length > 0 || hallOfFame.failures.length > 0 || largeLeague.failures.length > 0 || largeSite.failures.length > 0 || rivals.failures.length > 0 || recovery.failures.length > 0 || dashboard.failures.length > 0 || adminLeagues.failures.length > 0 || matchAlerts.failures.length > 0 || savedStandings.failures.length > 0 || weekPrizes.failures.length > 0 || total < 100) process.exit(1);
+  if (launch.failures.length > 0 || adminPlayers.failures.length > 0 || adminMessages.failures.length > 0 || broken.length > 0 || !lifecycle.passed || substitutions.failures.length > 0 || rules.failures.length > 0 || gaps.failures.length > 0 || schedule.failures.length > 0 || errors.failures.length > 0 || lineups.failures.length > 0 || lineupSave.failures.length > 0 || reminders.failures.length > 0 || leagueStart.failures.length > 0 || office.failures.length > 0 || announcements.failures.length > 0 || homeRound.failures.length > 0 || outbound.failures.length > 0 || titles.failures.length > 0 || history.failures.length > 0 || hallOfFame.failures.length > 0 || largeLeague.failures.length > 0 || largeSite.failures.length > 0 || rivals.failures.length > 0 || recovery.failures.length > 0 || dashboard.failures.length > 0 || adminLeagues.failures.length > 0 || matchAlerts.failures.length > 0 || savedStandings.failures.length > 0 || weekPrizes.failures.length > 0 || total < 100) process.exit(1);
 }
 
 /**

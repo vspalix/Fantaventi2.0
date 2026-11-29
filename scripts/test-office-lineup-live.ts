@@ -245,6 +245,9 @@ export async function runOfficeLineupLiveChecks() {
     const scorers = cards.filter((card) => card.id.endsWith("FWD2"));
     check("Live: chi ha segnato ha l'icona del gol", scorers.length > 0 && scorers.every((card) => card.events.some((event) => event.kind === "goal")), JSON.stringify(scorers.map((card) => card.events)));
     check("Live: la panchina ha le sue icone", (centerB.mine?.bench ?? []).some((card) => card.events.length > 0));
+    // «B-NEW» è l'attaccante arrivato dopo la cessione.
+    const wrongRole = cards.filter((card) => !(card.id === "B-NEW" ? "FWD" : card.id.slice(2)).startsWith(card.role));
+    check("Live: ogni calciatore ha il suo ruolo, anche in panchina senza voto", cards.length > 11 && wrongRole.length === 0, wrongRole.map((card) => `${card.id} ${card.role}`).join(", "));
     check("Live: B vede i suoi punti parziali", centerB.mine?.total === score("team-B")?.provisionalTotal, `${centerB.mine?.total} / ${score("team-B")?.provisionalTotal}`);
     const centerPenalty = await loadLiveCenter(penaltyLeague, "user-B", AFTER);
     const livePenalty = new Map(centerPenalty.table.map((row) => [row.teamName, row.live]));

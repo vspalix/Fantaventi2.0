@@ -17,16 +17,15 @@ function signInMessage(message: string) {
   return message;
 }
 
-export function AuthForm() {
-  const [mode, setMode] = useState<"sign-in" | "sign-up" | "recover">("sign-in");
+export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" | "sign-up" }) {
+  const [mode, setMode] = useState<"sign-in" | "sign-up" | "recover">(initialMode);
+  const [showPassword, setShowPassword] = useState(false);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [username, setUsername] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [emailConfirm, setEmailConfirm] = useState("");
   const [password, setPassword] = useState("");
-  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [acceptRules, setAcceptRules] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -72,17 +71,7 @@ export function AuthForm() {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          firstName,
-          lastName,
-          username,
-          phone,
-          email,
-          emailConfirm,
-          password,
-          passwordConfirm,
-          acceptRules,
-        }),
+        body: JSON.stringify({ firstName, lastName, username, phone, email, password, acceptRules }),
       });
       const body = (await response.json()) as { error?: string; email?: string };
       if (!response.ok) {
@@ -167,39 +156,40 @@ export function AuthForm() {
   return (
     <form className="stack" onSubmit={(event) => void signUp(event)}>
       <h1 className="section-title">Crea l&apos;account</h1>
-      <p className="lede">Lo username è quello che vedono gli altri. Nome, telefono e email restano sul tuo profilo.</p>
-      <label>
-        Nome
-        <input value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" required />
-      </label>
-      <label>
-        Cognome
-        <input value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" required />
-      </label>
+      <p className="lede">Bastano tre cose. Lo username è il nome che vedono gli altri.</p>
       <label>
         Username
-        <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" minLength={3} maxLength={20} pattern="[A-Za-z0-9_.-]{3,20}" required />
-      </label>
-      <label>
-        Telefono
-        <input value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" inputMode="tel" required />
+        <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="nickname" autoCapitalize="none" minLength={3} maxLength={20} pattern="[A-Za-z0-9_.\-]{3,20}" title="Da 3 a 20 lettere, numeri, punti, trattini o underscore" required />
       </label>
       <label>
         Email
         <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
       </label>
       <label>
-        Ripeti l&apos;email
-        <input type="email" value={emailConfirm} onChange={(event) => setEmailConfirm(event.target.value)} autoComplete="email" required />
+        Password (almeno 8 caratteri)
+        <input type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
       </label>
-      <label>
-        Password
-        <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required />
+      <label className="check">
+        <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
+        <span>Mostra la password</span>
       </label>
-      <label>
-        Ripeti la password
-        <input type="password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} autoComplete="new-password" minLength={8} required />
-      </label>
+      <details className="optional-fields">
+        <summary>Nome e telefono (facoltativi)</summary>
+        <div className="stack">
+          <label>
+            Nome
+            <input value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" />
+          </label>
+          <label>
+            Cognome
+            <input value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" />
+          </label>
+          <label>
+            Telefono
+            <input value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" inputMode="tel" />
+          </label>
+        </div>
+      </details>
       <label className="check">
         <input type="checkbox" checked={acceptRules} onChange={(event) => setAcceptRules(event.target.checked)} required />
         <span>Accetto i <Link href="/termini">termini</Link>, l&apos;<Link href="/privacy">informativa privacy</Link> e il <Link href="/regolamento">regolamento</Link>.</span>

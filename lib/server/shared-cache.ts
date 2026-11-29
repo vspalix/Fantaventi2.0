@@ -11,6 +11,7 @@ export const SHARED_TAGS = {
   clubBadges: "shared:club-badges",
   listone: "shared:listone",
   maintenance: "shared:maintenance",
+  playerForm: "shared:player-form",
   seasons: "shared:seasons",
 } as const;
 

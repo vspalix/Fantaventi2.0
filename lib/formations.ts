@@ -79,6 +79,66 @@ export function trimToFormation(roster: RosterPlayer[], playerIds: string[], for
   });
 }
 
+/**
+ * «Schiera per me»: chi è già in campo resta, i posti vuoti vanno ai migliori secondo `score`
+ * (più alto è meglio), capitano e vice mancanti ai due più alti. Il modulo scelto resta, a meno
+ * che la rosa non permetta di riempirlo: allora si passa a quello che schiera più calciatori.
+ * A campo vuoto la panchina è ordinata per ruolo, dal migliore; altrimenti resta com'era.
+ */
+export function suggestLineup(
+  roster: RosterPlayer[],
+  current: CarriedLineup,
+  formationId: FormationId,
+  score: (playerId: string) => number,
+) {
+  const roleOf = new Map(roster.map((player) => [player.id, player.role]));
+  const kept = [...new Set(current.playerIds)].filter((id) => roleOf.has(id));
+  const ranked = roster
+    .map((player) => player.id)
+    .sort((left, right) => score(right) - score(left) || left.localeCompare(right));
+  const attempt = (formation: Formation) => {
+    const used: RoleCounts = { GK: 0, DEF: 0, MID: 0, FWD: 0 };
+    const starters: string[] = [];
+    for (const id of [...kept, ...ranked]) {
+      const role = roleOf.get(id) as PlayerRole;
+      if (starters.includes(id) || starters.length >= 11 || used[role] >= roleCap(formation, role)) continue;
+      used[role] += 1;
+      starters.push(id);
+    }
+    return {
+      formation,
+      starters,
+      kept: kept.filter((id) => starters.includes(id)).length,
+      total: starters.reduce((sum, id) => sum + score(id), 0),
+    };
+  };
+  const chosen = attempt(formationById(formationId));
+  const best = chosen.starters.length >= 11 && chosen.kept === kept.length
+    ? chosen
+    : FORMATIONS.map(attempt).sort((left, right) => (
+      right.starters.length - left.starters.length
+      || right.kept - left.kept
+      || Number(right.formation.id === formationId) - Number(left.formation.id === formationId)
+      || right.total - left.total
+    ))[0];
+  if (best.starters.length === 0) return null;
+  const onPitch = new Set(best.starters);
+  const order: Record<PlayerRole, number> = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
+  const waiting = ranked
+    .filter((id) => !onPitch.has(id))
+    .sort((left, right) => order[roleOf.get(left) as PlayerRole] - order[roleOf.get(right) as PlayerRole]);
+  const before = current.benchIds.filter((id) => roleOf.has(id) && !onPitch.has(id));
+  const benchIds = kept.length === 0 ? waiting : [...before, ...waiting.filter((id) => !before.includes(id))];
+  const byScore = [...best.starters].sort((left, right) => score(right) - score(left) || left.localeCompare(right));
+  const keptCaptain = current.captainId && onPitch.has(current.captainId) ? current.captainId : null;
+  const keptVice = current.viceId && onPitch.has(current.viceId) && current.viceId !== keptCaptain ? current.viceId : null;
+  // Il portiere porta la fascia solo se non c'è nessun altro.
+  const armed = [...byScore.filter((id) => roleOf.get(id) !== "GK"), ...byScore.filter((id) => roleOf.get(id) === "GK")];
+  const captainId = keptCaptain ?? armed.find((id) => id !== keptVice) ?? null;
+  const viceId = keptVice ?? armed.find((id) => id !== captainId) ?? null;
+  return { formationId: best.formation.id, playerIds: best.starters, benchIds, captainId, viceId };
+}
+
 export function autoLineup(roster: RosterPlayer[]) {
   const byRole: Record<PlayerRole, RosterPlayer[]> = { GK: [], DEF: [], MID: [], FWD: [] };
   const ordered = [...roster].sort((left, right) => left.id.localeCompare(right.id));

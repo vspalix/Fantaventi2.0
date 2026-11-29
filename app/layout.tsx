@@ -13,6 +13,7 @@ import { NativeBridge } from "@/components/NativeBridge";
 import { ClubBadgeProvider } from "@/components/TeamBadge";
 import { unseenAnnouncements } from "@/lib/announcements";
 import { accentInk, accentOrDefault } from "@/lib/brand";
+import { SITE_URL, socialPreview } from "@/lib/social";
 import { readBrand } from "@/lib/server/brand";
 import { loadActiveAnnouncements } from "@/lib/server/announcements";
 import { loadClubBadgeOverrides } from "@/lib/server/club-badges";
@@ -38,8 +39,11 @@ const sans = Jost({
 });
 
 export const metadata: Metadata = {
-  title: "Fantaventi",
+  metadataBase: new URL(SITE_URL),
+  title: "FantaVenti",
   description: "Fantacalcio gratuito con rose da un calciatore per club.",
+  openGraph: socialPreview("FantaVenti", "Fantacalcio gratuito tra amici: 20 calciatori, uno per ogni club di Serie A."),
+  twitter: { card: "summary_large_image" },
   applicationName: "FantaVenti",
   appleWebApp: {
     capable: true,

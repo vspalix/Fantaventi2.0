@@ -50,6 +50,10 @@ App fantasy football gratuita. Testi UI in italiano. Tema scuro in `app/globals.
 - Non mettere `/api/cron/process-matchday` in schedule. Non chiamare `refreshSerieAKickoffs` da lì.
 - Non lanciare sync di scrittura (Forza sync, `force: true`) mentre una giornata di Serie A è in corso.
 
+- Scelta dei calciatori (`lib/player-form.ts`, `lib/server/player-form.ts`, `/api/players/form`, solo con accesso): media voto, fantamedia con i bonus di stagione, ultimi 5 voti, prossima partita e indisponibili. Solo voti ufficiali delle giornate calcolate; le medie restano in memoria 10 minuti. Non vanno nel listone. «Schiera per me» (`suggestLineup`) non toglie chi è già in campo e non salva da solo. Prove: `scripts/test-launch.ts`.
+- Registrazione (`lib/registration.ts`): servono solo username, email e password; nome, cognome e telefono sono facoltativi e possono essere vuoti nel database. Un invito aperto senza accesso mostra solo nome della lega e numero di squadre (`lib/server/invite-preview.ts`).
+- Anteprima dei link: `public/og.png`, rigenerata con `npx tsx scripts/make-og-image.tsx`; l'indirizzo del sito è in `lib/social.ts`.
+
 ## Chiamate verso l'esterno
 
 - Notifiche, email e fonti esterne partono davvero solo su Vercel (`lib/outbound.ts`). Sul PC, nelle verifiche e negli script sono finte o bloccate.

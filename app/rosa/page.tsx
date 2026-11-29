@@ -13,7 +13,7 @@ import { meter } from "@/lib/server/telemetry";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 
-export default async function RosterPage() {
+export default async function RosterPage({ searchParams }: { searchParams: Promise<{ componi?: string }> }) {
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) {
     return <SetupNotice />;
   }
@@ -54,6 +54,7 @@ export default async function RosterPage() {
           checkpointNote={checkpointNote}
           leagueId={league.id}
           leagueName={league.name}
+          startEditing={(await searchParams).componi === "1"}
         />
       </section>
     );

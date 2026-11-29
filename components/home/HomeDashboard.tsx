@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CurrentRound } from "@/components/home/CurrentRound";
+import { HowToPlay } from "@/components/home/HowToPlay";
 import { LeagueOnboarding } from "@/components/home/LeagueOnboarding";
 import { Mark } from "@/components/home/Mark";
 import { TeamSettings } from "@/components/home/TeamSettings";
@@ -42,26 +43,22 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
     : roundTone === "mid"
       ? `In linea con la media di lega (${points(last.average)})`
       : `${gap > 0 ? "+" : "−"}${points(Math.abs(gap))} rispetto alla media di lega (${points(last.average)})`;
-  const crest = (
-    <Crest name={board.teamName} primary={board.teamPrimary} secondary={board.teamSecondary} logoUrl={board.teamLogoUrl} />
-  );
-
   if (!focus) {
     return (
       <section className="home-dash">
-        <article className="hero-card">
-          <div className="hero-top">
-            {crest}
-            <div className="hero-copy">
-              <p className="hero-kicker">{board.competitionName}</p>
-              <h1>{board.teamName}</h1>
-            </div>
-          </div>
+        <article className="card welcome-card">
+          <p className="hero-kicker">{board.competitionName}</p>
+          <h1>Benvenuto</h1>
+          <HowToPlay />
         </article>
         <LeagueOnboarding />
       </section>
     );
   }
+
+  const crest = (
+    <Crest name={board.teamName} primary={board.teamPrimary} secondary={board.teamSecondary} logoUrl={board.teamLogoUrl} />
+  );
 
   return (
     <section className="home-dash">
@@ -93,6 +90,7 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
         deadlineAt={board.deadlineAt}
         deadlineRound={board.deadlineRound}
         probabiliHref={board.probabiliHref}
+        needsRoster={board.needsRoster}
       />
 
       {board.promo ? (

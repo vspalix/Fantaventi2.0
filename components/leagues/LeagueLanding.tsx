@@ -8,7 +8,7 @@ import type { LeagueDetail } from "@/lib/types";
 const FORMAT = { classic: "Tutti contro tutti", h2h: "1 contro 1", hybrid: "A fasi" } as const;
 
 /** La pagina della lega: il codice per invitare e le sue sezioni. */
-export function LeagueLanding({ league, onOpen }: { league: LeagueDetail; onOpen: (tab: HubTab) => void }) {
+export function LeagueLanding({ league, needsRoster, onOpen }: { league: LeagueDetail; needsRoster: boolean; onOpen: (tab: HubTab) => void }) {
   const role = league.isOwner ? "admin di lega" : league.isManager ? "admin delegato" : null;
   const rows: { tab: HubTab; icon: string; title: string; detail: string }[] = [
     { tab: "squadre", icon: String(league.participants.length), title: "Squadre", detail: "Rose e formazioni di tutti" },
@@ -34,6 +34,13 @@ export function LeagueLanding({ league, onOpen }: { league: LeagueDetail; onOpen
           ].filter(Boolean).join(" · ")}
         </p>
       </header>
+      {needsRoster ? (
+        <section className="card stack roster-todo">
+          <h2>Primo passo: la rosa</h2>
+          <p>Scegli 20 calciatori, uno per ogni club di Serie A. Poi schieri la formazione.</p>
+          <Link className="primary" href="/rosa?componi=1">Crea la tua rosa</Link>
+        </section>
+      ) : null}
       <section className="card lega-invite">
         <div>
           <p className="small muted">Codice invito</p>

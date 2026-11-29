@@ -19,7 +19,7 @@ export default function TermsPage() {
         <h2>Niente scommesse, quote o premi in denaro</h2>
         <p>FantaVenti non accetta scommesse, non gestisce quote di iscrizione e non assegna premi in denaro o premi convertibili in denaro. I punti, i gol fantacalcio e la classifica sono solo un risultato di gioco. Nessuna vincita può essere ritirata, scambiata o trasformata in un pagamento.</p>
         <h2>Account</h2>
-        <p>Per giocare serve un account con dati veri di contatto. Puoi eliminarlo dalla pagina Account. Se sei presidente di una lega in cui giocano altre persone, prima devi trasferire quel ruolo o sciogliere la lega.</p>
+        <p>Per giocare serve un account con un'email valida e tua. Puoi eliminarlo dalla pagina Account. Se sei presidente di una lega in cui giocano altre persone, prima devi trasferire quel ruolo o sciogliere la lega.</p>
         <h2>Uso corretto</h2>
         <p>Non usare il servizio per organizzare giochi d&apos;azzardo o per raccogliere soldi tra i partecipanti. Il regolamento di gioco descrive come si calcolano i punteggi e può essere adattato da chi gestisce la lega, sempre senza introdurre denaro.</p>
         <h2>Disponibilità</h2>

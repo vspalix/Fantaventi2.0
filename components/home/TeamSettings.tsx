@@ -41,7 +41,12 @@ export function TeamSettings({ look }: { look: TeamLook }) {
 
   return (
     <>
-      <button className="hero-settings" type="button" onClick={() => setOpen(true)}>Impostazioni</button>
+      <button className="hero-settings" type="button" aria-label="Impostazioni squadra" title="Impostazioni squadra" onClick={() => setOpen(true)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2.8l1.2 2.5 2.7-.5 1 2.5 2.5 1-.5 2.7 2.3 1.5-2.3 1.5.5 2.7-2.5 1-1 2.5-2.7-.5-1.2 2.5-1.2-2.5-2.7.5-1-2.5-2.5-1 .5-2.7L2.8 12.5l2.3-1.5-.5-2.7 2.5-1 1-2.5 2.7.5z" />
+        </svg>
+      </button>
       {open ? (
         <div className="team-sheet" role="dialog" aria-label="Impostazioni squadra">
           <div className="team-sheet-card">

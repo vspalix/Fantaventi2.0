@@ -1,46 +1,13 @@
 "use client";
 
 import { useState } from "react";
-
-type Settings = {
-  votesSourceUrl: string;
-  votesProvider: string;
-  apiSportsLeagueId: number;
-  apiSportsSeason: number;
-  syncWindowPostMatchMin: number;
-  syncWindowPostMatchMax: number;
-  syncWindowEveningStart: string;
-  syncWindowEveningEnd: string;
-  syncWindowMorningStart: string;
-  syncWindowMorningEnd: string;
-  autoSyncEnabled: boolean;
-  notifyOnSyncSuccess: boolean;
-  halftimeReadEnabled: boolean;
-  ready: boolean;
-};
-
-type LogRow = {
-  id: string;
-  createdAt: string;
-  jobType: "votes" | "availability" | "kickoffs" | "reminders";
-  triggerSource: "cron" | "manual";
-  status: "success" | "skipped" | "error";
-  recordsWritten: number;
-  message: string;
-};
-
-const JOB = { votes: "Voti", availability: "Indisponibili", kickoffs: "Orari", reminders: "Promemoria" };
-const ORIGIN = { cron: "Cron", manual: "Manuale" };
-const STATUS = { success: "Ok", skipped: "Saltato", error: "Errore" };
-
-function when(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Rome" }).format(date);
-}
+import { Switch } from "@/components/admin/AdminSheet";
+import { JobLog } from "@/components/admin/JobLog";
+import { json, request, useSave } from "@/components/admin/save";
+import { BusyLabel } from "@/components/BusyLabel";
+import type { SyncLogRow, SystemSettings } from "@/lib/server/system-settings";
 
 function describe(body: Record<string, unknown>) {
-  if (typeof body.error === "string") return body.error;
   if (typeof body.reason === "string") return body.reason;
   if (Array.isArray(body.synced)) {
     const errors = Array.isArray(body.errors) ? body.errors.length : 0;
@@ -49,219 +16,158 @@ function describe(body: Record<string, unknown>) {
   return "Operazione conclusa.";
 }
 
-export function SyncDesk({ initial, initialLogs }: { initial: Settings; initialLogs: LogRow[] }) {
-  const [settings, setSettings] = useState(initial);
-  const [logs, setLogs] = useState(initialLogs);
-  const [note, setNote] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+type Flag = "autoSyncEnabled" | "halftimeReadEnabled" | "notifyOnSyncSuccess";
 
-  function patch(next: Partial<Settings>) {
-    setSettings((current) => ({ ...current, ...next }));
+const FLAGS: { key: Flag; title: string; hint: string; off?: string }[] = [
+  { key: "autoSyncEnabled", title: "Letture automatiche", hint: "Voti e indisponibili si aggiornano da soli", off: "Spegnere le letture automatiche? Voti e indisponibili non si aggiorneranno più finché non le riaccendi." },
+  { key: "halftimeReadEnabled", title: "Voti a fine primo tempo", hint: "Una lettura in più per ogni partita" },
+  { key: "notifyOnSyncSuccess", title: "Riepilogo su Telegram", hint: "A ogni lettura; errori e «giornata calcolata» arrivano sempre" },
+];
+
+export function SyncDesk({ initial, initialLogs }: { initial: SystemSettings; initialLogs: SyncLogRow[] }) {
+  const [settings, setSettings] = useState(initial);
+  const [source, setSource] = useState({ votesProvider: initial.votesProvider === "custom" ? "custom" : "fantacalcio", votesSourceUrl: initial.votesSourceUrl });
+  const [logs, setLogs] = useState(initialLogs);
+  const [result, setResult] = useState<string | null>(null);
+  const [running, setRunning] = useState<"votes" | "availability" | null>(null);
+  const { pending, run } = useSave();
+  const sourceDirty = source.votesSourceUrl !== settings.votesSourceUrl || source.votesProvider !== (settings.votesProvider === "custom" ? "custom" : "fantacalcio");
+
+  async function save(next: SystemSettings, done: string) {
+    const before = settings;
+    // L'interruttore si muove subito; se il salvataggio non riesce torna indietro.
+    setSettings(next);
+    const ok = await run(async () => {
+      const body = await request<{ settings?: SystemSettings; notice?: string | null }>("/api/admin/sync-settings", json(next));
+      if (!body.settings) throw new Error("Salvataggio non riuscito.");
+      setSettings(body.settings);
+      return body.notice || done;
+    });
+    if (!ok) setSettings(before);
   }
 
   async function reloadLogs() {
-    const response = await fetch("/api/admin/sync-settings");
-    const body = await response.json() as { logs?: LogRow[]; error?: string };
-    if (!response.ok) throw new Error(body.error ?? "Log non disponibili.");
-    setLogs(body.logs ?? []);
+    setLogs((await request<{ logs?: SyncLogRow[] }>("/api/admin/sync-settings")).logs ?? []);
   }
 
-  async function save() {
-    setBusy(true);
-    setError(null);
-    setNote(null);
-    try {
-      const response = await fetch("/api/admin/sync-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-      });
-      const body = await response.json() as { settings?: Settings; notice?: string | null; error?: string };
-      if (!response.ok || !body.settings) throw new Error(body.error ?? "Salvataggio non riuscito.");
-      setSettings(body.settings);
-      setNote(body.notice || "Configurazione salvata.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Salvataggio non riuscito.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function sendTestAlert() {
-    setBusy(true);
-    setError(null);
-    setNote(null);
-    setResult(null);
-    try {
-      const response = await fetch("/api/admin/telegram-test", { method: "POST" });
-      const body = await response.json() as { ok?: boolean; error?: string; warning?: string | null };
-      if (!response.ok || !body.ok) throw new Error(body.error ?? "Messaggio di prova non inviato.");
-      setNote(body.warning ? `Messaggio di prova inviato. ${body.warning}` : "Messaggio di prova inviato su Telegram.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Messaggio di prova non inviato.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function sendErrorTest() {
-    setBusy(true);
-    setError(null);
-    setNote(null);
-    setResult(null);
-    try {
-      const response = await fetch("/api/admin/telegram-test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "error" }),
-      });
-      const body = await response.json() as { ok?: boolean; outcome?: string; error?: string };
-      if (!response.ok || !body.ok) throw new Error(body.error ?? "Avviso di prova non inviato.");
-      setNote(body.outcome === "grouped"
-        ? "Nessun nuovo messaggio: un avviso di prova è già partito nell'ultima ora."
-        : "Avviso di errore finto inviato su Telegram.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Avviso di prova non inviato.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function force(kind: "votes" | "availability") {
+  function force(kind: "votes" | "availability") {
     const label = kind === "votes" ? "i voti" : "gli indisponibili";
-    if (!window.confirm(`Forzare adesso la sincronizzazione di ${label}? Parte subito e contatta la fonte, anche fuori orario.`)) return;
-    setBusy(true);
-    setError(null);
+    if (!window.confirm(`Leggere adesso ${label}? Parte subito e contatta la fonte, anche fuori orario.`)) return;
+    setRunning(kind);
     setResult(null);
-    try {
-      const path = kind === "votes" ? "/api/cron/sync-match-votes" : "/api/cron/sync-availability";
-      const response = await fetch(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ force: true }),
-      });
-      const body = await response.json() as Record<string, unknown>;
-      if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Sync non riuscito.");
-      setResult(describe(body));
+    void run(async () => {
+      const body = await request<Record<string, unknown>>(kind === "votes" ? "/api/cron/sync-match-votes" : "/api/cron/sync-availability", json({ force: true }));
+      const text = describe(body);
+      setResult(text);
       await reloadLogs();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Sync non riuscito.");
-    } finally {
-      setBusy(false);
-    }
+      return text;
+    }).finally(() => setRunning(null));
+  }
+
+  function telegram(kind: "alert" | "error") {
+    void run(async () => {
+      const body = await request<{ ok?: boolean; outcome?: string; warning?: string | null; error?: string }>(
+        "/api/admin/telegram-test",
+        kind === "error" ? json({ kind: "error" }) : { method: "POST" },
+      );
+      if (!body.ok) throw new Error(body.error ?? "Messaggio di prova non inviato.");
+      if (kind === "error") return body.outcome === "grouped" ? "Un avviso di prova è già partito nell'ultima ora." : "Avviso di errore finto inviato su Telegram.";
+      return body.warning ? `Messaggio di prova inviato. ${body.warning}` : "Messaggio di prova inviato su Telegram.";
+    });
   }
 
   return (
-    <div className="stack">
-      {!settings.ready ? <p className="banner">Esegui supabase/system_settings.sql nell&apos;editor SQL.</p> : null}
-      {error ? <p className="banner">{error}</p> : null}
-      {note ? <p className="banner ok">{note}</p> : null}
-      {result ? <p className="banner ok">{result}</p> : null}
+    <div className="db gd adm">
+      {!settings.ready ? <p className="gd-message" data-tone="bad">Le letture non si possono configurare: manca una modifica al database.</p> : null}
 
-      <section className="card stack">
-        <h2>Sincronizzazione automatica</h2>
-        <label className="check-line">
-          <input
-            type="checkbox"
-            checked={settings.autoSyncEnabled}
-            onChange={(event) => patch({ autoSyncEnabled: event.target.checked })}
-          />
-          Attiva i giri automatici di voti e indisponibili
-        </label>
-        <label className="check-line">
-          <input
-            type="checkbox"
-            checked={settings.notifyOnSyncSuccess}
-            onChange={(event) => patch({ notifyOnSyncSuccess: event.target.checked })}
-          />
-          Telegram in modalità test: voti inseriti a ogni lettura e orari cambiati. Errori e «giornata calcolata» arrivano sempre
-        </label>
-      </section>
-
-      <section className="card stack">
-        <h2>Sorgente voti</h2>
-        <label>
-          Provider
-          <select value={settings.votesProvider === "custom" ? "custom" : "fantacalcio"} onChange={(event) => patch({ votesProvider: event.target.value })}>
-            <option value="fantacalcio">Fantacalcio</option>
-            <option value="custom">Custom URL</option>
-          </select>
-        </label>
-        <label>
-          URL base
-          <input value={settings.votesSourceUrl} onChange={(event) => patch({ votesSourceUrl: event.target.value })} inputMode="url" />
-        </label>
-        <p className="small muted">Alla base si aggiungono stagione e numero di giornata, per esempio /2026-27/11.</p>
-      </section>
-
-      <section className="card stack">
-        <h2>Sorgente indisponibili</h2>
-        <label>
-          Provider
-          <select value="api-sports">
-            <option value="api-sports">API-Sports</option>
-          </select>
-        </label>
-        <div className="row">
-          <label>League ID<input type="number" value={settings.apiSportsLeagueId} onChange={(event) => patch({ apiSportsLeagueId: Number(event.target.value) })} /></label>
-          <label>Stagione<input type="number" value={settings.apiSportsSeason} onChange={(event) => patch({ apiSportsSeason: Number(event.target.value) })} /></label>
-        </div>
-      </section>
-
-      <section className="card stack">
-        <h2>Letture dei voti</h2>
-        <label className="check-line">
-          <input
-            type="checkbox"
-            checked={settings.halftimeReadEnabled}
-            onChange={(event) => patch({ halftimeReadEnabled: event.target.checked })}
-          />
-          Leggi anche a fine primo tempo
-        </label>
-        <p className="small muted">
-          Fine primo tempo: 50 minuti dopo il calcio d&apos;inizio. Fine partita: 120 minuti dopo. Dopo l&apos;ultima partita del turno:
-          alle 08:00 del giorno seguente, poi il calcolo (dalla giornata 12) solo con voti completi.
-          Le partite in contemporanea condividono la lettura. Ogni lettura ha un solo nuovo tentativo, poi arriva un avviso Telegram.
-          Orari di Roma. Il calendario si rilegge ogni giorno alle 08:00.
-        </p>
-        <button className="primary" type="button" disabled={busy || !settings.ready} onClick={() => void save()}>Salva configurazione</button>
-      </section>
-
-      <section className="card stack">
-        <h2>Controllo manuale</h2>
-        <p className="small muted">Parte subito, anche fuori orario. Scrive i voti ufficiali e calcola solo dalle 08:00 successive al turno e con voti completi.</p>
-        <div className="row">
-          <button className="ghost" type="button" disabled={busy} onClick={() => void force("votes")}>Forza sync voti ora</button>
-          <button className="ghost" type="button" disabled={busy} onClick={() => void force("availability")}>Forza sync indisponibili ora</button>
-        </div>
-        <p className="small muted">Con la modalità test accesa, Telegram manda un riepilogo anche quando voti, indisponibili o orari cambiano davvero. Gli errori arrivano comunque. I giri saltati e quelli senza variazioni restano muti.</p>
-        <p><a href="/admin/laboratorio/diagnostica">Apri la diagnostica</a></p>
-        <button className="ghost" type="button" disabled={busy} onClick={() => void sendTestAlert()}>Invia Test Alert</button>
-        <button className="ghost" type="button" disabled={busy} onClick={() => void sendErrorTest()}>Prova un avviso di errore</button>
-        <p className="small muted">La prova non tocca il database: simula un errore con dati inventati. Parte al massimo un avviso all&apos;ora.</p>
-      </section>
-
-      <section className="card stack">
-        <div className="row">
-          <h2>Storico sincronizzazioni</h2>
-          <button className="ghost" type="button" disabled={busy} onClick={() => void reloadLogs().catch((cause) => setError(cause instanceof Error ? cause.message : "Log non disponibili."))}>Aggiorna log</button>
-        </div>
-        {logs.length === 0 ? <p className="small muted">Nessun giro registrato.</p> : null}
-        <ul className="sync-log">
-          {logs.map((row) => (
-            <li key={row.id}>
-              <div className="row">
-                <span className="sync-badge" data-status={row.status}>{STATUS[row.status]}</span>
-                <strong>{JOB[row.jobType]}</strong>
-                <span className="small muted">{ORIGIN[row.triggerSource]}</span>
-                <span className="small muted">{when(row.createdAt)}</span>
-              </div>
-              <p className="small">{row.message || "Nessun dettaglio."}{row.recordsWritten ? ` · ${row.recordsWritten} record` : ""}</p>
+      <section className="sa-card db-panel" aria-label="Automatico">
+        <ul className="gd-list">
+          {FLAGS.map((flag) => (
+            <li className="adm-row" key={flag.key}>
+              <span className="gd-teams"><strong>{flag.title}</strong><small>{flag.hint}</small></span>
+              <Switch
+                label={flag.title}
+                checked={settings[flag.key]}
+                disabled={!settings.ready || pending}
+                onChange={(value) => {
+                  if (!value && flag.off && !window.confirm(flag.off)) return;
+                  void save({ ...settings, [flag.key]: value }, `${flag.title}: ${value ? "sì" : "no"}.`);
+                }}
+              />
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="sa-card db-panel" aria-label="Leggi adesso">
+        <header><h2 className="sa-cap">Leggi adesso</h2></header>
+        <div className="gd-actions">
+          <button className="sa-btn sa-btn-gold" type="button" disabled={pending} aria-busy={running === "votes"} onClick={() => force("votes")}>
+            <BusyLabel pending={running === "votes"} idle="Voti" busy="Leggo…" />
+          </button>
+          <button className="sa-btn sa-btn-line" type="button" disabled={pending} aria-busy={running === "availability"} onClick={() => force("availability")}>
+            <BusyLabel pending={running === "availability"} idle="Indisponibili" busy="Leggo…" />
+          </button>
+        </div>
+        {result ? <p className="gd-message" data-tone="ok" role="status">{result}</p> : null}
+        <p className="db-note">I voti diventano ufficiali, e la giornata si calcola, solo dalle 08:00 dopo il turno e con voti completi.</p>
+      </section>
+
+      <JobLog rows={logs} />
+
+      <section className="sa-card db-panel" aria-label="Quando si legge">
+        <details className="adm-fold">
+          <summary>Quando si legge</summary>
+          <div>
+            <dl className="db-facts">
+              <div><dt>Fine primo tempo</dt><dd>50 minuti dopo il via</dd></div>
+              <div><dt>Fine partita</dt><dd>120 minuti dopo il via</dd></div>
+              <div><dt>Voti ufficiali</dt><dd>08:00 del giorno dopo</dd></div>
+              <div><dt>Calendario</dt><dd>ogni giorno alle 08:00</dd></div>
+            </dl>
+            <p className="db-note">Orari di Roma. Partite in contemporanea condividono la lettura; ogni lettura ha un solo nuovo tentativo, poi arriva un avviso su Telegram.</p>
+          </div>
+        </details>
+      </section>
+
+      <section className="sa-card db-panel" aria-label="Fonte dei voti">
+        <details className="adm-fold">
+          <summary>Fonte dei voti</summary>
+          <div>
+            <label className="adm-field">
+              <span>Fonte</span>
+              <select value={source.votesProvider} onChange={(event) => setSource({ ...source, votesProvider: event.target.value })}>
+                <option value="fantacalcio">Fantacalcio</option>
+                <option value="custom">Altro indirizzo</option>
+              </select>
+            </label>
+            <label className="adm-field"><span>Indirizzo di base (si aggiungono stagione e giornata)</span><input value={source.votesSourceUrl} inputMode="url" onChange={(event) => setSource({ ...source, votesSourceUrl: event.target.value })} /></label>
+            {sourceDirty ? (
+              <button
+                className="sa-btn sa-btn-gold"
+                type="button"
+                disabled={!settings.ready || pending}
+                onClick={() => {
+                  if (window.confirm("Cambiare la fonte dei voti? Da adesso le letture usano questo indirizzo.")) void save({ ...settings, ...source }, "Fonte salvata.");
+                }}
+              >
+                Salva la fonte
+              </button>
+            ) : null}
+            <p className="db-note">La fonte degli indisponibili si cambia in «Calciatori».</p>
+          </div>
+        </details>
+      </section>
+
+      <section className="sa-card db-panel" aria-label="Prove Telegram">
+        <details className="adm-fold">
+          <summary>Prove Telegram</summary>
+          <div>
+            <button className="sa-btn sa-btn-dark" type="button" disabled={pending} onClick={() => telegram("alert")}>Invia un messaggio di prova</button>
+            <button className="sa-btn sa-btn-dark" type="button" disabled={pending} onClick={() => telegram("error")}>Prova un avviso di errore</button>
+            <p className="db-note">Non toccano il database. L&apos;avviso di errore parte al massimo una volta all&apos;ora.</p>
+          </div>
+        </details>
       </section>
     </div>
   );

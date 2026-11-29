@@ -12,22 +12,19 @@ export default async function SyncSettingsPage() {
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
 
   try {
-    const [settings, logs] = await Promise.all([readSystemSettings(), readSyncLogs(20)]);
+    const [settings, logs] = await Promise.all([readSystemSettings(), readSyncLogs(30)]);
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Letture e sveglie</h1>
-          <p className="lede">Fonti, letture dei voti e storico dei giri automatici. Vale per tutta la piattaforma.</p>
+      <section className="sa-page db-page">
+        <header className="sa-page-head">
+          <h1 className="sa-title">Letture e sveglie</h1>
         </header>
         <SyncDesk initial={settings} initialLogs={logs} />
       </section>
     );
   } catch (error) {
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Letture e sveglie</h1>
-        </header>
+      <section className="sa-page db-page">
+        <h1 className="sa-title">Letture e sveglie</h1>
         <p className="banner">{publicError("Admin: Letture e sveglie", error).message}</p>
       </section>
     );

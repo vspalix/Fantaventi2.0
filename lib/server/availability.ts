@@ -110,15 +110,17 @@ export async function saveAvailabilitySettings(patch: Partial<AvailabilitySettin
   if (!current.ready) throw httpError("Manca la tabella. Esegui player_availability.sql nell'editor SQL.", 503);
   const next = asSettings({ ...current.settings, ...patch, unmatched: current.settings.unmatched, aliases: patch.aliases ?? current.settings.aliases, lastSyncAt: current.settings.lastSyncAt, lastSyncNote: current.settings.lastSyncNote });
   await writeSettings(next);
-  await rememberProvider(next.provider);
+  await rememberSource(next);
   return next;
 }
 
-async function rememberProvider(provider: AvailabilitySettings["provider"]) {
+async function rememberSource({ provider, leagueId, season }: AvailabilitySettings) {
   const stored = provider === "api-football" ? "api-sports" : provider;
   const admin = createAdminSupabase();
   const saved = await admin.from("system_settings").update({
     availability_provider: stored,
+    api_sports_league_id: leagueId,
+    api_sports_season: season,
     updated_at: new Date().toISOString(),
   }).eq("id", 1);
   if (saved.error && !missing(saved.error.message)) throw new Error(saved.error.message);

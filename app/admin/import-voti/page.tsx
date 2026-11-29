@@ -1,6 +1,8 @@
 import { checkAdminPage } from "@/components/admin/AdminGate";
 import { ImportVoti } from "@/components/admin/ImportVoti";
 import { SetupNotice } from "@/components/SetupNotice";
+import { publicError } from "@/lib/server/api-error";
+import { loadImportOptions } from "@/lib/server/import-quotations";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 
@@ -9,16 +11,22 @@ export default async function ImportVotiPage() {
   if (!gate.ok) return gate.screen;
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
 
-  return (
-    <section className="stack">
-      <header>
-        <h1 className="section-title">Voti</h1>
-        <p className="lede">
-          Un file parziale aggiorna solo i calciatori già a voto e rilancia il punteggio provvisorio.
-          A giornata final il caricamento si ferma.
-        </p>
-      </header>
-      <ImportVoti />
-    </section>
-  );
+  try {
+    const options = await loadImportOptions(gate.user.id);
+    return (
+      <section className="sa-page db-page">
+        <header className="sa-page-head">
+          <h1 className="sa-title">Voti</h1>
+        </header>
+        <ImportVoti options={{ gameweeks: options.gameweeks, voteProviders: options.voteProviders, activeSeasonId: options.activeSeasonId }} />
+      </section>
+    );
+  } catch (error) {
+    return (
+      <section className="sa-page db-page">
+        <h1 className="sa-title">Voti</h1>
+        <p className="banner">{publicError("Admin: Voti", error).message}</p>
+      </section>
+    );
+  }
 }

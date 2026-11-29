@@ -1,191 +1,134 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Switch } from "@/components/admin/AdminSheet";
 import { LoadedVotes } from "@/components/admin/LoadedVotes";
+import { request, useSave } from "@/components/admin/save";
+import { BusyLabel } from "@/components/BusyLabel";
+import { pickCurrentWeek, weekStatusLabel } from "@/lib/admin-matchday";
 
-type Provider = { id: string; label: string };
-type Gameweek = { id: string; number: number; status: string; seasonId: string };
-type Season = { id: string; code: string };
+export type VoteOptions = {
+  gameweeks: { id: string; number: number; status: string; seasonId: string }[];
+  voteProviders: { id: string; label: string }[];
+  activeSeasonId: string | null;
+};
 
 type Result = {
   gameweekNumber: number;
-  payloadHash: string;
   rated: number;
-  skippedWithoutVote: number;
-  unknown: number;
-  provisionalTeams: number;
-  officialRecalculated: boolean;
+  skippedWithoutVote?: number;
+  unknown?: number;
+  provisionalTeams?: number;
+  officialRecalculated?: boolean;
+  officialSkipped?: boolean;
 };
 
-export function ImportVoti() {
-  const [seasons, setSeasons] = useState<Season[]>([]);
-  const [gameweeks, setGameweeks] = useState<Gameweek[]>([]);
-  const [providers, setProviders] = useState<Provider[]>([]);
-  const [provider, setProvider] = useState("");
-  const [seasonId, setSeasonId] = useState("");
-  const [gameweekId, setGameweekId] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** I file `.json` e `.csv` sono quelli di emergenza: chiudono le partite e fanno partire il calcolo. */
+const isEmergency = (name: string) => /\.(json|csv)$/i.test(name);
+
+export function ImportVoti({ options }: { options: VoteOptions }) {
+  // La stagione in corso, se è tra quelle dell'admin; altrimenti la prima.
+  const season = options.gameweeks.some((week) => week.seasonId === options.activeSeasonId)
+    ? options.activeSeasonId
+    : options.gameweeks[0]?.seasonId;
+  const weeks = options.gameweeks.filter((week) => week.seasonId === season).sort((left, right) => left.number - right.number);
+  const [weekId, setWeekId] = useState(() => pickCurrentWeek(weeks)?.id ?? "");
+  const [provider, setProvider] = useState(options.voteProviders[0]?.id ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [replace, setReplace] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [reloadToken, setReloadToken] = useState(0);
+  const [stamp, setStamp] = useState(0);
+  const { pending, run } = useSave();
+  const index = weeks.findIndex((week) => week.id === weekId);
+  const week = weeks[index] ?? null;
 
-  useEffect(() => {
-    void fetch("/api/admin/import-options")
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error ?? "Opzioni non disponibili.");
-        const nextSeasons = (body.seasons ?? []) as Season[];
-        const nextWeeks = (body.gameweeks ?? []) as Gameweek[];
-        setSeasons(nextSeasons);
-        setGameweeks(nextWeeks);
-        const nextProviders = (body.voteProviders ?? []) as Provider[];
-        setProviders(nextProviders);
-        setProvider(nextProviders[0]?.id ?? "");
-        const season = nextSeasons[0]?.id ?? "";
-        setSeasonId(season);
-        const week = nextWeeks.find((item) => item.seasonId === season);
-        setGameweekId(week?.id ?? "");
-      })
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Opzioni non disponibili."));
-  }, []);
+  if (!week) return <p className="gd-message" data-tone="bad">Crea prima una lega della stagione: i voti si caricano da lì.</p>;
+  const final = week.status === "final";
+  const emergency = file ? isEmergency(file.name) : false;
 
-  const weeks = gameweeks.filter((gameweek) => gameweek.seasonId === seasonId);
+  function choose(id: string) {
+    setWeekId(id);
+    setResult(null);
+  }
+
+  function start() {
+    if (!file || !week) return;
+    const effect = emergency
+      ? "È un file di emergenza: le partite della giornata risultano chiuse e parte il calcolo."
+      : week.status === "scored" ? "La giornata è già calcolata: i punteggi vengono ricalcolati." : "I punteggi provvisori vengono aggiornati.";
+    if (!window.confirm(`Caricare «${file.name}» nella giornata ${week.number}? ${effect}`)) return;
+    setResult(null);
+    void run(async () => {
+      const data = new FormData();
+      data.set("gameweekId", week.id);
+      data.set("provider", emergency ? "emergency-votes" : provider);
+      if (replace && !emergency) data.set("replace", "1");
+      data.set("file", file);
+      const body = await request<Result>("/api/admin/import-votes", { method: "POST", body: data });
+      setResult(body);
+      setFile(null);
+      setStamp((value) => value + 1);
+      return `Giornata ${body.gameweekNumber}: ${body.rated} voti scritti.`;
+    });
+  }
+
+  const recalculated = result ? result.officialRecalculated || result.officialSkipped === false : false;
 
   return (
-    <div className="stack">
-    <form
-      className="card stack"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const data = new FormData(form);
-        setPending(true);
-        setError(null);
-        setResult(null);
-        try {
-          const response = await fetch("/api/admin/import-votes", { method: "POST", body: data });
-          const body = await response.json();
-          if (!response.ok) throw new Error(body.error ?? "Import non riuscito.");
-          setResult(body as Result);
-          setReloadToken((token) => token + 1);
-          form.reset();
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : "Import non riuscito.");
-        } finally {
-          setPending(false);
-        }
-      }}
-    >
-      <h2>Voti di giornata</h2>
-      <p>
-        La fonte scelta normalizza voti, bonus e malus e sovrascrive i voti degli stessi calciatori.
-        Se la giornata è già calcolata, il totale ufficiale viene ricalcolato. Con la sostituzione
-        puoi ricaricare anche lo stesso file.
-      </p>
-      <label>
-        Fonte
-        <select name="provider" value={provider} onChange={(event) => setProvider(event.target.value)}>
-          {providers.map((item) => (
-            <option key={item.id} value={item.id}>{item.label}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Stagione
-        <select
-          value={seasonId}
-          onChange={(event) => {
-            const next = event.target.value;
-            setSeasonId(next);
-            const week = gameweeks.find((item) => item.seasonId === next);
-            setGameweekId(week?.id ?? "");
-          }}
-        >
-          {seasons.map((season) => (
-            <option key={season.id} value={season.id}>{season.code}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Giornata
-        <select name="gameweekId" value={gameweekId} onChange={(event) => setGameweekId(event.target.value)}>
-          {weeks.map((gameweek) => (
-            <option key={gameweek.id} value={gameweek.id}>
-              Giornata {gameweek.number} · {gameweek.status}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        File .xlsx
-        <input name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
-      </label>
-      <label className="row">
-        <input name="replace" type="checkbox" value="1" />
-        Sostituisci i voti già caricati per questa giornata
-      </label>
-      <button className="primary" type="submit" disabled={pending || !gameweekId}>
-        {pending ? "Importo i voti e calcolo il live…" : "Importa voti"}
-      </button>
-      {error ? <p className="banner">{error}</p> : null}
-      {result ? (
-        <p className="banner ok">
-          Giornata {result.gameweekNumber}: {result.rated} voti scritti, {result.skippedWithoutVote} senza voto lasciati invariati,
-          {" "}{result.unknown} codici sconosciuti, {result.provisionalTeams} squadre ricalcolate in live.
-          {result.officialRecalculated ? " Totale ufficiale ricalcolato: la giornata è in appello." : ""}
-          Hash {result.payloadHash.slice(0, 12)}.
-        </p>
-      ) : null}
-    </form>
-    <form
-      className="card stack"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const data = new FormData(form);
-        data.set("provider", "emergency-votes");
-        data.set("gameweekId", gameweekId);
-        setPending(true);
-        setError(null);
-        setResult(null);
-        try {
-          const response = await fetch("/api/admin/import-votes", { method: "POST", body: data });
-          const body = await response.json();
-          if (!response.ok) throw new Error(body.error ?? "File di emergenza rifiutato.");
-          setResult({
-            gameweekNumber: body.gameweekNumber,
-            payloadHash: body.payloadHash,
-            rated: body.rated,
-            skippedWithoutVote: 0,
-            unknown: 0,
-            provisionalTeams: 0,
-            officialRecalculated: body.officialSkipped === false,
-          });
-          setReloadToken((token) => token + 1);
-          form.reset();
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : "File di emergenza rifiutato.");
-        } finally {
-          setPending(false);
-        }
-      }}
-    >
-      <h2>File di emergenza</h2>
-      <p>
-        Se la fonte voti va in timeout o risponde male, carica il JSON o il CSV ufficiale della giornata già scelta sopra.
-        Una riga non valida blocca tutto il file. Dopo il salvataggio le partite di quella giornata risultano chiuse e il calcolo parte.
-      </p>
-      <label>
-        File .json o .csv
-        <input name="file" type="file" accept=".json,.csv,application/json,text/csv" required />
-      </label>
-      <button className="primary" type="submit" disabled={pending || !gameweekId}>
-        {pending ? "Controllo il file…" : "Carica e calcola"}
-      </button>
-    </form>
-    <article className="card">
-      <LoadedVotes gameweekId={gameweekId} reloadToken={reloadToken} />
-    </article>
+    <div className="db gd adm">
+      <div className="gd-week">
+        <button type="button" aria-label="Giornata precedente" disabled={index <= 0} onClick={() => choose(weeks[index - 1].id)}>‹</button>
+        <span className="adl-week"><strong>Giornata {week.number}</strong><small>{weekStatusLabel(week.status, false)}</small></span>
+        <button type="button" aria-label="Giornata successiva" disabled={index >= weeks.length - 1} onClick={() => choose(weeks[index + 1].id)}>›</button>
+      </div>
+
+      <section className="sa-card db-panel" aria-label="Carica un file di voti">
+        <header><h2 className="sa-cap">Carica un file</h2></header>
+        {final ? <p className="sa-muted">La giornata è chiusa: i voti non si cambiano più. Un punteggio si corregge da «Leghe».</p> : (
+          <>
+            <label className="adm-field">
+              <span>Excel dei voti, oppure CSV o JSON di emergenza</span>
+              <input
+                key={stamp}
+                type="file"
+                accept=".xlsx,.json,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json,text/csv"
+                disabled={pending}
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            {!emergency && options.voteProviders.length > 1 ? (
+              <label className="adm-field">
+                <span>Fonte del file</span>
+                <select value={provider} onChange={(event) => setProvider(event.target.value)}>
+                  {options.voteProviders.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              </label>
+            ) : null}
+            {!emergency ? (
+              <label className="adm-row">
+                <span className="gd-teams"><strong>Sostituisci i voti già caricati</strong><small>Serve per ricaricare lo stesso file</small></span>
+                <Switch label="Sostituisci i voti già caricati" checked={replace} onChange={setReplace} />
+              </label>
+            ) : <p className="gd-message adm-warning">File di emergenza: chiude le partite della giornata e calcola. Una riga sbagliata lo blocca tutto.</p>}
+            <button className="sa-btn sa-btn-gold" type="button" disabled={pending || !file} aria-busy={pending} onClick={start}>
+              <BusyLabel pending={pending} idle="Carica i voti" busy="Carico…" />
+            </button>
+          </>
+        )}
+        {result ? (
+          <p className="gd-message" data-tone="ok" role="status">
+            Giornata {result.gameweekNumber}: {result.rated} voti scritti
+            {result.skippedWithoutVote ? `, ${result.skippedWithoutVote} senza voto lasciati com'erano` : ""}
+            {result.unknown ? `, ${result.unknown} codici sconosciuti` : ""}.
+            {recalculated ? " Punteggi ricalcolati." : ""}
+          </p>
+        ) : null}
+      </section>
+
+      <section className="sa-card db-panel" aria-label="Voti caricati">
+        <header><h2 className="sa-cap">Voti caricati</h2></header>
+        <LoadedVotes gameweekId={week.id} reloadToken={stamp} embedded />
+      </section>
     </div>
   );
 }

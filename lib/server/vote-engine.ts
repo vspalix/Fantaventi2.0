@@ -308,7 +308,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
     const errors = report.errors.filter((item) => item.gameweekNumber === (week?.number ?? null)).map((item) => item.message);
     const waiting = report.waiting.filter((item) => task.matchIds.includes(item.matchId)).map((item) => item.reason);
     const detail = [...new Set([...errors, ...waiting])].slice(0, 5).join("; ");
-    const effect = task.kind === "morning" ? " La giornata non viene calcolata: controlla e usa «Forza sync voti ora»." : "";
+    const effect = task.kind === "morning" ? " La giornata non viene calcolata: controlla e usa «Letture e sveglie», «Leggi adesso: Voti»." : "";
     await alertOnce(task, `${subject}: ${reason}.${matches ? ` Partite: ${matches}.` : ""}${detail ? ` ${detail}.` : ""}${effect}`);
   }
 

@@ -8,7 +8,6 @@ type Case = { name: string; pass: boolean; detail: string };
 
 /** Dove sta il titolo, quando non è scritto nella pagina stessa. */
 const TITLE_ELSEWHERE: Record<string, string> = {
-  "/admin/laboratorio/colori": "components/admin/BadgeDesk.tsx",
 };
 
 /** Voci del menu del giocatore e file con il titolo della pagina che aprono. */

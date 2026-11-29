@@ -1,60 +1,61 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Switch } from "@/components/admin/AdminSheet";
+import { json, request, useSave } from "@/components/admin/save";
+import { readableError } from "@/lib/feedback";
 
+type State = { enabled: boolean; message: string };
+
+/** Sola lettura per tutti: l'interruttore chiede conferma, perché blocca formazioni e rose. */
 export function MaintenanceSwitch() {
-  const [enabled, setEnabled] = useState(false);
+  const [saved, setSaved] = useState<State | null>(null);
   const [message, setMessage] = useState("");
-  const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const { pending, run } = useSave();
 
   useEffect(() => {
-    void fetch("/api/admin/maintenance")
-      .then(async (response) => {
-        const body = (await response.json()) as { enabled?: boolean; message?: string; error?: string };
-        if (!response.ok) throw new Error(body.error ?? "Interruttore non disponibile.");
-        setEnabled(Boolean(body.enabled));
+    void request<State>("/api/admin/maintenance")
+      .then((body) => {
+        setSaved({ enabled: Boolean(body.enabled), message: body.message ?? "" });
         setMessage(body.message ?? "");
       })
-      .catch((reason) => setError(reason instanceof Error ? reason.message : "Interruttore non disponibile."));
+      .catch((reason) => setError(readableError(reason, "Interruttore non disponibile.")));
   }, []);
 
-  async function save(next: boolean) {
-    setPending(true);
-    setError(null);
-    setNote(null);
-    try {
-      const response = await fetch("/api/admin/maintenance", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: next, message }),
-      });
-      const body = (await response.json()) as { enabled?: boolean; message?: string; error?: string };
-      if (!response.ok) throw new Error(body.error ?? "Salvataggio non riuscito.");
-      setEnabled(Boolean(body.enabled));
+  async function save(enabled: boolean) {
+    await run(async () => {
+      const body = await request<State>("/api/admin/maintenance", json({ enabled, message }));
+      setSaved({ enabled: Boolean(body.enabled), message: body.message ?? message });
       setMessage(body.message ?? message);
-      setNote(body.enabled ? "Gli utenti non possono più inviare formazioni né cambiare rosa." : "Scritture di nuovo aperte.");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Salvataggio non riuscito.");
-    } finally {
-      setPending(false);
-    }
+      return body.enabled ? "Sito in sola lettura." : "Formazioni e rose di nuovo aperte.";
+    });
   }
 
   return (
-    <section className="card stack">
-      <h2>Manutenzione</h2>
-      <p className="small muted">Durante il calcolo della domenica chiudi le scritture. La consultazione resta aperta.</p>
-      <label>
-        Messaggio
-        <textarea rows={2} value={message} onChange={(event) => setMessage(event.target.value)} />
-      </label>
-      <button className={enabled ? "ghost" : "primary"} type="button" disabled={pending} onClick={() => void save(!enabled)}>
-        {enabled ? "Riapri formazioni e mercati" : "Attiva sola lettura"}
-      </button>
-      {error ? <p className="banner">{error}</p> : null}
-      {note ? <p className="banner ok">{note}</p> : null}
+    <section className="sa-card db-panel" aria-label="Manutenzione">
+      {error ? <p className="gd-message" data-tone="bad" role="alert">{error}</p> : null}
+      <div className="adm-row">
+        <span className="gd-teams">
+          <strong className={saved?.enabled ? "sa-warn" : undefined}>{saved?.enabled ? "Manutenzione accesa" : "Manutenzione"}</strong>
+          <small>{saved?.enabled ? "Nessuno può inviare formazioni o cambiare rosa" : "Mette il sito in sola lettura"}</small>
+        </span>
+        <Switch
+          label="Manutenzione"
+          checked={saved?.enabled ?? false}
+          disabled={!saved || pending}
+          onChange={(enabled) => {
+            const question = enabled
+              ? "Mettere il sito in sola lettura? Nessuno potrà inviare formazioni o cambiare rosa finché non la spegni."
+              : "Riaprire formazioni e rose?";
+            if (window.confirm(question)) void save(enabled);
+          }}
+        />
+      </div>
+      <label className="adm-field"><span>Messaggio mostrato a chi usa l&apos;app</span><textarea rows={2} value={message} disabled={!saved} onChange={(event) => setMessage(event.target.value)} /></label>
+      {saved && message !== saved.message ? (
+        <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save(saved.enabled)}>Salva il messaggio</button>
+      ) : null}
     </section>
   );
 }

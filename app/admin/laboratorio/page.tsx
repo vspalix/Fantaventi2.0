@@ -1,8 +1,5 @@
 import { checkAdminPage } from "@/components/admin/AdminGate";
-import { SandboxDesk } from "@/components/admin/SandboxDesk";
-import { ChaosDesk } from "@/components/admin/ChaosDesk";
-import { MaintenanceSwitch } from "@/components/admin/MaintenanceSwitch";
-import { TestLab } from "@/components/admin/TestLab";
+import { LabDesk } from "@/components/admin/LabDesk";
 import { SetupNotice } from "@/components/SetupNotice";
 import { loadTestLab } from "@/lib/server/test-lab";
 import { publicError } from "@/lib/server/api-error";
@@ -17,25 +14,17 @@ export default async function LabPage() {
   try {
     const lab = await loadTestLab(gate.user.id);
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Collaudo</h1>
-          <p className="lede">
-            Strumenti di stagione: calendario, squadre di test, caos e motore. La giornata vera si gestisce da Admin.
-          </p>
+      <section className="sa-page db-page">
+        <header className="sa-page-head">
+          <h1 className="sa-title">Collaudo</h1>
         </header>
-        <SandboxDesk />
-        <MaintenanceSwitch />
-        <ChaosDesk />
-        <TestLab initial={lab} />
+        <LabDesk lab={lab} />
       </section>
     );
   } catch (error) {
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Collaudo</h1>
-        </header>
+      <section className="sa-page db-page">
+        <h1 className="sa-title">Collaudo</h1>
         <p className="banner">{publicError("Admin: Laboratorio", error).message}</p>
       </section>
     );

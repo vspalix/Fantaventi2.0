@@ -13,18 +13,17 @@ export default async function BrandPage() {
   try {
     const brand = await readBrand();
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Brand e grafica</h1>
-          <p className="lede">Logo, icone dell&apos;app e colore di accento. Se un indirizzo è vuoto restano i file locali.</p>
+      <section className="sa-page db-page">
+        <header className="sa-page-head">
+          <h1 className="sa-title">Brand e grafica</h1>
         </header>
         <BrandDesk initial={brand} />
       </section>
     );
   } catch (error) {
     return (
-      <section className="stack">
-        <header><h1 className="section-title">Brand e grafica</h1></header>
+      <section className="sa-page db-page">
+        <h1 className="sa-title">Brand e grafica</h1>
         <p className="banner">{publicError("Admin: Brand", error).message}</p>
       </section>
     );

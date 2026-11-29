@@ -9,7 +9,10 @@ export default async function ClubColorsPage() {
   if (!gate.ok) return gate.screen;
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
   return (
-    <section className="stack">
+    <section className="sa-page db-page">
+      <header className="sa-page-head">
+        <h1 className="sa-title">Colori sociali</h1>
+      </header>
       <BadgeDesk />
     </section>
   );

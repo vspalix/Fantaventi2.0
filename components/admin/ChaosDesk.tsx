@@ -44,9 +44,6 @@ const EXAMPLE = `{
 export function ChaosDesk() {
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<ChaosReport | null>(null);
-  const [matchId, setMatchId] = useState("");
-  const [gameweekId, setGameweekId] = useState("");
-  const [notice, setNotice] = useState("");
   const [scenarioFile, setScenarioFile] = useState<File | null>(null);
   const [scenarioRunning, setScenarioRunning] = useState(false);
   const [scenario, setScenario] = useState<ScenarioRun | null>(null);
@@ -68,30 +65,6 @@ export function ChaosDesk() {
     } finally {
       setRunning(false);
     }
-  }
-
-  async function send(action: "postponed" | "recalculate", postponed?: boolean) {
-    setNotice("");
-    const response = await fetch("/api/admin/match-control", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        action,
-        matchId: matchId.trim(),
-        postponed,
-        gameweekId: gameweekId.trim(),
-      }),
-    });
-    const body = (await response.json()) as { error?: string; postponed?: boolean; teams?: number; board?: number; gameweekNumber?: number };
-    if (!response.ok) {
-      setNotice(body.error ?? "Operazione non riuscita.");
-      return;
-    }
-    if (action === "postponed") {
-      setNotice(postponed ? "Partita segnata come rinviata. I suoi voti non entrano nel calcolo." : "Rinvio tolto. Lancia il ricalcolo straordinario per applicare i voti del recupero.");
-      return;
-    }
-    setNotice(`Giornata ${body.gameweekNumber ?? ""} ricalcolata su ${body.teams ?? 0} squadre. Bacheca aggiornata (${body.board ?? 0} leghe).`);
   }
 
   async function runScenario() {
@@ -156,27 +129,6 @@ export function ChaosDesk() {
         </div>
       ) : null}
 
-      <header>
-        <h2>Emergenze di campionato</h2>
-        <p className="lede">
-          Una partita rinviata toglie i voti di quei club: ogni lega dà loro 6 politico o S.V. Il ricalcolo straordinario
-          riscrive una giornata già calcolata.
-        </p>
-      </header>
-      <label>
-        Id partita
-        <input value={matchId} onChange={(event) => setMatchId(event.target.value)} placeholder="uuid della partita" />
-      </label>
-      <div className="row">
-        <button className="primary" type="button" onClick={() => void send("postponed", true)}>Segna rinviata</button>
-        <button type="button" onClick={() => void send("postponed", false)}>Recupero concluso</button>
-      </div>
-      <label>
-        Id giornata
-        <input value={gameweekId} onChange={(event) => setGameweekId(event.target.value)} placeholder="uuid della giornata calcolata" />
-      </label>
-      <button className="primary" type="button" onClick={() => void send("recalculate")}>Ricalcolo straordinario</button>
-      {notice ? <p>{notice}</p> : null}
     </article>
     <article className="card stack">
       <header>

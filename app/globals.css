@@ -3019,3 +3019,36 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 .adm-fold[open] summary::after { transform: rotate(90deg); }
 .adm-fold > div { display: grid; gap: 8px; padding-top: 8px; }
 .sa-root .adm-field select { width: 100%; min-height: 44px; margin: 0; }
+
+/* Admin, Sistema: diagnostica, collaudo, colori dei club e grafica. */
+.db .gd-next p + p { margin-top: 4px; }
+.db .adm-detail { padding: 0 0 8px; }
+.adm-tool { border-radius: 14px; border: 1px solid rgba(255, 240, 210, 0.10); background: #1a1815; }
+.adm-tool > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; padding: 8px 13px; cursor: pointer; list-style: none; }
+.adm-tool > summary::-webkit-details-marker { display: none; }
+.adm-tool > summary .sa-chevron { font-size: 22px; transition: transform 140ms ease; }
+.adm-tool[open] > summary .sa-chevron { transform: rotate(90deg); }
+.db .adm-warning { background: rgba(240, 195, 107, 0.12); color: #f0c36b; }
+/* Gli strumenti di prova restano com'erano, ma compatti. */
+.adm-legacy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; padding: 0 8px 10px; font-size: 13px; }
+.adm-legacy .admin-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.adm-legacy .card { padding: 11px; border-radius: 12px; background: #12110e; min-width: 0; }
+.adm-legacy h2 { font-size: 14px; }
+.adm-legacy h3 { font-size: 13px; }
+.adm-legacy p, .adm-legacy .lede { font-size: 13px; }
+.adm-legacy button, .adm-legacy a.primary, .adm-legacy a.ghost { min-height: 40px; font-size: 13px; }
+.adm-legacy .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.adm-legacy pre { max-width: 100%; overflow-x: auto; font-size: 11px; }
+.adm-legacy table { font-size: 12px; }
+.adm-clubs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.adm-clubs button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 12px; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.10); background: #1a1815; color: #f4efe4; font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; }
+.adm-badge-preview { display: grid; place-items: center; padding: 4px 0; }
+.sa-root .adm-field input[type="color"] { height: 48px; padding: 4px; cursor: pointer; }
+.adm-brand-image { flex: none; width: 44px; height: 44px; object-fit: contain; border-radius: 10px; background: #12110e; }
+.sa-root label.adm-upload { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 40px; margin: 0; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(216, 182, 106, 0.6); color: #d8b66a; font-size: 13px; font-weight: 500; cursor: pointer; overflow: hidden; }
+.adm-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.adm-upload:focus-within { outline: 2px solid #d8b66a; outline-offset: 2px; }
+.adm-upload:has(input:disabled) { opacity: 0.4; cursor: default; }
+.adm-colour { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: end; gap: 8px; }
+.sa-root .adm-colour input[type="color"] { width: 56px; height: 44px; margin: 0; padding: 4px; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.14); background: #12110e; }
+.adm-sample { display: grid; place-items: center; height: 44px; border-radius: 12px; color: #1b1406; font-weight: 600; }

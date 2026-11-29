@@ -5,7 +5,6 @@ import { readOpsDiagnostics } from "@/lib/server/ops-diagnostics";
 import { publicError } from "@/lib/server/api-error";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
-import Link from "next/link";
 
 export default async function DiagnosticsPage() {
   const gate = await checkAdminPage();
@@ -14,20 +13,18 @@ export default async function DiagnosticsPage() {
   try {
     const data = await readOpsDiagnostics();
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Diagnostica</h1>
-          <p className="lede">Ultimi giri, anomalie e stato della giornata. È una lettura: non ricalcola e non scrive.</p>
+      <section className="sa-page db-page">
+        <header className="sa-page-head">
+          <h1 className="sa-title">Diagnostica</h1>
         </header>
         <DiagnosticsDesk data={data} />
       </section>
     );
   } catch (error) {
     return (
-      <section className="stack">
-        <header><h1 className="section-title">Diagnostica</h1></header>
+      <section className="sa-page db-page">
+        <h1 className="sa-title">Diagnostica</h1>
         <p className="banner">{publicError("Admin: Diagnostica", error).message}</p>
-        <Link href="/admin/laboratorio/sincronizzazioni">Torna a Letture e sveglie</Link>
       </section>
     );
   }

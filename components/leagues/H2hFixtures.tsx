@@ -73,6 +73,7 @@ export function H2hFixtures({
   if (!loaded || loaded.matchday !== matchday) {
     return <div className="skeleton skeleton-card" role="status" aria-label="Carico le sfide" />;
   }
+  // Senza soglie gol il numero grande sono già i fantapunti: non si ripetono sotto i nomi.
   const bands = loaded.goalBands;
   const withLive = (side: H2hSide) => side.points ?? live?.get(side.id) ?? null;
   const ordered = [...loaded.matches].sort((left, right) => (
@@ -98,14 +99,14 @@ export function H2hFixtures({
                 <li key={`${home.id}-${away.id}`} data-mine={mine}>
                   <span className="h2h-side">
                     <strong>{home.name}</strong>
-                    {left !== null ? <small>{decimal(left)}</small> : null}
+                    {left !== null && bands.length > 0 ? <small>{decimal(left)}</small> : null}
                   </span>
                   <span className="h2h-score" aria-label={played ? `${scoreOf(left, bands)} a ${scoreOf(right, bands)}` : "da giocare"}>
                     {played ? `${scoreOf(left, bands)} – ${scoreOf(right, bands)}` : "–"}
                   </span>
                   <span className="h2h-side" data-away="true">
                     <strong>{away.name}</strong>
-                    {right !== null ? <small>{decimal(right)}</small> : null}
+                    {right !== null && bands.length > 0 ? <small>{decimal(right)}</small> : null}
                   </span>
                 </li>
               );

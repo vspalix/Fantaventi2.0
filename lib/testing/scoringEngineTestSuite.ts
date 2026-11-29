@@ -16,7 +16,7 @@ import { buildLegalRoster } from "@/lib/scenario/roster";
 import { SCENARIO_ACTIONS } from "@/lib/scenario/registry";
 import { parseScenarioText, sandboxWeek, scenarioNarrative } from "@/lib/scenario/script";
 import { EmergencyVoteError, parseEmergencyVotes } from "@/lib/adapters/emergency-votes";
-import { awardBadges, h2hFlips, overtakes, pitchEvents } from "@/lib/engagement/live-board";
+import { awardBadges, pitchEvents } from "@/lib/engagement/live-board";
 import { alphabeticalOfficeLineup } from "@/lib/formations";
 import { assertVoteDocument, validateFantacalcioVote, VoteIngestionError } from "@/lib/server/fantacalcio-live";
 import { isOfficialMatchClosed, isSettledGameweek } from "@/lib/server/match-window";
@@ -874,26 +874,6 @@ export async function runScoringEngineTestSuite(options: SuiteOptions = {}): Pro
       passed: events.length === 2 && events[0]?.label === "gol" && events[1]?.label === "ammonizione",
       expected: "gol poi ammonizione",
       actual: events.map((event) => event.label).join(", ") || "vuoto",
-      delta: "0",
-    };
-  });
-
-  add("Live", "E3", "Un sorpasso live e un ribaltone H2H vengono visti", () => {
-    const passedBy = overtakes(
-      [{ teamId: "me", points: 70 }, { teamId: "him", points: 60 }],
-      [{ teamId: "me", points: 70 }, { teamId: "him", points: 80 }],
-    );
-    const flips = h2hFlips(
-      ["me", "him"],
-      1,
-      new Map([["me", 80], ["him", 60]]),
-      new Map([["me", 60], ["him", 90]]),
-      [{ min: 66, goals: 1 }, { min: 72, goals: 2 }, { min: 78, goals: 3 }],
-    );
-    return {
-      passed: passedBy.length === 1 && passedBy[0]?.teamId === "me" && passedBy[0]?.byTeamId === "him" && flips.length === 1 && flips[0]?.winner === "him",
-      expected: "him supera me e ribalta lo scontro",
-      actual: `${passedBy.map((move) => move.byTeamId).join(",") || "nessuno"} / ${flips.map((flip) => flip.winner).join(",") || "pari"}`,
       delta: "0",
     };
   });

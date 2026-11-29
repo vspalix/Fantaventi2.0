@@ -24,7 +24,6 @@ export type AlertsSetup = { ready: boolean; templates: NotificationTemplate[] };
 const SHORT: Record<NotificationKind, string> = {
   deadline: "Ultimo avviso prima della chiusura",
   bonus: "Gol, assist o rigore parato di un titolare",
-  overtake: "Quando un'altra squadra ti supera",
 };
 
 const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });

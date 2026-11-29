@@ -7,7 +7,7 @@ function missingSchema(message: string) {
 export async function writeLeagueFeed(input: {
   leagueId: string;
   gameweekId?: string | null;
-  kind: "mercato" | "risultati" | "badge" | "ribaltone";
+  kind: "mercato" | "risultati" | "badge";
   body: string;
   payload?: Record<string, unknown>;
 }) {

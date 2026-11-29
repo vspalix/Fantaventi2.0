@@ -1,9 +1,8 @@
-import { awardBadges, bonusAlerts, bonusWeight, h2hFlips, heavyMalus, isBonusEvent, overtakes, pitchEvents, type BonusAlert } from "@/lib/engagement/live-board";
-import { projectLiveScore, type PlayerStat, type RulesetDefinition } from "@/lib/engine/calculator";
+import { awardBadges, bonusAlerts, bonusWeight, heavyMalus, isBonusEvent, pitchEvents, type BonusAlert } from "@/lib/engagement/live-board";
+import type { PlayerStat } from "@/lib/engine/calculator";
 import { logSkippedJob, realNotificationsAllowed } from "@/lib/outbound";
-import { inLeagueRange, weekScoreMode } from "@/lib/league-rules";
-import { teamWeekPoints } from "@/lib/office-lineup";
-import { definitionForLeague, readLeagueSettings, readManyLeagueSettings } from "@/lib/server/league-settings";
+import { inLeagueRange } from "@/lib/league-rules";
+import { readLeagueSettings } from "@/lib/server/league-settings";
 import { writeLeagueFeed } from "@/lib/server/league-feed";
 import { previewProvisional } from "@/lib/server/live-score";
 import { isSettledGameweek } from "@/lib/server/match-window";
@@ -25,14 +24,6 @@ function missingSchema(message: string) {
 
 function fill(template: string, values: Record<string, string>) {
   return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
-}
-
-async function claim(key: string) {
-  const admin = createAdminSupabase();
-  const inserted = await admin.from("engagement_notices").insert({ dedupe_key: key });
-  if (!inserted.error) return true;
-  if (missingSchema(inserted.error.message) || /duplicate|23505/i.test(inserted.error.message)) return false;
-  throw new Error(inserted.error.message);
 }
 
 async function templates() {
@@ -121,35 +112,31 @@ async function readLiveWeek(gameweekId: string, number: number, seasonId: string
   const admin = createAdminSupabase();
   const teams = await readAllRows((from, to) => admin
     .from("fantasy_teams")
-    .select("id, user_id, name")
+    .select("id, user_id")
     .eq("season_id", seasonId)
     .order("id")
     .range(from, to));
   if (teams.error) throw new Error(teams.error.message);
   const lineups: Awaited<ReturnType<typeof previewProvisional>>["lineups"] = [];
   const stats = new Map<string, PlayerStat>();
-  let definition = {} as RulesetDefinition;
   for (const ids of inChunks(teams.data.map((row) => row.id as string), 1000)) {
     const preview = await previewProvisional(gameweekId, now, ids);
     lineups.push(...preview.lineups);
     for (const [playerId, stat] of preview.stats) stats.set(playerId, stat);
-    definition = preview.definition;
   }
   return {
     gameweekId,
     number,
-    seasonId,
     lineups,
     stats,
-    definition,
-    teams: new Map(teams.data.map((row) => [row.id as string, { userId: row.user_id as string, name: row.name as string }])),
+    users: new Map(teams.data.map((row) => [row.id as string, row.user_id as string])),
   };
 }
 
 type LiveWeek = Awaited<ReturnType<typeof readLiveWeek>>;
 
 /**
- * Bonus e sorpassi, appena una lettura salva i voti durante il turno.
+ * Gli avvisi sui bonus, appena una lettura salva i voti durante il turno.
  * `refs` sono i calciatori delle partite appena giocate: i bonus delle altre non si mandano in ritardo.
  */
 export async function sendMatchAlerts(gameweekId: string, refs: string[], options: { now?: Date; send?: Sender } = {}) {
@@ -160,17 +147,13 @@ export async function sendMatchAlerts(gameweekId: string, refs: string[], option
     return 0;
   }
   const texts = await templates();
-  if (!texts.bonus.enabled && !texts.overtake.enabled) return 0;
+  if (!texts.bonus.enabled) return 0;
   const admin = createAdminSupabase();
   const week = await admin.from("gameweeks").select("number, status, season_id").eq("id", gameweekId).maybeSingle();
   if (week.error) throw new Error(week.error.message);
   if (!week.data || isSettledGameweek(String(week.data.status))) return 0;
   const live = await readLiveWeek(gameweekId, Number(week.data.number), week.data.season_id as string, options.now ?? new Date());
-  const send = options.send ?? sendPushToUsers;
-  let sent = 0;
-  if (texts.bonus.enabled) sent += await notifyBonuses(live, [...new Set(refs)], texts.bonus, send);
-  if (texts.overtake.enabled) sent += await notifyOvertakes(live, texts.overtake, send);
-  return sent;
+  return notifyBonuses(live, [...new Set(refs)], texts.bonus, options.send ?? sendPushToUsers);
 }
 
 async function notifyBonuses(live: LiveWeek, refs: string[], template: Template, send: Sender) {
@@ -179,7 +162,7 @@ async function notifyBonuses(live: LiveWeek, refs: string[], template: Template,
   if (people.error) throw new Error(people.error.message);
   const playerName = new Map(people.data.map((row) => [row.id as string, row.full_name as string]));
   const found = live.lineups.flatMap((lineup) => {
-    const userId = live.teams.get(lineup.fantasyTeamId)?.userId;
+    const userId = live.users.get(lineup.fantasyTeamId);
     if (!userId) return [];
     const rows = lineup.slots.flatMap((slot) => {
       const name = playerName.get(slot.playerId);
@@ -190,11 +173,12 @@ async function notifyBonuses(live: LiveWeek, refs: string[], template: Template,
     return [{ userId, events: pitchEvents(rows).filter((event) => isBonusEvent(event.label)) }];
   });
   const alerts = bonusAlerts(live.gameweekId, found);
-  const claimed = await claimNotices(admin, alerts.map((alert) => alert.key));
-  // Stesso calciatore e stesso bonus: un solo invio per tutte le persone interessate.
+  const claimed = await claimNotices(admin, alerts.flatMap((alert) => alert.keys));
+  // Stesso calciatore e stessi bonus: un solo invio per tutte le persone interessate.
   const groups = new Map<string, BonusAlert[]>();
   for (const alert of alerts) {
-    if (!claimed.has(alert.key)) continue;
+    // Basta un bonus nuovo: il messaggio riporta tutto quello che il calciatore ha fatto.
+    if (!alert.keys.some((key) => claimed.has(key))) continue;
     const name = `${alert.playerId}:${alert.label}`;
     const group = groups.get(name);
     if (group) group.push(alert);
@@ -209,93 +193,6 @@ async function notifyBonuses(live: LiveWeek, refs: string[], template: Template,
       url: "/leghe",
     }, undefined, { ttlSeconds: MATCH_ALERT_TTL_SECONDS });
     sent += result.sent;
-  }
-  return sent;
-}
-
-async function notifyOvertakes(live: LiveWeek, template: Template, send: Sender) {
-  const admin = createAdminSupabase();
-  const leagues = await readAllRows((from, to) => admin.from("private_leagues").select("id").eq("season_id", live.seasonId).order("id").range(from, to));
-  if (leagues.error) throw new Error(leagues.error.message);
-  const leagueIds = leagues.data.map((row) => row.id as string);
-  const settings = await readManyLeagueSettings(admin, leagueIds);
-  const lineupOf = new Map(live.lineups.map((lineup) => [lineup.fantasyTeamId, lineup]));
-  let sent = 0;
-  for (const leagueId of leagueIds) {
-    const league = settings.get(leagueId);
-    if (!league || !inLeagueRange(league.range, live.number)) continue;
-    const teamIds = await leagueTeamIds(admin, leagueId);
-    if (teamIds.length < 2) continue;
-    // Gli stessi punti che si vedono in diretta: regole della lega e penalità comprese.
-    const { definition, rules } = await definitionForLeague(admin, leagueId, live.definition, live.number);
-    const after = teamIds.map((teamId) => {
-      const lineup = lineupOf.get(teamId);
-      const points = lineup ? projectLiveScore(teamId, live.gameweekId, lineup.slots, live.stats, definition).total : null;
-      const counted = teamWeekPoints(rules, { points, office: Boolean(lineup?.office) }) ?? 0;
-      return { teamId, points: Math.round(counted * 100) / 100 };
-    });
-    const previous = await readAllRows((from, to) => admin
-      .from("live_rank_snapshots")
-      .select("fantasy_team_id, points")
-      .eq("league_id", leagueId)
-      .eq("gameweek_id", live.gameweekId)
-      .order("fantasy_team_id")
-      .range(from, to));
-    if (previous.error) throw new Error(previous.error.message);
-    const before = previous.data.map((row) => ({ teamId: row.fantasy_team_id as string, points: Number(row.points) }));
-    if (before.length > 0) {
-      const mode = weekScoreMode(rules, live.number);
-      const moves = overtakes(before, after);
-      const flips = mode === "head_to_head"
-        ? h2hFlips(teamIds, live.number, new Map(before.map((row) => [row.teamId, row.points])), new Map(after.map((row) => [row.teamId, row.points])), rules.goalBands)
-        : [];
-      for (const move of moves) {
-        if (!(await claim(`overtake:${leagueId}:${live.gameweekId}:${move.teamId}:${move.byTeamId}`))) continue;
-        const opponent = live.teams.get(move.byTeamId)?.name ?? "Un avversario";
-        const userId = live.teams.get(move.teamId)?.userId;
-        if (!userId) continue;
-        const result = await send([userId], {
-          title: fill(template.title, { opponent, matchday: String(live.number) }),
-          body: fill(template.body, { opponent, matchday: String(live.number) }),
-          url: "/leghe",
-        }, undefined, { ttlSeconds: MATCH_ALERT_TTL_SECONDS });
-        sent += result.sent;
-        await writeLeagueFeed({
-          leagueId,
-          gameweekId: live.gameweekId,
-          kind: "ribaltone",
-          body: `${opponent} supera ${live.teams.get(move.teamId)?.name ?? "una squadra"} nella live della giornata ${live.number}.`,
-        });
-      }
-      for (const flip of flips) {
-        if (!(await claim(`flip:${leagueId}:${live.gameweekId}:${flip.loser}:${flip.winner}`))) continue;
-        const opponent = live.teams.get(flip.winner)?.name ?? "L'avversario";
-        const userId = live.teams.get(flip.loser)?.userId;
-        if (userId) {
-          const result = await send([userId], {
-            title: fill(template.title, { opponent, matchday: String(live.number) }),
-            body: `${opponent} ribalta lo scontro diretto.`,
-            url: "/leghe",
-          }, undefined, { ttlSeconds: MATCH_ALERT_TTL_SECONDS });
-          sent += result.sent;
-        }
-        await writeLeagueFeed({
-          leagueId,
-          gameweekId: live.gameweekId,
-          kind: "ribaltone",
-          body: `${opponent} ribalta lo scontro con ${live.teams.get(flip.loser)?.name ?? "l'avversario"}.`,
-        });
-      }
-    }
-    for (const part of inChunks(after, 500)) {
-      const saved = await admin.from("live_rank_snapshots").upsert(part.map((row) => ({
-        league_id: leagueId,
-        gameweek_id: live.gameweekId,
-        fantasy_team_id: row.teamId,
-        points: row.points,
-      })), { onConflict: "league_id,gameweek_id,fantasy_team_id" });
-      if (saved.error) throw new Error(saved.error.message);
-    }
   }
   return sent;
 }

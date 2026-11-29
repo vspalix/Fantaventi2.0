@@ -1,12 +1,12 @@
 // Avvisi automatici: testi predefiniti e descrizioni per il pannello admin. Usato da server e browser.
 
-export type NotificationKind = "deadline" | "bonus" | "overtake";
+export type NotificationKind = "deadline" | "bonus";
 export type NotificationText = { title: string; body: string; enabled: boolean };
 export type NotificationTemplate = NotificationText & { kind: NotificationKind };
 
-export const NOTIFICATION_KINDS: NotificationKind[] = ["deadline", "bonus", "overtake"];
+export const NOTIFICATION_KINDS: NotificationKind[] = ["deadline", "bonus"];
 /** Avvisi mostrati in «Avvisi automatici». La formazione ha il suo riquadro «Promemoria formazioni». */
-export const EDITABLE_KINDS: NotificationKind[] = ["bonus", "overtake"];
+export const EDITABLE_KINDS: NotificationKind[] = ["bonus"];
 
 export const DEFAULT_NOTIFICATION_TEXTS: Record<NotificationKind, NotificationText> = {
   deadline: {
@@ -15,7 +15,6 @@ export const DEFAULT_NOTIFICATION_TEXTS: Record<NotificationKind, NotificationTe
     enabled: true,
   },
   bonus: { title: "Bonus in campo", body: "{player}: {event}.", enabled: true },
-  overtake: { title: "Sorpasso live", body: "{opponent} ti ha superato. Giornata {matchday}.", enabled: true },
 };
 
 /** Come appare ogni avviso nel pannello: nome, quando parte, parole che si riempiono da sole. */
@@ -27,17 +26,12 @@ export const NOTIFICATION_INFO: Record<NotificationKind, { label: string; when: 
   },
   bonus: {
     label: "Bonus dei tuoi giocatori",
-    when: "Appena arrivano i voti (a partita finita), quando un tuo titolare segna, fa assist o para un rigore.",
-    words: [["{player}", "nome del calciatore"], ["{event}", "gol, rigore segnato, assist o rigore parato"], ["{matchday}", "numero della giornata"]],
-  },
-  overtake: {
-    label: "Sorpasso in classifica",
-    when: "Appena arrivano i voti (a partita finita), quando un'altra squadra della lega ti supera nella giornata.",
-    words: [["{opponent}", "squadra che ti ha superato"], ["{matchday}", "numero della giornata"]],
+    when: "Appena arrivano i voti (a partita finita), quando un tuo titolare segna, fa assist o para un rigore. Un solo avviso per calciatore.",
+    words: [["{player}", "nome del calciatore"], ["{event}", "i suoi bonus, per esempio «gol e assist»"], ["{matchday}", "numero della giornata"]],
   },
 };
 
-/** Unisce i testi salvati con quelli predefiniti: il pannello mostra sempre tutti e tre gli avvisi. */
+/** Unisce i testi salvati con quelli predefiniti: il pannello mostra sempre tutti gli avvisi. */
 export function completeTemplates(saved: { kind: string; title: string; body: string; enabled: boolean }[]): NotificationTemplate[] {
   return NOTIFICATION_KINDS.map((kind) => {
     const row = saved.find((item) => item.kind === kind);

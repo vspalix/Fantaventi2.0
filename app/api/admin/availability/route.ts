@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { AvailabilityStatus } from "@/lib/availability-providers";
 import {
-  readAvailabilitySettings,
+  loadAvailabilityBoard,
   saveAvailabilityAlias,
   saveAvailabilitySettings,
   importNamedAvailability,
@@ -11,7 +11,6 @@ import {
 } from "@/lib/server/availability";
 import { apiError } from "@/lib/server/api-error";
 import { assertServiceEnv } from "@/lib/server/catalog";
-import { createAdminSupabase } from "@/lib/supabase/admin";
 import { requireSuperAdmin } from "@/lib/server/platform-role";
 
 const STATUSES = new Set<AvailabilityStatus>(["available", "starter", "bench", "doubt", "injured", "suspended"]);
@@ -22,16 +21,7 @@ export async function GET(request: Request) {
     await requireSuperAdmin();
     const query = new URL(request.url).searchParams.get("q") ?? "";
     if (query) return NextResponse.json({ players: await searchPlayers(query) });
-    const current = await readAvailabilitySettings();
-    const ids = [...new Set(current.settings.aliases.map((alias) => alias.playerId))];
-    const aliasNames: Record<string, string> = {};
-    if (ids.length > 0) {
-      const names = await createAdminSupabase().from("players").select("id, full_name").in("id", ids);
-      if (!names.error) {
-        for (const row of names.data ?? []) aliasNames[row.id as string] = row.full_name as string;
-      }
-    }
-    return NextResponse.json({ ...current, aliasNames });
+    return NextResponse.json(await loadAvailabilityBoard());
   } catch (error) {
     return apiError("API /api/admin/availability (GET)", error);
   }

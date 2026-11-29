@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { AdminSheet, Switch } from "@/components/admin/AdminSheet";
+import { json, request, useSave } from "@/components/admin/save";
 import { useShown } from "@/components/ShowMore";
 import type { Announcement, AnnouncementKind } from "@/lib/announcements";
-import { readableError } from "@/lib/feedback";
 import type { HomeSettings } from "@/lib/server/home-promo";
 import type { PlatformNews } from "@/lib/server/news";
 import type { SponsorItem, SponsorStrip } from "@/lib/server/sponsors";
@@ -23,34 +23,6 @@ const KINDS: { id: AnnouncementKind; label: string }[] = [
   { id: "image", label: "Immagine" },
   { id: "both", label: "Entrambi" },
 ];
-
-async function request<T>(url: string, init?: RequestInit) {
-  const response = await fetch(url, init);
-  const body = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new Error(body.error ?? "Operazione non riuscita.");
-  return body;
-}
-
-const json = (body: unknown, method = "POST"): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-/** Un salvataggio alla volta, con l'esito sempre detto. */
-function useSave() {
-  const [pending, setPending] = useState(false);
-  async function run(task: () => Promise<string>) {
-    if (pending) return false;
-    setPending(true);
-    try {
-      pushToast("ok", await task());
-      return true;
-    } catch (reason) {
-      pushToast("err", readableError(reason, "Operazione non riuscita."));
-      return false;
-    } finally {
-      setPending(false);
-    }
-  }
-  return { pending, run };
-}
 
 /** Immagine da un indirizzo https oppure da un file piccolo. */
 function ImageField({ value, onChange }: { value: string; onChange: (value: string) => void }) {

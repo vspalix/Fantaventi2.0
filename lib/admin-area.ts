@@ -17,7 +17,6 @@ const MATCHDAY: AdminGroup = {
     { href: "/admin/giornata", label: "Giornata", hint: "Partite, punteggi, rinvii" },
     { href: "/admin/import-voti", label: "Voti", hint: "Carica e correggi" },
     { href: "/admin/laboratorio/sincronizzazioni", label: "Letture e sveglie", hint: "Fonti e orari" },
-    { href: "/admin/laboratorio/indisponibili", label: "Indisponibili", hint: "Infortuni, squalifiche" },
   ],
 };
 
@@ -51,8 +50,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     title: "Calciatori",
     scope: "global",
     sections: [
-      { href: "/admin/import-listone", label: "Importa listone", hint: "Quotazioni" },
-      { href: "/admin/listone-view", label: "Listone caricato", hint: "Club e ruoli" },
+      { href: "/admin/calciatori", label: "Calciatori", hint: "Listone, ruoli, indisponibili" },
     ],
   },
   MESSAGES,

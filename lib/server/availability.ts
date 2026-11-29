@@ -351,6 +351,48 @@ export async function saveManualAvailability(input: {
   return open.number;
 }
 
+/** Gli stati della giornata aperta, come li vedono i giocatori in formazione. */
+export async function listCurrentAvailability() {
+  const { open } = await openMatchday();
+  if (!open) return { matchday: null, marks: [] };
+  const admin = createAdminSupabase();
+  const rows = await readAllRows((from, to) => admin
+    .from("player_availability")
+    .select("player_id, status, play_probability, reason, source_provider")
+    .eq("matchday", open.number)
+    .order("player_id")
+    .range(from, to));
+  if (rows.error) {
+    if (missing(rows.error.message)) return { matchday: open.number, marks: [] };
+    throw new Error(rows.error.message);
+  }
+  return {
+    matchday: open.number,
+    marks: rows.data.map((row) => ({
+      playerId: row.player_id as string,
+      status: row.status as AvailabilityStatus,
+      probability: row.play_probability == null ? null : Number(row.play_probability),
+      reason: typeof row.reason === "string" ? row.reason : null,
+      manual: row.source_provider === "manual",
+    })),
+  };
+}
+
+/** Tutto quello che serve alla pagina admin: impostazioni, nomi degli abbinamenti e stati di oggi. */
+export async function loadAvailabilityBoard() {
+  const [current, today] = await Promise.all([readAvailabilitySettings(), listCurrentAvailability()]);
+  const ids = [...new Set(current.settings.aliases.map((alias) => alias.playerId))];
+  const names = await readAllChunks(ids, (part, from, to) => createAdminSupabase()
+    .from("players")
+    .select("id, full_name")
+    .in("id", part)
+    .order("id")
+    .range(from, to));
+  const aliasNames: Record<string, string> = {};
+  if (!names.error) for (const row of names.data) aliasNames[row.id as string] = row.full_name as string;
+  return { ...current, aliasNames, ...today };
+}
+
 export async function saveAvailabilityAlias(alias: AvailabilityAlias) {
   const current = await readAvailabilitySettings();
   if (!current.ready) throw httpError("Manca la tabella. Esegui player_availability.sql nell'editor SQL.", 503);

@@ -54,6 +54,7 @@ import { pushToast } from "@/lib/toast";
 import { triggerHaptic } from "@/lib/native/bridge";
 import { readAction, readableError } from "@/lib/feedback";
 import { awaitsStart } from "@/lib/league-rules";
+import { firstCountedMatchday } from "@/lib/screen-notes";
 
 const BENCH_ROLES: PlayerRole[] = ["GK", "DEF", "MID", "FWD"];
 const ROLE_LETTER: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
@@ -1007,6 +1008,7 @@ export function LeagueHub({
           mineId={mineId}
           showEntry={hub.league.isManager || hub.league.platformOverride}
           waiting={hub.home.lastRoundNumber == null && hub.standings.every((row) => row.played === 0 && row.points === 0)}
+          firstRound={firstCountedMatchday(hub.league.startMatchday, hub.league.rules)}
           pendingStart={awaitsStart(hub.league.rules)}
           onLeague={() => go("home")}
           onLineup={() => setTab("formazione")}
@@ -1198,6 +1200,7 @@ function Classifica({
   mineId,
   showEntry,
   waiting,
+  firstRound,
   pendingStart,
   onLeague,
   onLineup,
@@ -1215,6 +1218,7 @@ function Classifica({
   mineId: string | null;
   showEntry: boolean;
   waiting: boolean;
+  firstRound: number;
   pendingStart: boolean;
   onLeague: () => void;
   onLineup: () => void;
@@ -1239,7 +1243,7 @@ function Classifica({
       {board === "generale" || (board === "live" && (!roundLive || pendingStart)) ? (
         standings.length === 0 ? <EmptyState title="Classifica vuota">Nessuna squadra iscritta.</EmptyState>
           : pendingStart ? <EmptyState title="Campionato da avviare" action={<button className="primary" type="button" onClick={onLeague}>Vai alla lega</button>}>La classifica parte quando l&apos;admin di lega dà il via.</EmptyState>
-          : waiting ? <EmptyState title="In attesa della giornata 1" action={<button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>}>I punti partono dopo la prima giornata calcolata.</EmptyState>
+          : waiting ? <EmptyState title={`In attesa della giornata ${firstRound}`} action={<button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>}>I punti partono dopo la prima giornata calcolata.</EmptyState>
             : <StandingBoard rows={standingsView} source={standings} mineId={mineId} showEntry={showEntry} qualified={qualified} />
       ) : null}
       {cup && !pendingStart ? (

@@ -5,6 +5,7 @@ import { CHAMPIONSHIP_STARTED_MESSAGE, awaitsStart, cupWindow, directCupPhases, 
 import { leagueActor } from "@/lib/server/access-policy";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { reportError } from "@/lib/server/error-report";
 import { readLeagueSettings } from "@/lib/server/league-settings";
 import { changedScoring, nextScoringHistory, scoringLabel } from "@/lib/scoring-history";
 import type { LeagueDetail, LeagueSummary, RosterImportSource, ScoringChoice } from "@/lib/types";
@@ -445,11 +446,21 @@ export async function createLeague(
     throw error;
   }
 
+  // Serve a proporre il passo giusto: chi ha lasciato un'altra lega può avere già una rosa.
+  const needsRoster = await openRosterIds(admin, squad.id).then(
+    (ids) => ids.length === 0,
+    (error: unknown) => {
+      void reportError("Creazione lega: controllo della rosa", error);
+      return true;
+    },
+  );
+
   return {
     id,
     name: trimmed,
     joinCode,
     seasonCode: season.code,
+    needsRoster,
     isOwner: true,
     isManager: true,
     teamId: squad.id,

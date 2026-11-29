@@ -1007,7 +1007,7 @@ label.check-line { display: flex; align-items: center; gap: 10px; color: var(--t
 .modal-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .modal h2 { margin: 0; }
 /* Nome e numeri a sinistra, ruolo e «Scegli» sempre a destra. */
-.player.player-choice { width: 100%; text-align: left; flex-wrap: nowrap; }
+.player.player-choice { width: 100%; text-align: left; flex-wrap: nowrap; border: 1px solid var(--line); color: var(--text); }
 .player-choice .player-main { flex: 1; min-width: 0; align-items: flex-start; }
 .player-choice > .row { flex: 0 0 auto; flex-direction: column; flex-wrap: nowrap; gap: 6px; align-items: center; }
 .player-choice[data-blocked="true"],
@@ -2786,6 +2786,7 @@ button.adl-swap { cursor: pointer; }
 .lg-layout > .stack, .lg-layout > .card { min-width: 0; }
 .lg-card { display: grid; gap: 14px; }
 .card.lg-card h2 { margin: 0; }
+.card.lg-needed p { margin: 0; }
 /* Aprendo il modulo dalla Home la scheda non finisce sotto l'intestazione. */
 .lg-add { scroll-margin-top: 84px; }
 .lg-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
@@ -2813,7 +2814,7 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 .lg-card input.lg-code-input { text-align: center; text-transform: uppercase; font-size: 22px; font-weight: 600; letter-spacing: 0.18em; min-height: 58px; }
 .lg-code-input::placeholder { color: var(--muted-dim); font-weight: 400; opacity: 0.6; }
 
-.lg-progress { display: grid; gap: 8px; }
+.lg-progress { display: grid; gap: 8px; scroll-margin-top: calc(90px + env(safe-area-inset-top)); }
 .card .lg-progress p { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin: 0; }
 .lg-progress p span { font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .lg-progress p strong { color: var(--text); font-size: var(--fs-md); font-weight: 600; }

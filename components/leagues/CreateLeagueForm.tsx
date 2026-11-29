@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { BonusRow, Stepper, Switch } from "@/components/leagues/LeagueFields";
 import {
@@ -96,6 +96,15 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
   const [pickedCup, setPickedCup] = useState(false);
   /** Eliminazione diretta: una lega «A fasi» senza regular season. */
   const [direct, setDirect] = useState(false);
+  const progress = useRef<HTMLDivElement>(null);
+  /** Il passo è cambiato con «Avanti» o «Indietro». */
+  const moved = useRef(false);
+  // Cambiando passo si riparte dall'alto: senza, si resta all'altezza del tasto appena toccato.
+  useLayoutEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    progress.current?.scrollIntoView({ block: "start" });
+  }, [step]);
   const next = calendar?.next ?? 1;
   const last = calendar?.last ?? 38;
   const start = Math.min(Math.max(pickedStart ?? next, next), last);
@@ -157,11 +166,16 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
     setPickedEnd(nextEnd);
   }
 
+  function go(to: number) {
+    moved.current = true;
+    setStep(to);
+  }
+
   async function submit() {
     // Il tasto Invio porta al passo successivo: la lega si crea solo all'ultimo passo.
     if (!ready) return;
     if (!final) {
-      setStep(step + 1);
+      go(step + 1);
       return;
     }
     if (await onCreate({ name, rules: { ...rules, cup, phases }, startMatchday: start, endMatchday: finish })) {
@@ -178,7 +192,7 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
 
   return (
     <form className="stack" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      <div className="lg-progress">
+      <div className="lg-progress" ref={progress}>
         <p><span>Passo {step + 1} di {steps.length}</span><strong>{current}</strong></p>
         <div aria-hidden="true">
           {steps.map((title, index) => <i key={title} data-done={index <= step} />)}
@@ -385,7 +399,7 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
       ) : null}
       <div className="lg-actions">
         {step > 0 ? (
-          <button key="back" className="ghost" type="button" onClick={() => setStep(step - 1)}>Indietro</button>
+          <button key="back" className="ghost" type="button" onClick={() => go(step - 1)}>Indietro</button>
         ) : null}
         {/* Chiavi diverse: «Avanti» non deve trasformarsi nel tasto di invio mentre lo si tocca. */}
         {final ? (
@@ -393,7 +407,7 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
             <BusyLabel pending={pending} idle="Crea lega" busy="Creazione..." />
           </button>
         ) : (
-          <button key="next" className="primary" type="button" disabled={!ready} onClick={() => setStep(step + 1)}>
+          <button key="next" className="primary" type="button" disabled={!ready} onClick={() => go(step + 1)}>
             Avanti
           </button>
         )}

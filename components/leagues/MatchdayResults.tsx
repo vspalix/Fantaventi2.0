@@ -13,6 +13,7 @@ import { LiveDetails } from "@/components/leagues/LiveDetails";
 import { H2hFixtures } from "@/components/leagues/H2hFixtures";
 import { CupBracket } from "@/components/leagues/CupBracket";
 import { cupWindow, hasHeadToHead, inLeagueRange, isDirectCup } from "@/lib/league-rules";
+import { roundNote } from "@/lib/screen-notes";
 
 /** Quante squadre alla volta: la classifica resta veloce anche con tantissimi iscritti. */
 const PAGE = 50;
@@ -281,7 +282,7 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
         >
           {weeks.map((item) => (
             <option key={item.id} value={item.id}>
-              Giornata {item.number}{item.id === hub.home.focusGameweekId ? " · in corso" : ""}
+              Giornata {item.number}{roundNote(item.id === hub.home.focusGameweekId, hub.home.phase)}
             </option>
           ))}
         </select>

@@ -9,7 +9,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createBrowserSupabase, hasPublicSupabaseEnv } from "@/lib/supabase/browser";
 import { hubTabOf, isHubTab, LEAGUE_TAB_EVENT, type HubTab } from "@/lib/hub-tabs";
-import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
+import { LEAGUE_FOCUS_EVENT, rememberLeague } from "@/lib/league-focus";
+import { leagueTabWanted } from "@/lib/screen-notes";
 
 export type HeaderSeason = { id: string; label: string };
 export type HeaderSquad = { id: string; teamName: string; leagueName: string };
@@ -50,7 +51,7 @@ export function SiteHeader({
     ?? squads.find((squad) => squad.id === activeLeagueId)
     ?? squads[0]
     ?? null;
-  const leagueHref = (tab: string) => current ? `/leghe/${current.id}?tab=${tab}` : "/leghe";
+  const leagueHref = (tab: string) => current ? `/leghe/${current.id}?tab=${tab}` : `/leghe?serve=${tab}`;
 
   const closeMenus = useCallback(() => setOpen(null), []);
 
@@ -67,6 +68,12 @@ export function SiteHeader({
   useEffect(() => {
     if (pathLeague) setPicked(pathLeague);
   }, [pathLeague]);
+
+  useEffect(() => {
+    const onFocus = (event: Event) => setPicked((event as CustomEvent<string>).detail);
+    window.addEventListener(LEAGUE_FOCUS_EVENT, onFocus);
+    return () => window.removeEventListener(LEAGUE_FOCUS_EVENT, onFocus);
+  }, []);
 
   useEffect(() => {
     if (clientTab.current) {
@@ -123,11 +130,8 @@ export function SiteHeader({
     setOpen(null);
     const onDashboard = pathname === "/";
     if (leagueId === current?.id && (onDashboard || pathLeague === leagueId)) return;
-    setPicked(leagueId);
     window.scrollTo(0, 0);
-    // La scelta si segna subito sul dispositivo, senza aspettare il server: è lo stesso
-    // cookie di /api/active-league e non dà permessi (ogni pagina li ricontrolla).
-    document.cookie = `${LEAGUE_FOCUS_COOKIE}=${encodeURIComponent(leagueId)}; path=/; max-age=${60 * 60 * 24 * 400}; samesite=lax`;
+    rememberLeague(leagueId);
     // La Dashboard della lega scelta compare subito; quella aggiornata la sostituisce appena arriva.
     begin(leagueId, squads.find((squad) => squad.id === leagueId)?.leagueName ?? "la lega");
     if (onDashboard) router.refresh();
@@ -160,11 +164,13 @@ export function SiteHeader({
 
   /** La scheda della lega a schermo, se si è dentro la lega in uso. */
   const hubTab = current && pathname.startsWith(`/leghe/${current.id}`) ? hubTabOf(leagueTab) : null;
+  /** Senza leghe, la voce toccata porta a «Leghe»: resta accesa lei, non «Altro». */
+  const wanted = !current && pathname === "/leghe" ? leagueTabWanted(search.get("serve")) : null;
   const lit = pathname === "/" ? "dashboard"
     : hubTab === "formazione" ? "formazione"
     : hubTab === "risultati" || hubTab === "pagelle" ? "risultati"
     : hubTab === "classifica" ? "classifica"
-    : "altro";
+    : wanted ?? "altro";
 
   /** Con «Altro» aperto si accende solo lui. */
   const on = open === "more" ? "altro" : lit;

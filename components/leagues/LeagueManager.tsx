@@ -9,6 +9,8 @@ import { LeagueListCard } from "@/components/leagues/LeagueListCard";
 import { useMyLeagues } from "@/components/leagues/MyLeagues";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { rememberLeague } from "@/lib/league-focus";
+import { needsLeagueTitle, type LeagueTabWanted } from "@/lib/screen-notes";
 import { pushToast } from "@/lib/toast";
 import type { LeagueSummary, RosterImportSource } from "@/lib/types";
 import { readAction, readableError } from "@/lib/feedback";
@@ -20,7 +22,14 @@ async function readJson<T>(response: Response): Promise<T> {
 /** Dove mostrare un errore: vicino a ciò che l'ha provocato. */
 type Place = "list" | "add" | "public";
 
-export function LeagueManager({ signedIn, startCreating = false }: { signedIn: boolean; startCreating?: boolean }) {
+type CreatedLeague = LeagueSummary & { rulesStored?: boolean; needsRoster?: boolean };
+
+export function LeagueManager({ signedIn, startCreating = false, wanted = null }: {
+  signedIn: boolean;
+  startCreating?: boolean;
+  /** La voce della barra toccata da chi non ha ancora una lega. */
+  wanted?: LeagueTabWanted | null;
+}) {
   const router = useRouter();
   // L'elenco già letto all'apertura dell'app si vede subito; poi viene aggiornato in sottofondo.
   const known = useMyLeagues();
@@ -36,7 +45,7 @@ export function LeagueManager({ signedIn, startCreating = false }: { signedIn: b
   const [calendar, setCalendar] = useState<SeasonCalendar | null>(null);
   const [mode, setMode] = useState<"join" | "create">(startCreating ? "create" : "join");
   const [code, setCode] = useState("");
-  const [created, setCreated] = useState<(LeagueSummary & { rulesStored?: boolean }) | null>(null);
+  const [created, setCreated] = useState<CreatedLeague | null>(null);
   const [offer, setOffer] = useState<{ targetName: string; sources: RosterImportSource[]; payload: { code?: string; leagueId?: string } } | null>(null);
   const [error, setError] = useState<{ place: Place; text: string } | null>(null);
   const [pending, setPending] = useState(false);
@@ -123,14 +132,14 @@ export function LeagueManager({ signedIn, startCreating = false }: { signedIn: b
     setPending(true);
     setError(null);
     try {
-      const body = await readJson<{ league: LeagueSummary & { rulesStored?: boolean } }>(await fetch("/api/leagues", {
+      const body = await readJson<{ league: CreatedLeague }>(await fetch("/api/leagues", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(league),
       }));
       setCreated(body.league);
       setLeagues((current) => [body.league, ...(current ?? []).filter((league) => league.id !== body.league.id)]);
-      pushToast("ok", "Lega creata. Condividi il codice invito.");
+      pushToast("ok", "Lega creata.");
       // La tendina in alto deve conoscere subito la lega nuova.
       router.refresh();
       return true;
@@ -187,6 +196,13 @@ export function LeagueManager({ signedIn, startCreating = false }: { signedIn: b
   const errorAt = (place: Place) => (error?.place === place ? <p className="banner" role="alert">{error.text}</p> : null);
 
   return (
+    <>
+    {wanted && leagues?.length === 0 ? (
+      <section className="card lg-card lg-needed" role="status">
+        <h2>{needsLeagueTitle(wanted)}</h2>
+        <p>Entra con il codice di un amico oppure crea la tua lega qui sotto.</p>
+      </section>
+    ) : null}
     <div className="lg-layout">
       <LeagueListCard leagues={leagues} error={errorAt("list")} />
 
@@ -194,16 +210,23 @@ export function LeagueManager({ signedIn, startCreating = false }: { signedIn: b
         {created ? (
           <section className="card stack lg-created" ref={createdCard}>
             <h2>Lega creata</h2>
-            <p>Condividi questo codice. Chi ha già una rosa può entrare subito.</p>
+            <p>{created.needsRoster === false ? "Per far entrare gli amici condividi questo codice." : "Ora scegli la tua rosa. Per far entrare gli amici condividi questo codice."}</p>
             {created.rulesStored === false ? (
               <p className="banner">Le regole non sono state salvate. Esegui league_settings.sql e ricrea la lega.</p>
             ) : null}
             <div className="code lg-code">{created.joinCode}</div>
-            <CopyInviteLink code={created.joinCode} />
+            {/* La lega nuova diventa quella in uso, così si apre la sua rosa. */}
+            <Link className="primary" href={created.needsRoster === false ? "/rosa" : "/rosa?componi=1"} onClick={() => rememberLeague(created.id)}>
+              {created.needsRoster === false ? "Guarda la tua rosa" : "Crea la tua rosa"}
+            </Link>
+            <CopyInviteLink code={created.joinCode} className="ghost" />
             <Link className="ghost" href={`/leghe/${created.id}`}>Apri amministrazione</Link>
+            <button className="text-button" type="button" onClick={() => setCreated(null)}>Aggiungi un&apos;altra lega</button>
           </section>
         ) : null}
 
+        {/* Appena creata una lega il modulo vuoto non si ripropone. */}
+        {created ? null : (
         <section className="card stack lg-card lg-add" ref={addCard}>
           <h2>Aggiungi una lega</h2>
           <div className="lg-seg" role="group" aria-label="Come aggiungere una lega">
@@ -236,6 +259,7 @@ export function LeagueManager({ signedIn, startCreating = false }: { signedIn: b
             <CreateLeagueForm pending={pending} calendar={calendar} onCreate={createLeague} />
           </div>
         </section>
+        )}
 
         {publicLeagues.length > 0 || publicNext !== null || publicQuery.trim() ? (
           <section className="card lg-card">
@@ -287,5 +311,6 @@ export function LeagueManager({ signedIn, startCreating = false }: { signedIn: b
         </div>
       ) : null}
     </div>
+    </>
   );
 }

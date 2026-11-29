@@ -155,7 +155,8 @@ export async function readOpsDiagnostics(): Promise<OpsDiagnostics> {
   if (brand.error && /brand_logo_url|notify_on_sync_success|schema cache|could not find|column/i.test(brand.error.message)) {
     anomalies.push("Mancano le colonne brand o il flag Telegram. Esegui supabase/brand_storage.sql.");
   }
-  const tokens = await admin.from("device_push_tokens").select("id").limit(1);
+  // La tabella non ha una colonna `id`: chiederla faceva segnalare che mancava la tabella.
+  const tokens = await admin.from("device_push_tokens").select("token").limit(1);
   if (tokens.error && /schema cache|does not exist|could not find|relation/i.test(tokens.error.message)) {
     anomalies.push("Manca device_push_tokens. Esegui supabase/device_push_tokens.sql prima delle push native.");
   }

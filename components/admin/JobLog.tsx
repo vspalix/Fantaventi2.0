@@ -34,7 +34,7 @@ export function JobLog({ rows }: { rows: SyncLogRow[] }) {
         <button className="adm-add" type="button" aria-pressed={errors} onClick={() => setErrors(!errors)}>{errors ? "Mostra tutti" : "Solo errori"}</button>
       </header>
       {jobs.length > 1 ? (
-        <div className="adm-chips" role="group" aria-label="Tipo di giro">
+        <div className="adm-chips adm-wrap" role="group" aria-label="Tipo di giro">
           <button type="button" aria-pressed={job === "all"} onClick={() => setJob("all")}>Tutti</button>
           {jobs.map((item) => <button key={item} type="button" aria-pressed={job === item} onClick={() => setJob(item)}>{JOB_NAMES[item]}</button>)}
         </div>

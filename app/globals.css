@@ -3060,3 +3060,5 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 .adm-time { flex: none; width: 42px; color: #ada594; font-variant-numeric: tabular-nums; }
 .adm .gd-row .gd-teams { flex: 1 1 auto; }
 .adm .gd-row .gd-teams strong, .adm .gd-row .gd-teams small { overflow-wrap: anywhere; }
+.adm-chips.adm-wrap { display: flex; flex-wrap: wrap; }
+.adm-chips.adm-wrap button { flex: 1 1 auto; min-height: 38px; padding: 0 12px; }

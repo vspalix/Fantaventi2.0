@@ -19,6 +19,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "league.lineup": "Formazione inserita dall'admin",
   "user.delete": "Eliminazione di un account",
   "user.role": "Cambio ruolo di piattaforma",
+  "user.password-link": "Link per reimpostare la password",
   "live.force": "Sync e ricalcolo forzati della giornata corrente",
   "sandbox.seed": "Generazione lega sandbox",
   "sandbox.simulate": "Simulazione giornate sandbox",

@@ -1,3 +1,5 @@
+import { parseLeagueRules } from "@/lib/league-rules";
+import { buildOfficialRegulation } from "@/lib/rules/official-regulation";
 import { pathToFileURL } from "node:url";
 import {
   filedPlayerScore,
@@ -10,7 +12,7 @@ import {
 import { DEFAULT_GOAL_BANDS, headToHeadPoints, lineupAcceptsUpdate, weekScoreMode } from "@/lib/league-rules";
 import { OPEN_WINDOW_MS, planFollowingGameweek } from "@/lib/server/gameweek-cycle";
 import { APPEAL_MS, gameweekShouldLock } from "@/lib/server/gameweek-lifecycle";
-import { holeIdsKeepingHeldPlayers, isHeldMatch, rowHold } from "@/lib/server/held-lineup";
+import { isHeldMatch, rowHold } from "@/lib/server/held-lineup";
 import { MATCH_CLOSE_MS } from "@/lib/server/match-window";
 import { deadlineFromKickoff } from "@/lib/server/serie-a-calendar";
 import type { PlayerRole } from "@/lib/types";
@@ -179,9 +181,8 @@ export function runMatchdayLifecycle() {
     ["b4", "FWD", 6, 4],
   ]);
   const subRules: RulesetDefinition = { ...SCORING, empty_slot_points: 4 };
-  const holes = holeIdsKeepingHeldPlayers(substituted.slots, substituted.stats);
-  const trace = playingEleven(substituted.slots, substituted.stats, 11, holes);
-  const subScore = scoreLineup("alfa", substituted.slots, substituted.stats, subRules, holes);
+  const trace = playingEleven(substituted.slots, substituted.stats, 11);
+  const subScore = scoreLineup("alfa", substituted.slots, substituted.stats, subRules);
   const entered = trace.trace.filter((item) => item.entrantId).map((item) => `${item.starterId}->${item.entrantId} (${item.outcome})`);
   const subOk = trace.trace.find((item) => item.starterId === "m3")?.outcome === "same-role"
     && trace.trace.find((item) => item.starterId === "m3")?.entrantId === "b2"
@@ -242,11 +243,9 @@ export function runMatchdayLifecycle() {
     held.postponed = true;
     held.assists = 1;
   }
-  const heldHoles = holeIdsKeepingHeldPlayers(postponed.slots, postponed.stats);
-  const heldScore = scoreLineup("alfa", postponed.slots, postponed.stats, SCORING, heldHoles);
+  const heldScore = scoreLineup("alfa", postponed.slots, postponed.stats, SCORING);
   const heldPlayer = heldScore.players.find((player) => player.playerId === "d4");
-  const postponedOk = !heldHoles.has("d4")
-    && heldPlayer?.voto === 6
+  const postponedOk = heldPlayer?.voto === 6
     && heldPlayer.bonusPoints === 0
     && heldPlayer.malusPoints === 0
     && !heldScore.players.some((player) => player.playerId === "b-def")
@@ -262,7 +261,7 @@ export function runMatchdayLifecycle() {
   const suspendedHold = rowHold({ hold_status: "suspended", postponed: false });
   const suspendedLikePostponed = suspendedHold === "suspended" && isHeldMatch({ hold_status: "suspended" });
   const suspendedStats = new Map(postponed.stats);
-  const suspendedScore = scoreLineup("alfa", postponed.slots, suspendedStats, SCORING, holeIdsKeepingHeldPlayers(postponed.slots, suspendedStats));
+  const suspendedScore = scoreLineup("alfa", postponed.slots, suspendedStats, SCORING);
   add(
     "Partita sospesa: stesso blocco del rinvio, 6 politico e niente subentro",
     suspendedLikePostponed && suspendedScore.total === heldScore.total && suspendedScore.players.some((player) => player.playerId === "d4" && player.voto === 6),
@@ -271,16 +270,71 @@ export function runMatchdayLifecycle() {
       : `Stato letto: ${suspendedHold}. Totale ${suspendedScore.total.toFixed(2)}.`,
   );
 
-  const waitingRules: RulesetDefinition = { ...SCORING, postponement: "wait_recovery" };
-  const waiting = scoreLineup("alfa", postponed.slots, postponed.stats, waitingRules, heldHoles);
-  const waitingPlayer = waiting.players.find((player) => player.playerId === "d4");
+  const noVoteRules: RulesetDefinition = { ...SCORING, postponement: "no_vote" };
+  const noVote = scoreLineup("alfa", postponed.slots, postponed.stats, noVoteRules);
   add(
-    "In attesa del recupero il rinviato resta senza voto e senza sostituzione",
-    waitingPlayer?.voto === null
-      && waiting.reservePoints === 0
-      && !waiting.players.some((player) => player.playerId === "b-def")
-      && waiting.total === 60.5,
-    `Totale ${waiting.total.toFixed(2)}. Atteso 60,50: dieci voti da 6, il rinviato non conta, fascia capitano 0,50.`,
+    "S.V.: il rinviato è senza voto e al suo posto entra la panchina",
+    !noVote.players.some((player) => player.playerId === "d4")
+      && noVote.players.some((player) => player.playerId === "b-def" && player.voto === 7)
+      && noVote.reservePoints === 0
+      && noVote.total === 67.5,
+    `Totale ${noVote.total.toFixed(2)}. Atteso 67,50: dieci voti da 6, il difensore di panchina da 7, fascia capitano 0,50.`,
+  );
+
+  // Il 6 politico vale come voto anche per chi è in panchina.
+  const bench = eleven(baseStarters(["d4"]), [["b-held", "DEF", null, 1], ["b-def", "DEF", 7, 2]]);
+  const benchHeld = bench.stats.get("b-held");
+  if (benchHeld) benchHeld.postponed = true;
+  const withSix = scoreLineup("alfa", bench.slots, bench.stats, SCORING);
+  const withoutSix = scoreLineup("alfa", bench.slots, bench.stats, noVoteRules);
+  add(
+    "6 politico dalla panchina: il primo riserva rinviato entra con 6, con S.V. viene saltato",
+    withSix.players.some((player) => player.playerId === "b-held" && player.voto === 6)
+      && !withSix.players.some((player) => player.playerId === "b-def")
+      && withoutSix.players.some((player) => player.playerId === "b-def")
+      && !withoutSix.players.some((player) => player.playerId === "b-held"),
+    `con 6: ${withSix.total.toFixed(2)}, con S.V.: ${withoutSix.total.toFixed(2)}`,
+  );
+
+  const heldCaptain = eleven(baseStarters());
+  const captainSlot = heldCaptain.slots.find((slot) => slot.isCaptain)!;
+  const vice = heldCaptain.slots.find((slot) => !slot.isCaptain)!;
+  vice.isVice = true;
+  heldCaptain.stats.set(captainSlot.playerId, { ...heldCaptain.stats.get(captainSlot.playerId)!, voto: null, postponed: true });
+  const heldCaptainScore = scoreLineup("alfa", heldCaptain.slots, heldCaptain.stats, SCORING);
+  add(
+    "Capitano con il 6 politico: la fascia passa al vice con un voto",
+    heldCaptainScore.captainPlayerId === vice.playerId && heldCaptainScore.players.some((player) => player.playerId === captainSlot.playerId && player.voto === 6),
+    `fascia a ${heldCaptainScore.captainPlayerId}`,
+  );
+  const sixText = buildOfficialRegulation("Lega", parseLeagueRules({}));
+  const noVoteText = buildOfficialRegulation("Lega", parseLeagueRules({ postponement: "no_vote" }));
+  add(
+    "Il regolamento racconta solo la scelta della lega sulle rinviate",
+    sixText.includes("assegna il **6 politico**") && sixText.includes("la fascia passa al vice che ha un voto pubblicato")
+      && noVoteText.includes("è **S.V.** (senza voto)") && !noVoteText.includes("Un 6 politico conta come voto 6")
+      && [sixText, noVoteText].every((text) => text.includes("non aspetta il recupero") && !/si attende|resta \*\*fuori dal calcolo|il fair play la vede/.test(text)),
+    "testo non coerente",
+  );
+  const section = (text: string, number: number) => text.split(`## ${number}. `)[1]?.split("\n## ")[0] ?? "";
+  const bandText = buildOfficialRegulation("Lega", parseLeagueRules({}));
+  const twice = buildOfficialRegulation("Lega", parseLeagueRules({ captainMultiplier: 2, defenseEnabled: false, cleanSheetEnabled: false }));
+  const off = buildOfficialRegulation("Lega", parseLeagueRules({ captainEnabled: false }));
+  add(
+    "Regolamento, capitano: solo il modo scelto dalla lega",
+    section(bandText, 10).includes("| Voto pubblicato | Fascia |")
+      && section(twice, 10).includes("per **2**") && !section(twice, 10).includes("| Voto pubblicato")
+      && section(off, 10).includes("è **spento**") && !section(off, 10).includes("| Voto pubblicato")
+      && [bandText, twice, off].every((text) => section(text, 10).includes("raddoppiato**, anche in diretta")),
+    section(twice, 10).slice(0, 120),
+  );
+  add(
+    "Regolamento: imbattibilità tra i bonus, difesa da sola, formazione completa",
+    section(bandText, 9).includes("imbattibilità del portiere vale **+1**") && section(twice, 9).includes("è **spenta**")
+      && !/imbattibilità|capitano/i.test(section(bandText, 11)) && section(bandText, 11).includes("| Media | Punti |")
+      && section(twice, 11).includes("**spento**") && !section(twice, 11).includes("| Media")
+      && section(bandText, 4).includes("si salva solo **completa**"),
+    section(bandText, 11).slice(0, 120),
   );
 
   const alfa = bonusScore.total;

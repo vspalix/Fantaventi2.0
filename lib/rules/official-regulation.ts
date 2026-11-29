@@ -19,14 +19,6 @@ export function buildOfficialRegulation(leagueName: string, rules: LeagueRules) 
     return `| ${field.label} | ${signed(value)} | ${note} |`;
   }).join("\n");
 
-  const defense = rules.defenseEnabled
-    ? "In questa lega il modificatore difesa è **attivo**."
-    : "In questa lega il modificatore difesa è **spento**.";
-  const captain = !rules.captainEnabled
-    ? "Il bonus capitano è **spento**: né fascia né moltiplicatore."
-    : rules.captainMultiplier === 1
-      ? "Il capitano prende la **fascia sul voto** pubblicato."
-      : `Il capitano moltiplica i propri fantapunti per **${rules.captainMultiplier.toLocaleString("it-IT")}**. La fascia sul voto non si somma.`;
   const forgotten = rules.missedLineup === "penalty"
     ? `Chi non invia la formazione prende **${rules.missedLineupPenalty}** punti in quella giornata, al posto della rosa.`
     : "Chi non invia la formazione riceve d'ufficio l'ultima formazione inviata. Alla prima giornata, se non ne ha ancora una, il sistema schiera la rosa in ordine alfabetico: gli 11 titolari di un modulo ammesso e la panchina, entrambi dalla A alla Z.";
@@ -37,9 +29,77 @@ export function buildOfficialRegulation(leagueName: string, rules: LeagueRules) 
   const changes = past.length === 0
     ? ""
     : `\n\nI valori qui sopra sono quelli di oggi. Nelle giornate precedenti, dove l'admin ha scelto di non ricalcolare, valgono questi:\n\n${past.map((line) => `- ${line}`).join("\n")}`;
-  const postponed = rules.postponement === "political_six"
-    ? "Una partita rinviata o sospesa assegna il **6 politico**, senza bonus né malus, finché non arrivano i voti veri."
-    : "Una partita rinviata o sospesa resta **fuori dal calcolo** finché non viene disputata: niente 6 politico e niente riserva al suo posto.";
+  // Tutto ciò che riguarda le rinviate segue la scelta della lega: il testo racconta solo quella.
+  const six = rules.postponement === "political_six";
+  const heldSubstitutions = six
+    ? "Chi ha la partita rinviata o sospesa non è senza voto: ha il **6 politico** (punto 13), resta in campo se è titolare e può subentrare se è in panchina."
+    : "Vale anche per chi ha la partita rinviata o sospesa: in questa lega è **S.V.** (punto 13).";
+  const heldLive = six ? " Il 6 politico dei rinviati si vede e si somma già in diretta." : "";
+  const heldScore = six ? " Il 6 politico dà fantavoto 6." : "";
+  // Capitano: il testo racconta solo il modo scelto dalla lega (spento, fascia sul voto o moltiplicatore).
+  const band = rules.captainEnabled && rules.captainMultiplier === 1;
+  const reward = band ? "la fascia" : "il moltiplicatore";
+  const captainValue = !rules.captainEnabled
+    ? "In questa lega il bonus capitano è **spento**: né fascia né moltiplicatore."
+    : band
+      ? `Il capitano prende la **fascia sul voto** pubblicato, non sul fantavoto.
+
+| Voto pubblicato | Fascia |
+| --- | --- |
+| sotto 6 | −0,5 |
+| 6 | +0,5 |
+| 6,5 | +1 |
+| 7 | +1,5 |
+| da 7,5 in su | +2 |`
+      : `Il capitano moltiplica i propri fantapunti per **${rules.captainMultiplier.toLocaleString("it-IT")}**. In questa lega non c'è la fascia sul voto.`;
+  const captainPasses = `- Se il capitano non ha voto e il vice è in campo con un voto, ${rules.captainEnabled ? `${reward} passa al vice e il malus raddoppiato è il suo` : "il malus raddoppiato passa al vice"}.`;
+  const heldCaptain = six
+    ? `- Se il capitano ha il 6 politico, ${rules.captainEnabled ? `${reward} passa al vice che ha un voto pubblicato: il 6 politico **non ${band ? "la" : "lo"} fa scattare**` : "il ruolo passa al vice che ha un voto pubblicato"}.`
+    : "- Un capitano con la partita rinviata o sospesa è senza voto: passa tutto al vice.";
+  const captainSection = [
+    captainValue,
+    "",
+    "- Il **malus del capitano effettivo è raddoppiato**, anche in diretta. I bonus no.",
+    captainPasses,
+    heldCaptain,
+    ...(band ? ["- Un voto del capitano fuori da queste fasce blocca la pubblicazione della giornata."] : []),
+    ...(rules.captainEnabled ? [`- In diretta ${reward} non si applica: arriva con il calcolo ufficiale, insieme alle sostituzioni.`] : []),
+  ].join("\n");
+  const heldDefense = six
+    ? "Un 6 politico conta come voto 6. Entra in media solo se è tra i tre migliori. Se è il quarto difensore votato, serve a far scattare il modificatore ma non abbassa la media dei tre."
+    : "Chi ha la partita rinviata o sospesa è senza voto e non entra nel modificatore: conta chi lo sostituisce.";
+  const defenseSection = !rules.defenseEnabled
+    ? "In questa lega il modificatore difesa è **spento**."
+    : `In questa lega il modificatore difesa è **attivo**.
+
+Serve un portiere con voto e **almeno 4 difensori con voto**. La media è il voto del portiere più i **3 voti** migliori dei difensori. Si usa il voto, non il fantavoto.
+
+| Media | Punti |
+| --- | --- |
+| da 7 | +6 |
+| da 6,5 | +3 |
+| da 6 | +1 |
+| sotto 6 | 0 |
+
+${heldDefense} Nella proiezione questo modificatore vale zero.`;
+  const heldFairPlay = six
+    ? "- Il 6 politico non porta ammonizioni: un calciatore rinviato non toglie il fair play."
+    : "- Un calciatore con la partita rinviata o sospesa non porta ammonizioni.";
+  const postponed = `${six
+    ? `In questa lega una partita rinviata o sospesa assegna il **6 politico**.
+
+- Il calciatore rinviato prende 6, senza bonus né malus.
+- Da titolare resta in campo; dalla panchina può subentrare.
+- Il 6 conta nei punti e, per portiere e difensori, nel modificatore difesa.`
+    : `In questa lega chi ha la partita rinviata o sospesa è **S.V.** (senza voto).
+
+- Se è titolare, al suo posto entra la panchina con le regole delle sostituzioni.
+- Se è in panchina, non può subentrare.
+- Non porta voto, bonus né malus.`}
+- La giornata **non aspetta il recupero**: si calcola con le partite giocate, e i voti dell'eventuale recupero non contano.
+- Vale solo per le partite rinviate o sospese. In una partita giocata, chi non riceve il voto è senza voto e segue le sostituzioni.
+
+L'admin della lega può scegliere ${six ? "in alternativa l'**S.V.**" : "in alternativa il **6 politico**"}. La scelta vale per tutte le giornate della lega, anche per quelle già giocate.`;
   const formatName = rules.format === "h2h"
     ? "1 contro 1 (scontri diretti): i fantapunti diventano gol con le soglie della lega, poi 3 punti alla vittoria, 1 al pareggio e 0 alla sconfitta."
     : rules.format === "hybrid"
@@ -83,6 +143,7 @@ Durante un checkpoint ogni cambio rispetta di nuovo il vincolo di un calciatore 
 ## 4. Formazione e deadline
 
 - Si schierano **11** titolari più la panchina ordinata. I moduli ammessi sono 3-4-3, 3-5-2, 4-3-3, 4-4-2, 4-5-1, 5-3-2 e 5-4-1.
+- La formazione si salva solo **completa**: 11 titolari, tutti gli altri in panchina, un capitano e un vice.
 - La formazione si può rispedire fino al minuto prima della deadline. L'ultimo invio valido sostituisce il precedente, senza una seconda scheda.
 - La deadline è **un minuto prima** del primo calcio d'inizio della giornata. Dopo, la formazione non si modifica.
 - ${forgotten}
@@ -91,7 +152,7 @@ Durante un checkpoint ogni cambio rispetta di nuovo il vincolo di un calciatore 
 
 - I voti letti a fine primo tempo e a fine partita sono **provvisori**.
 - La giornata si calcola dopo la lettura delle **08:00** (ora italiana) del giorno successivo all'ultima partita del turno.
-- Si calcola solo con i voti completi di tutte le partite. Una partita rinviata si attende fino al recupero.
+- Si calcola con i voti completi di tutte le partite giocate. Una partita rinviata o sospesa non si aspetta: i voti dell'eventuale recupero non contano.
 - Se i voti non sono ancora pubblicati, o se i codici del tabellino non sono nel listone, la partita non viene chiusa.
 
 ## 6. Voti e fonte
@@ -105,11 +166,13 @@ Durante un checkpoint ogni cambio rispetta di nuovo il vincolo di un calciatore 
 
 Per ogni titolare senza voto pubblicato, a partita chiusa:
 
+${heldSubstitutions}
+
 1. Entra il primo della panchina con lo **stesso ruolo** e con un voto. I senza voto in mezzo vengono saltati, anche se sono più di uno di fila.
 2. Se nessun pari ruolo ha voto, entra il primo panchinaro di ruolo diverso che lascia in campo un modulo ammesso. Il portiere non si scambia con un movimento.
 3. Se la panchina è esaurita, lo slot vale la **riserva d'ufficio di 2,5**. Lo stesso 2,5 vale per ogni titolare mancante sotto gli 11.
 
-La proiezione di una giornata in corso somma solo i fantavoti già pubblicati. Non fa entrare la panchina, non assegna la riserva e non applica i modificatori di squadra. Chi non ha ancora un voto resta in campo e vale zero.
+La proiezione di una giornata in corso somma solo i fantavoti già pubblicati. Non fa entrare la panchina, non assegna la riserva e non applica i modificatori di squadra. Chi non ha ancora un voto resta in campo e vale zero.${heldLive}
 
 ## 8. Portiere senza voto
 
@@ -119,49 +182,23 @@ La proiezione di una giornata in corso somma solo i fantavoti già pubblicati. N
 
 ## 9. Bonus e malus
 
-Il fantavoto è voto + bonus + malus. Senza voto pubblicato il fantavoto non esiste.
+Il fantavoto è voto + bonus + malus. Senza voto pubblicato il fantavoto non esiste.${heldScore}
 
 | Voce | Punti | Quando |
 | --- | --- | --- |
 ${bonusRows}
 
-Il gol e il rigore segnato sono due voci distinte, come le pubblica Fantacalcio. Nel calcolo ufficiale il malus del capitano effettivo è raddoppiato. I bonus no. Nella proiezione il malus resta quello della voce: un'ammonizione è −0,5, un gol +3, un gol subito dal portiere −1.${changes}
+Il gol e il rigore segnato sono due voci distinte, come le pubblica Fantacalcio.
+
+${cleanSheet}${changes}
 
 ## 10. Capitano e vice
 
-La fascia si legge sul **voto pubblicato**, non sul fantavoto.
-
-| Voto pubblicato | Fascia |
-| --- | --- |
-| sotto 6 | −0,5 |
-| 6 | +0,5 |
-| 6,5 | +1 |
-| 7 | +1,5 |
-| da 7,5 in su | +2 |
-
-- Un voto del capitano fuori da queste fasce blocca la pubblicazione della giornata.
-- Se il capitano non ha voto e il vice è in campo con un voto, la fascia passa al vice e il malus raddoppiato è il suo.
-- Nella proiezione la fascia del capitano non si applica. Entra solo nel calcolo ufficiale, insieme alle sostituzioni di fine giornata.
-- Il 6 politico non è un voto pubblicato: **non fa scattare la fascia**.
+${captainSection}
 
 ## 11. Modificatore difesa
 
-${defense}
-
-${captain}
-
-${cleanSheet}
-
-Quando è attivo serve un portiere con voto e **almeno 4 difensori con voto**. La media è il voto del portiere più i **3 voti** migliori dei difensori. Si usa il voto, non il fantavoto.
-
-| Media | Punti |
-| --- | --- |
-| da 7 | +6 |
-| da 6,5 | +3 |
-| da 6 | +1 |
-| sotto 6 | 0 |
-
-Un 6 politico conta come voto 6. Entra in media solo se è tra i tre migliori. Se è il quarto difensore votato, serve a far scattare il modificatore ma non abbassa la media dei tre. Nella proiezione questo modificatore vale zero.
+${defenseSection}
 
 ## 12. Fair play
 
@@ -169,21 +206,15 @@ Un 6 politico conta come voto 6. Entra in media solo se è tra i tre migliori. S
 - Un'ammonizione lo azzera. Un'espulsione da sola no.
 - L'ammonizione di un senza voto uscito dal campo non conta.
 - Nella proiezione il fair play non si applica. Resta nel calcolo ufficiale.
-- Un 6 politico non porta il malus dell'ammonizione. Se però l'ammonizione è indicata, il fair play la vede.
+${heldFairPlay}
 
 ## 13. Partite rinviate
 
 ${postponed}
 
-Le due regole possibili sono queste.
-
-- **6 politico.** Il rinviato, finché la partita non è chiusa e non ha un voto pubblicato, prende 6. Bonus e malus restano a zero. Il 6 entra nei punti e, per portiere e difensori, nel modificatore difesa.
-- **Attesa del recupero.** Lo stesso giocatore resta senza voto. Non prende il 6 e non vale come riserva finché la partita è rinviata.
-- Se la partita risulta chiusa e il voto non c'è, non scatta il 6 politico: si usa la sostituzione o la riserva d'ufficio.
-
 ## 14. Audit e congelamento
 
-Quando viene chiusa l'ultima partita della giornata, il sistema rilegge **tutte** le partite di quella giornata, aggiorna le differenze e calcola le formazioni. La giornata passa a calcolata: quei punti sono il risultato.
+Quando viene chiusa l'ultima partita giocata della giornata, il sistema rilegge **tutte** le partite giocate, aggiorna le differenze e calcola le formazioni. La giornata passa a calcolata: quei punti sono il risultato.
 
 Dopo **24 ore** la giornata diventa definitiva e non si ricalcola.
 

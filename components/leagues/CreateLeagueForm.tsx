@@ -354,8 +354,8 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
             name="lg-postponement"
             value={rules.postponement}
             options={[
-              { id: "wait_recovery", label: "Attendi il recupero reale" },
-              { id: "political_six", label: "Assegna 6 politico" },
+              { id: "political_six", label: "6 politico", detail: "Il calciatore resta in campo e prende 6." },
+              { id: "no_vote", label: "S.V.", detail: "È senza voto: entra la panchina." },
             ]}
             onChange={(postponement) => change({ postponement })}
           />

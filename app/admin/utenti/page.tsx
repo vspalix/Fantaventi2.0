@@ -11,10 +11,7 @@ export default async function AdminUsersPage() {
     const users = await listPlatformUsers();
     return (
       <section className="stack">
-        <header>
-          <h1 className="section-title">Utenti</h1>
-          <p className="lede">Account registrati. Da qui nomini un altro super admin: avrà laboratorio e registro, come te. Non puoi toglierti il ruolo da solo.</p>
-        </header>
+        <h1 className="section-title">Utenti</h1>
         <UserDesk initial={users} currentUserId={user.id} />
       </section>
     );

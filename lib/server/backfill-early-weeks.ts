@@ -4,6 +4,7 @@ import { autoLineup, formationIssue } from "@/lib/formations";
 import { buildLegalRoster } from "@/lib/scenario/roster";
 import { schemaHint, scoreOfficialGameweek } from "@/lib/server/live-score";
 import { importPublishedWeekVotes } from "@/lib/server/sync-match-votes";
+import { markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { DEFAULT_RULES, type CatalogPlayer, type ClubRef, type PlayerRole } from "@/lib/types";
 
@@ -327,6 +328,8 @@ export async function backfillEarlyWeeks(fromWeek = DEFAULT_FROM, toWeek = DEFAU
       note,
     });
   }
+
+  await markLeagueStandingsStale(leagues.map((league) => league.id));
 
   return {
     season: season.code,

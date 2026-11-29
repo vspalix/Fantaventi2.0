@@ -6,7 +6,6 @@ import { createJoinCode } from "@/lib/join-code";
 import { DEFAULT_LEAGUE_RULES } from "@/lib/league-rules";
 import { getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
 import { definitionForLeague } from "@/lib/server/league-settings";
-import { holeIdsKeepingHeldPlayers } from "@/lib/server/held-lineup";
 import { buildLegalRoster } from "@/lib/scenario/roster";
 import { missingSandboxColumn, SANDBOX_LEAGUE_NAME, SANDBOX_SEASON_CODE, SANDBOX_SQL } from "@/lib/server/sandbox-flag";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -312,7 +311,6 @@ export async function simulateSandbox(cursor: number, requested: number): Promis
         team.slots,
         stats,
         definition,
-        holeIdsKeepingHeldPlayers(team.slots, stats, definition.lineup_size ?? 11),
       );
       const silent = score.players.filter((player) => player.voto == null).length;
       if (silent > 0) anomalies.push(`${team.name}, giornata ${number}: ${silent} titolari senza voto e senza sostituto.`);

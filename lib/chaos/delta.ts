@@ -6,13 +6,3 @@ export function totalsDelta(before: number[], after: number[]) {
   }
   return Math.round(delta * 100) / 100;
 }
-
-export function weekCountsInTable(
-  mode: "classic" | "head_to_head" | "knockout",
-  matchPostponed: boolean,
-  postponement: "political_six" | "wait_recovery",
-) {
-  if (mode === "knockout") return false;
-  if (mode === "head_to_head" && matchPostponed && postponement === "wait_recovery") return false;
-  return true;
-}

@@ -13,6 +13,7 @@ import {
 } from "@/lib/league-rules";
 import { scoringHistoryLines } from "@/lib/scoring-history";
 import { BusyLabel } from "@/components/BusyLabel";
+import { useShown } from "@/components/ShowMore";
 import { CopyInviteLink, ShareJoinCode } from "@/components/leagues/CopyInviteLink";
 import type { LeagueDetail } from "@/lib/types";
 
@@ -41,6 +42,7 @@ export function LeagueAdminPanel({
   onTransfer: (userId: string) => Promise<void>;
   onDissolve: () => Promise<void>;
 }) {
+  const members = useShown(league.participants, 50);
   const [name, setName] = useState(league.name);
   const [startMatchday, setStartMatchday] = useState(league.startMatchday);
   const [endMatchday, setEndMatchday] = useState(league.endMatchday);
@@ -118,7 +120,7 @@ export function LeagueAdminPanel({
           </button>
         </div>
         <ul className="list">
-          {league.participants.map((participant) => {
+          {members.shown.map((participant) => {
             const role = participant.role ?? "member";
             const handle = participant.displayName || participant.teamName;
             return (
@@ -155,6 +157,7 @@ export function LeagueAdminPanel({
             );
           })}
         </ul>
+        {members.more}
         {league.isOwner ? (
           <p className="small muted">Un admin di lega gestisce inviti, partecipanti e regole. Il Laboratorio globale resta solo del super admin.</p>
         ) : <p className="small muted">Sei admin di questa lega. Non hai accesso al Laboratorio globale.</p>}
@@ -358,11 +361,11 @@ export function LeagueAdminPanel({
             value={rules.postponement}
             onChange={(event) => setRules((current) => ({
               ...current,
-              postponement: event.target.value === "political_six" ? "political_six" : "wait_recovery",
+              postponement: event.target.value === "no_vote" ? "no_vote" : "political_six",
             }))}
           >
-            <option value="wait_recovery">Attesa del recupero</option>
-            <option value="political_six">6 politico</option>
+            <option value="political_six">6 politico: resta in campo e prende 6</option>
+            <option value="no_vote">S.V.: senza voto, entra la panchina</option>
           </select>
         </label>
         <h3>Bonus e malus</h3>

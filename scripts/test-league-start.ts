@@ -67,7 +67,7 @@ export function runLeagueStartChecks() {
     captainMultiplier: 1.5, missedLineup: "penalty", missedLineupPenalty: 4.5, cleanSheetEnabled: false, cleanSheetPoints: 2.5,
     bonusEnabled: Object.fromEntries(BONUS_FIELDS.map((field) => [field.key, false])),
     bonusMalus: Object.fromEntries(BONUS_FIELDS.map((field, index) => [field.key, index + 0.5])),
-    exclusiveRosters: true, checkpoints: [{ afterMatchday: 20, changes: 2 }], postponement: "political_six",
+    exclusiveRosters: true, checkpoints: [{ afterMatchday: 20, changes: 2 }], postponement: "no_vote",
     goalBands: [{ min: 60, goals: 1 }], phases: hybrid,
   });
   const lost = (Object.keys(DEFAULT_LEAGUE_RULES) as (keyof typeof DEFAULT_LEAGUE_RULES)[])

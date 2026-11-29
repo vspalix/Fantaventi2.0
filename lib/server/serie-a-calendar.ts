@@ -7,7 +7,8 @@ import { reportError } from "@/lib/server/error-report";
 import { listLeaguesForUser } from "@/lib/server/leagues";
 import { processGameweekLifecycle } from "@/lib/server/gameweek-lifecycle";
 import { schemaHint } from "@/lib/server/live-score";
-import { inChunks, readAllRows } from "@/lib/server/read-all";
+import { leagueTeamIds } from "@/lib/server/league-members";
+import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { CatalogPlayer, PlayerRole } from "@/lib/types";
 
@@ -245,13 +246,17 @@ export async function listGameweekMatches(userId: string, gameweekId: string) {
   }
   const clubIds = [...new Set((data ?? []).flatMap((row) => [row.home_club_id as string, row.away_club_id as string]))];
   const names = new Map<string, string>();
+  const fullNames = new Map<string, string>();
   if (clubIds.length) {
     const clubs = await admin.from("clubs").select("id, code").in("id", clubIds);
     if (clubs.error) throw new Error(clubs.error.message);
     for (const club of clubs.data ?? []) names.set(club.id as string, (club.code as string).toUpperCase());
-    const shorts = await admin.from("club_translations").select("club_id, short_name").eq("locale", "it").in("club_id", clubIds);
+    const shorts = await admin.from("club_translations").select("club_id, short_name, name").eq("locale", "it").in("club_id", clubIds);
     if (!shorts.error) {
-      for (const row of shorts.data ?? []) names.set(row.club_id as string, row.short_name as string);
+      for (const row of shorts.data ?? []) {
+        names.set(row.club_id as string, row.short_name as string);
+        if (row.name) fullNames.set(row.club_id as string, row.name as string);
+      }
     }
   }
   const withHold = await admin.from("real_matches").select("id, postponed, hold_status").eq("gameweek_id", gameweekId);
@@ -277,6 +282,8 @@ export async function listGameweekMatches(userId: string, gameweekId: string) {
     matches: (data ?? []).map((row) => ({
       id: row.id as string,
       home: names.get(row.home_club_id as string) ?? "casa",
+      homeName: fullNames.get(row.home_club_id as string) ?? names.get(row.home_club_id as string) ?? "casa",
+      awayName: fullNames.get(row.away_club_id as string) ?? names.get(row.away_club_id as string) ?? "ospiti",
       away: names.get(row.away_club_id as string) ?? "trasferta",
       kickoffAt: row.kickoff_at as string,
       status: row.status as string,
@@ -460,24 +467,22 @@ export async function loadRivalRosters(
   try {
     const admin = createAdminSupabase();
     const [members, listed] = await Promise.all([
-      admin.from("private_league_members").select("fantasy_team_id").eq("private_league_id", leagueId),
+      leagueTeamIds(admin, leagueId),
       catalogPlayers,
     ]);
-    if (members.error) throw new Error(members.error.message);
-    const teamIds = (members.data ?? []).map((row) => row.fantasy_team_id as string).filter((id) => id !== myTeamId);
+    const teamIds = members.filter((id) => id !== myTeamId);
     if (teamIds.length === 0) return null;
     const numbers = new Map(teamIds.map((id, index) => [id, index]));
-    const reads = await Promise.all(inChunks(teamIds).map((chunk) => readAllRows((from, to) => admin
+    const reads = await readAllChunks(teamIds, (ids, from, to) => admin
       .from("roster_stints")
       .select("fantasy_team_id, player_id, active_from_gameweek, active_until_gameweek")
-      .in("fantasy_team_id", chunk)
+      .in("fantasy_team_id", ids)
       .order("id")
-      .range(from, to))));
-    const failed = reads.find((read) => read.error);
-    if (failed?.error) throw new Error(failed.error.message);
+      .range(from, to));
+    if (reads.error) throw new Error(reads.error.message);
     const byId = new Map(listed.map((player) => [player.id, player]));
     const players = new Map<string, CalendarRivals["players"][number]>();
-    const stints = reads.flatMap((read) => read.data).flatMap((row) => {
+    const stints = reads.data.flatMap((row) => {
       const player = byId.get(row.player_id as string);
       if (!player) return [];
       players.set(player.id, { id: player.id, name: player.fullName, clubId: player.clubId });

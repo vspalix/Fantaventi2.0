@@ -33,7 +33,7 @@ export type RulesetDefinition = {
   };
   bonus_malus?: Record<string, number>;
   clean_sheet?: { enabled?: boolean; points?: number };
-  postponement?: "political_six" | "wait_recovery";
+  postponement?: "political_six" | "no_vote";
 };
 
 export type PlayerStat = {
@@ -110,13 +110,23 @@ function cleanSheetBonus(role: PlayerRole, stat: PlayerStat | undefined, voto: n
   return config.points ?? 0;
 }
 
+/** Partita rinviata o sospesa e senza voto: prende il 6 politico, salvo le leghe che lo danno «S.V.». */
+export function isPolitical(stat: PlayerStat | undefined, definition: RulesetDefinition) {
+  return stat?.voto == null && Boolean(stat?.postponed) && definition.postponement !== "no_vote";
+}
+
+/** I calciatori che in questa formazione hanno il 6 politico. */
+export function politicalIds(slots: LineupSlotInput[], stats: Map<string, PlayerStat>, definition: RulesetDefinition) {
+  return new Set(slots.filter((slot) => isPolitical(stats.get(slot.playerId), definition)).map((slot) => slot.playerId));
+}
+
 export function filedPlayerScore(
   stat: PlayerStat | undefined,
   role: PlayerRole,
   definition: RulesetDefinition,
   malusFactor = 1,
 ) {
-  const political = stat?.voto == null && Boolean(stat?.postponed) && definition.postponement === "political_six";
+  const political = isPolitical(stat, definition);
   const voto = political ? 6 : (stat?.voto ?? null);
   if (voto === null) return { voto: null, bonus: null, malus: null, fantavoto: null };
   const catalog = definition.bonus_malus ?? {};
@@ -187,6 +197,7 @@ export function playingEleven(
   stats: Map<string, PlayerStat>,
   lineupSize: number,
   holeIds?: ReadonlySet<string>,
+  political?: ReadonlySet<string>,
 ) {
   const starters = slots.filter((slot) => slot.benchOrder == null).slice(0, lineupSize);
   const bench = slots
@@ -201,10 +212,10 @@ export function playingEleven(
   const xi: LineupSlotInput[] = [];
   const trace: SubstitutionTrace[] = [];
   let unfilledHoles = 0;
+  const rated = (playerId: string) => votoOf(stats, playerId) != null || Boolean(political?.has(playerId));
 
   for (const starter of starters) {
-    const missingVote = votoOf(stats, starter.playerId) == null;
-    const isHole = holeIds ? holeIds.has(starter.playerId) : missingVote;
+    const isHole = holeIds ? holeIds.has(starter.playerId) : !rated(starter.playerId);
     if (!isHole) {
       xi.push(starter);
       trace.push({ starterId: starter.playerId, outcome: "kept", entrantId: null, benchOrder: null });
@@ -215,7 +226,7 @@ export function playingEleven(
       ? bench.find((candidate) => {
         if (used.has(candidate.playerId)) return false;
         if (roleOf(candidate, stats) !== role) return false;
-        return votoOf(stats, candidate.playerId) != null;
+        return rated(candidate.playerId);
       })
       : undefined;
     if (same) {
@@ -234,7 +245,7 @@ export function playingEleven(
         if (used.has(candidate.playerId)) return false;
         const nextRole = roleOf(candidate, stats);
         if (!nextRole || nextRole === role || nextRole === "GK") return false;
-        if (votoOf(stats, candidate.playerId) == null) return false;
+        if (!rated(candidate.playerId)) return false;
         const next = { ...counts, [role]: counts[role] - 1, [nextRole]: counts[nextRole] + 1 };
         return moduleAllows(next);
       })
@@ -273,12 +284,12 @@ export function scoreLineup(
   const catalog = definition.bonus_malus ?? {};
   const lineupSize = definition.lineup_size ?? 11;
   const doubleMalus = definition.double_captain_malus !== false;
-  const { starters, xi, unfilledHoles } = playingEleven(slots, stats, lineupSize, holeIds);
+  const { starters, xi, unfilledHoles } = playingEleven(slots, stats, lineupSize, holeIds, politicalIds(slots, stats, definition));
 
   const players: PlayerScore[] = xi.map((slot) => {
     const stat = stats.get(slot.playerId);
     const role = slot.role ?? stat?.role ?? "MID";
-    const political = stat?.voto == null && Boolean(stat?.postponed) && definition.postponement === "political_six";
+    const political = isPolitical(stat, definition);
     const voto = political ? 6 : (stat?.voto ?? null);
     const bonus = voto === null || political ? 0 : round2(
       (stat?.goals ?? 0) * bonusAmount(catalog, "goal")
@@ -337,9 +348,7 @@ export function scoreLineup(
   let captainBonus = 0;
   const multiplier = definition.captain_multiplier ?? 1;
   const captainStat = effective ? stats.get(effective.playerId) : undefined;
-  const politicalCaptain = Boolean(
-    captainStat?.voto == null && captainStat?.postponed && definition.postponement === "political_six",
-  );
+  const politicalCaptain = isPolitical(captainStat, definition);
   if (!politicalCaptain && effective?.voto != null && multiplier === 1) {
     captainBonus = captainModifierFor(effective.voto, definition.captain_modifier ?? []);
   } else if (!politicalCaptain && effective?.playerPoints != null && multiplier !== 1) {
@@ -479,16 +488,6 @@ export function provisionalContext(
   return { lineupSize, holeIds, slotsForScore, onPitchCount, captainStillPlaying };
 }
 
-function plainStats(stats: Map<string, PlayerStat>) {
-  const plain = new Map<string, PlayerStat>();
-  for (const [id, stat] of stats) plain.set(id, { ...stat, postponed: false });
-  return plain;
-}
-
-function neutralSlots(slots: LineupSlotInput[]) {
-  return slots.map((slot) => ({ ...slot, isCaptain: false, isVice: false }));
-}
-
 export function liveHoleIds(
   slots: LineupSlotInput[],
   stats: Map<string, PlayerStat>,
@@ -511,6 +510,16 @@ export function liveFormula(voto: number | null, bonus: number, malus: number) {
   return `${parts.join(" ")} = ${piece(round2(voto + bonus + malus))}`;
 }
 
+/**
+ * In diretta il malus raddoppiato è di chi fa il capitano adesso: il capitano appena ha un voto,
+ * il vice solo quando il capitano risulta senza voto. Finché il suo voto si aspetta, nessuno.
+ */
+function liveCaptainSlots(slots: LineupSlotInput[], stats: Map<string, PlayerStat>) {
+  const captain = slots.find((slot) => slot.isCaptain && slot.benchOrder == null);
+  const waiting = captain !== undefined && !stats.has(captain.playerId);
+  return waiting ? slots.map((slot) => ({ ...slot, isVice: false })) : slots;
+}
+
 export function projectLiveScore(
   fantasyTeamId: string,
   gameweekId: string,
@@ -518,16 +527,18 @@ export function projectLiveScore(
   stats: Map<string, PlayerStat>,
   definition: RulesetDefinition,
 ): ProvisionalScore {
-  const plain = plainStats(stats);
   const lineupSize = definition.lineup_size ?? 11;
   const starters = slots.filter((slot) => slot.benchOrder == null).slice(0, lineupSize);
   const holeIds = new Set<string>();
   let onPitchCount = 0;
   for (const slot of starters) {
-    const stat = plain.get(slot.playerId);
-    if ((stat?.voto ?? null) == null) onPitchCount += 1;
+    const stat = stats.get(slot.playerId);
+    // Chi ha la partita rinviata non è «ancora in campo».
+    if ((stat?.voto ?? null) == null && !stat?.postponed) onPitchCount += 1;
   }
-  const base = scoreLineup(fantasyTeamId, neutralSlots(slots), plain, definition, holeIds);
+  // La fascia (o il moltiplicatore) arriva solo con il calcolo: qui resta il malus raddoppiato.
+  const noBand: RulesetDefinition = { ...definition, captain_modifier: [{ min_inclusive: -100, points: 0 }], captain_multiplier: 1 };
+  const base = scoreLineup(fantasyTeamId, liveCaptainSlots(slots, stats), stats, noBand, holeIds);
   const provisionalTotal = round2(base.playersPoints + base.reservePoints);
   return {
     ...base,

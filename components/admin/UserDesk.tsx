@@ -29,7 +29,7 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
   const found = needle
-    ? users.filter((user) => [user.firstName, user.lastName, user.displayName, user.email, user.phone].join(" ").toLowerCase().includes(needle))
+    ? users.filter((user) => [user.firstName, user.lastName, user.displayName, user.email, user.phone, ...user.teamNames].join(" ").toLowerCase().includes(needle))
     : users;
   const realCount = users.filter((user) => !isTest(user)).length;
   const tests = found.filter(isTest);
@@ -129,6 +129,13 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
   function row(user: PlatformUserRow) {
     const open = openId === user.id;
     const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName || "Senza nome";
+    // Chi è trovato per nome utente o squadra deve vedere perché.
+    const matches = needle
+      ? [
+        user.displayName.toLowerCase().includes(needle) ? `Nome utente: ${user.displayName}` : "",
+        ...user.teamNames.filter((team) => team.toLowerCase().includes(needle)).map((team) => `Squadra: ${team}`),
+      ].filter(Boolean).join(" · ")
+      : "";
     return (
       <li key={user.id} data-open={open}>
         <button className="user-head" type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : user.id)}>
@@ -137,9 +144,12 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
             {user.platformRole === "super_admin" ? <span className="user-tag">super admin</span> : null}
           </span>
           <span className="user-mail">{user.email || "—"}</span>
+          {matches ? <span className="user-mail">{matches}</span> : null}
         </button>
         {open ? (
           <div className="user-panel">
+            <p className="small muted">Nome utente: {user.displayName || "—"}</p>
+            <p className="small muted">{user.teamNames.length > 1 ? "Squadre" : "Squadra"}: {user.teamNames.join(", ") || "—"}</p>
             <p className="small muted">Telefono: {user.phone || "—"}</p>
             {user.mustResetPassword ? <p className="small muted">Nuova password al prossimo accesso.</p> : null}
             <div className="user-actions">
@@ -185,7 +195,7 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
     <div className="stack">
       {roleMissing ? <p className="banner">Per nominare un super admin esegui platform_access.sql nell&apos;editor SQL.</p> : null}
       {users.length > 8 ? (
-        <input type="search" aria-label="Cerca un utente" placeholder="Cerca per nome, email o telefono" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <input type="search" aria-label="Cerca un utente" placeholder="Nome utente, squadra o email" value={search} onChange={(event) => setSearch(event.target.value)} />
       ) : null}
       <p className="small muted user-count">{realCount === 1 ? "1 utente" : `${realCount} utenti`}. Tocca un nome per le azioni.</p>
       {shown.length > 0 ? (

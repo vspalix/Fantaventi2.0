@@ -3,17 +3,9 @@ import { holdPlayers, isHeldMatch } from "@/lib/server/held-lineup";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { waitingWeek } from "@/lib/late-entry";
 import { leagueDefinitions } from "@/lib/server/league-settings";
+import { BASIC_SLOT_COLUMNS, MISSING_BENCH, SLOT_COLUMNS, slotsInOrder, type EmbeddedSlots } from "@/lib/server/lineup-rows";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import type { PlayerRole } from "@/lib/types";
-
-type SlotRow = {
-  lineup_id?: string;
-  player_id: string;
-  is_captain: boolean;
-  is_vice_captain: boolean;
-  is_starter?: boolean;
-  slot_order?: number;
-};
 
 /** La prima giornata schierata da ogni squadra e le giornate coperte, tra quelle indicate. */
 export async function leagueEntries(teamIds: string[], gameweeks: { id: string; number: number }[]) {
@@ -98,39 +90,30 @@ export async function fantasyPointsForLeague(
 
   const gameweekIds = gameweeks.map((week) => week.id);
   const numberById = new Map(gameweeks.map((week) => [week.id, week.number]));
-  // Le formazioni, le loro righe e i voti di una stagione superano il limite di una sola richiesta.
-  const lineupsWith = (columns: string) => readAllChunks<{ id: string; fantasy_team_id: string; gameweek_id: string; origin?: string }>(teamIds, (ids, from, to) => admin
+  // Una stagione supera il limite di una sola richiesta. Le righe arrivano insieme alla loro formazione.
+  type LineupRecord = { id: string; fantasy_team_id: string; gameweek_id: string; origin?: string; lineup_slots: EmbeddedSlots };
+  const lineupsWith = (withOrigin: boolean, slotColumns: string) => readAllChunks<LineupRecord>(teamIds, (ids, from, to) => admin
     .from("lineups")
-    .select(columns)
+    .select(`id, fantasy_team_id, gameweek_id${withOrigin ? ", origin" : ""}, lineup_slots(${slotColumns})`)
     .in("fantasy_team_id", ids)
     .in("gameweek_id", gameweekIds)
     .order("id")
     .range(from, to)
-    .returns<{ id: string; fantasy_team_id: string; gameweek_id: string; origin?: string }[]>());
-  const extendedLineups = await lineupsWith("id, fantasy_team_id, gameweek_id, origin");
-  const lineupQuery = extendedLineups.error && /origin|schema cache|could not find/i.test(extendedLineups.error.message)
-    ? await lineupsWith("id, fantasy_team_id, gameweek_id")
-    : extendedLineups;
+    .returns<LineupRecord[]>());
+  let slotColumns = SLOT_COLUMNS;
+  let lineupQuery = await lineupsWith(true, slotColumns);
+  if (lineupQuery.error && MISSING_BENCH.test(lineupQuery.error.message)) {
+    slotColumns = BASIC_SLOT_COLUMNS;
+    lineupQuery = await lineupsWith(true, slotColumns);
+  }
+  if (lineupQuery.error && /origin|schema cache|could not find/i.test(lineupQuery.error.message)) {
+    lineupQuery = await lineupsWith(false, slotColumns);
+  }
   if (lineupQuery.error) throw new Error(lineupQuery.error.message);
-  const lineupRows = lineupQuery.data;
-
-  const lineupIds = (lineupRows ?? []).map((row) => row.id as string);
-  const slotsWith = (columns: string) => readAllChunks<SlotRow>(lineupIds, (ids, from, to) => admin
-    .from("lineup_slots")
-    .select(columns)
-    .in("lineup_id", ids)
-    .order("lineup_id")
-    .order("player_id")
-    .range(from, to)
-    .returns<SlotRow[]>());
-  const extended = await slotsWith("lineup_id, player_id, is_captain, is_vice_captain, is_starter, slot_order");
-  const slotsQuery = extended.error && /is_starter|slot_order/i.test(extended.error.message)
-    ? await slotsWith("lineup_id, player_id, is_captain, is_vice_captain")
-    : extended;
-  if (slotsQuery.error) throw new Error(slotsQuery.error.message);
+  const lineupRows = lineupQuery.data.map((row) => ({ ...row, lineup_slots: slotsInOrder(row.lineup_slots) }));
 
   // Servono solo i voti di chi è in una formazione della lega: tutto il listone peserebbe a ogni visita.
-  const fieldedIds = [...new Set(slotsQuery.data.map((slot) => slot.player_id))];
+  const fieldedIds = [...new Set(lineupRows.flatMap((row) => row.lineup_slots.map((slot) => slot.player_id)))];
   const { data: statRows, error: statError } = await readAllChunks(fieldedIds, (ids, from, to) => admin
     .from("player_gameweek_stats")
     .select("gameweek_id, player_id, voto, goals, assists, yellow_cards, red_cards, penalties_scored, penalties_missed, penalties_saved, own_goals, goals_conceded")
@@ -149,14 +132,6 @@ export async function fantasyPointsForLeague(
   if (registrationError) throw new Error(registrationError.message);
 
   const heldByWeek = await heldClubsByWeek(gameweekIds);
-  const slotsByLineup = new Map<string, SlotRow[]>();
-  for (const slot of (slotsQuery.data ?? []) as SlotRow[]) {
-    const lineupId = slot.lineup_id ?? "";
-    const list = slotsByLineup.get(lineupId) ?? [];
-    list.push(slot);
-    slotsByLineup.set(lineupId, list);
-  }
-
   type RegistrationRow = {
     player_id: string;
     club_id: string;
@@ -232,14 +207,14 @@ export async function fantasyPointsForLeague(
   }
 
   const points = new Map<string, number>();
-  for (const lineup of lineupRows ?? []) {
+  for (const lineup of lineupRows) {
     const gameweekId = lineup.gameweek_id as string;
     const number = numberById.get(gameweekId);
     if (number === undefined) continue;
     const { roles, clubs: clubByPlayer } = rosterAt(number);
     const definition = at(number);
     let stats = statsOf(gameweekId, roles);
-    const slots: LineupSlotInput[] = (slotsByLineup.get(lineup.id as string) ?? []).map((slot) => ({
+    const slots: LineupSlotInput[] = lineup.lineup_slots.map((slot) => ({
       playerId: slot.player_id,
       isCaptain: Boolean(slot.is_captain) && slot.is_starter !== false,
       isVice: Boolean(slot.is_vice_captain) && slot.is_starter !== false,

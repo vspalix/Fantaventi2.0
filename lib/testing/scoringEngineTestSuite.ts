@@ -588,23 +588,24 @@ export async function runScoringEngineTestSuite(options: SuiteOptions = {}): Pro
     };
   });
 
-  add("Proiezione", "L2", "L'ammonizione del capitano resta −0,5 e non scatena la fascia", () => {
+  add("Proiezione", "L2", "L'ammonizione del capitano è già raddoppiata e non scatena la fascia", () => {
     const built = base442();
     const captain = built.stats.get("gk");
     if (captain) captain.yellowCards = 1;
     const live = projectLiveScore("rosa", "gw", built.slots, built.stats, RULES);
     const row = live.players.find((player) => player.playerId === "gk");
-    const shape = points(live.provisionalTotal, 65.5);
+    const shape = points(live.provisionalTotal, 65);
     return {
-      passed: shape.passed && row?.malusFactor === 1 && row.fantavoto === 5.5 && live.captainModifier === 0 && liveFormula(6, 0, -0.5) === "6 − 0,5 = 5,5",
-      expected: "65.50, malus −0.50, fascia 0",
-      actual: `${live.provisionalTotal.toFixed(2)}, fantavoto ${row?.fantavoto ?? "—"}, fattore ${row?.malusFactor ?? "—"}`,
+      passed: shape.passed && row?.malusFactor === 2 && row.playerPoints === 5 && live.captainModifier === 0 && liveFormula(6, 0, -1) === "6 − 1 = 5",
+      expected: "65.00, malus −1.00, fascia 0",
+      actual: `${live.provisionalTotal.toFixed(2)}, punti ${row?.playerPoints ?? "—"}, fattore ${row?.malusFactor ?? "—"}`,
       delta: shape.delta,
     };
   });
 
   add("Proiezione", "L3", "Il gol subito dal portiere vale −1 nel fantavoto", () => {
-    const built = base442();
+    // Capitano un altro: qui si guarda solo il valore della voce.
+    const built = base442({ captain: "m1" });
     const keeper = built.stats.get("gk");
     if (keeper) keeper.goalsConceded = 1;
     const live = projectLiveScore("rosa", "gw", built.slots, built.stats, RULES);

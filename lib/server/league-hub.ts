@@ -4,7 +4,7 @@ import { getLeagueDetail } from "@/lib/server/leagues";
 import { loadCheckpointHistory } from "@/lib/server/checkpoint-history";
 import { filedPlayerScore, liveFormula, projectLiveScore, type LineupSlotInput, isPolitical } from "@/lib/engine/calculator";
 import { carryLineup, lineupSaveIssue } from "@/lib/formations";
-import { eventLines } from "@/lib/engine/score-audit";
+import { captainDoubleLines, eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines } from "@/lib/lineups/compact-sheet";
 import { headToHeadPoints, weekScoreMode, type LeaguePhase, type LeagueRules } from "@/lib/league-rules";
 import { teamWeekPoints } from "@/lib/office-lineup";
@@ -802,7 +802,10 @@ function lineupSheet(
   const played = new Map((score?.players ?? []).map((player) => [player.playerId, player]));
   const eventsOf = (playerId: string, role: PlayerRole) => {
     const stat = preview.stats.get(playerId);
-    return eventsFromLines(eventLines(stat, role, preview.definition, isPolitical(stat, preview.definition)));
+    return eventsFromLines([
+      ...eventLines(stat, role, preview.definition, isPolitical(stat, preview.definition)),
+      ...captainDoubleLines(played.get(playerId)),
+    ]);
   };
   const heldOf = (playerId: string) => Boolean(preview.stats.get(playerId)?.postponed) && preview.stats.get(playerId)?.voto == null;
   const rowFor = (playerId: string, isCaptain: boolean, isVice: boolean): LivePlayerRow | null => {
@@ -818,9 +821,10 @@ function lineupSheet(
       isVice,
       voto: rated.voto,
       bonus: rated.voto === null ? null : rated.bonusPoints,
-      malus: rated.voto === null ? null : rated.malusPoints,
-      fantavoto: rated.fantavoto,
-      formula: liveFormula(rated.voto, rated.bonusPoints, rated.malusPoints),
+      // Per chi fa il capitano il malus conta due volte, nel numero e nel fantavoto.
+      malus: rated.voto === null ? null : rated.malusPoints * rated.malusFactor,
+      fantavoto: rated.playerPoints ?? rated.fantavoto,
+      formula: liveFormula(rated.voto, rated.bonusPoints, rated.malusPoints * rated.malusFactor),
       waiting: rated.voto === null && !heldOf(playerId) && !preview.votesRead.has(playerId),
       held: heldOf(playerId),
       events: eventsOf(playerId, player.role),

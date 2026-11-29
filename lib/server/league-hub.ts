@@ -8,8 +8,10 @@ import { eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines } from "@/lib/lineups/compact-sheet";
 import { headToHeadPoints, weekScoreMode, type LeaguePhase, type LeagueRules } from "@/lib/league-rules";
 import { teamWeekPoints } from "@/lib/office-lineup";
+import { awaitingVotes } from "@/lib/lineups/compact-sheet";
 import { entryCredit, entryPolicy } from "@/lib/late-entry";
-import { fantasyPointsForLeague, waitingEntries, type ScoreParts } from "@/lib/server/league-scores";
+import { fantasyPointsForLeague, leagueEntries, waitingEntries, type ScoreParts } from "@/lib/server/league-scores";
+import { readAllChunks } from "@/lib/server/read-all";
 import { definitionForLeague, readLeagueSettings } from "@/lib/server/league-settings";
 import { previewProvisional } from "@/lib/server/live-score";
 import { loadWeekMatchState, weekUnderway } from "@/lib/server/roster";
@@ -33,6 +35,21 @@ import type {
 } from "@/lib/types";
 
 const ROLE_ORDER: Record<PlayerRole, number> = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
+
+/** Oltre queste squadre la pagina porta solo la propria formazione: le altre si chiedono una alla volta. */
+export const INLINE_FORMATIONS = 100;
+
+/** Nelle leghe grandi toglie dalle formazioni altrui ciò che pesa: titolari, panchina e voti. */
+function deferFormations(opponents: OpponentLineup[]) {
+  if (opponents.length <= INLINE_FORMATIONS) return { opponents, awaiting: undefined };
+  return {
+    // Va calcolato prima di togliere le schede: serve a dire «In attesa dei voti».
+    awaiting: awaitingVotes(opponents.map((opponent) => opponent.sheet)),
+    opponents: opponents.map((opponent) => (opponent.isMine
+      ? opponent
+      : { ...opponent, slots: [], bench: [], sheet: undefined, deferred: true })),
+  };
+}
 
 function teamOf(userId: string, participants: { userId: string; fantasyTeamId: string; teamName: string }[]) {
   const mine = participants.find((participant) => participant.userId === userId);
@@ -218,10 +235,10 @@ export async function loadLeagueHub(
     selected && teamIds.length ? lineupsFor(admin, selected.id, teamIds) : Promise.resolve([] as Awaited<ReturnType<typeof lineupsFor>>),
     standingsFor(admin, league, league.participants, rows, now, inPlay),
     selectedUnderway && selected
-      ? loadPreview(selected.id, league.id)
+      ? loadPreview(selected.id, league.id, teamIds)
       : Promise.resolve(null),
     liveWeek && liveWeek.id !== selected?.id
-      ? loadPreview(liveWeek.id, league.id)
+      ? loadPreview(liveWeek.id, league.id, teamIds)
       : Promise.resolve(null),
     team && focus
       ? admin.from("lineups").select("saved_at").eq("fantasy_team_id", team.id).eq("gameweek_id", focus.id).maybeSingle()
@@ -257,8 +274,9 @@ export async function loadLeagueHub(
     }
   }
 
+  const savedByTeam = new Map(lineupRows.map((item) => [item.fantasy_team_id, item]));
   const opponents: OpponentLineup[] = league.participants.map((participant) => {
-    const saved = lineupRows.find((item) => item.fantasy_team_id === participant.fantasyTeamId);
+    const saved = savedByTeam.get(participant.fantasyTeamId);
     const office = saved ? null : officeRows(participant.fantasyTeamId);
     const row = saved ?? (office ? { fantasy_team_id: participant.fantasyTeamId, lineup_slots: office } : undefined);
     const isMine = participant.fantasyTeamId === team?.id;
@@ -354,6 +372,8 @@ export async function loadLeagueHub(
     ? fixtures
     : selectedFixturesExtra ?? [];
 
+  const formations = deferFormations(opponents);
+
   return {
     league,
     gameweeks: rows.map((gameweek) => ({
@@ -371,7 +391,8 @@ export async function loadLeagueHub(
     lineup,
     lineupOrigin,
     carriedFromMatchday,
-    opponents,
+    opponents: formations.opponents,
+    awaiting: formations.awaiting,
     squads: [],
     partial,
     liveSheet,
@@ -443,6 +464,7 @@ export type CalendarWeek = {
   number: number;
   revealOpponents: boolean;
   opponents: OpponentLineup[];
+  awaiting?: boolean;
   partial: PartialStanding[];
   selectedFixtures: HubFixture[];
 };
@@ -458,7 +480,8 @@ function clubShortOf(translations: { locale?: string; name?: string; short_name?
   return { name: label?.name || code, shortName: label?.short_name || label?.name || code };
 }
 
-export async function loadCalendarWeek(userId: string, leagueId: string, gameweekId: string): Promise<CalendarWeek> {
+/** Le formazioni di una giornata per le squadre indicate, con voti in diretta se la giornata è aperta. */
+async function weekFormations(userId: string, leagueId: string, gameweekId: string, onlyTeamId?: string) {
   const league = await getLeagueDetail(userId, leagueId);
   const admin = createAdminSupabase();
   const week = await admin
@@ -472,32 +495,47 @@ export async function loadCalendarWeek(userId: string, leagueId: string, gamewee
   const row = week.data as GameweekRow;
   const locked = CLOSED.has(row.status) || new Date(row.deadline_at).getTime() <= Date.now();
   const team = teamOf(userId, league.participants);
-  const teamIds = league.participants.map((participant) => participant.fantasyTeamId);
+  const participants = onlyTeamId
+    ? league.participants.filter((participant) => participant.fantasyTeamId === onlyTeamId)
+    : league.participants;
+  if (onlyTeamId && participants.length === 0) throw httpError("Questa squadra non è in questa lega.", 404);
+  const teamIds = participants.map((participant) => participant.fantasyTeamId);
   const savedRows = teamIds.length ? await lineupsFor(admin, row.id, teamIds) : [];
   // Giornata chiusa e non ancora calcolata: chi non ha salvato gioca con la formazione d'ufficio.
-  const preview = locked && row.status !== "scored" && row.status !== "final" ? await loadPreview(row.id, league.id) : null;
+  const preview = locked && row.status !== "scored" && row.status !== "final" ? await loadPreview(row.id, league.id, teamIds) : null;
   const officeTeams = new Set<string>();
   const lineupRows = [...savedRows];
+  const wanted = new Set(teamIds);
+  const saved = new Set(lineupRows.map((item) => item.fantasy_team_id));
   for (const lineup of preview?.lineups ?? []) {
-    if (!lineup.office || !teamIds.includes(lineup.fantasyTeamId)) continue;
+    if (!lineup.office || !wanted.has(lineup.fantasyTeamId)) continue;
     officeTeams.add(lineup.fantasyTeamId);
-    lineupRows.push({ fantasy_team_id: lineup.fantasyTeamId, lineup_slots: slotRowsOf(lineup.slots) });
+    if (!saved.has(lineup.fantasyTeamId)) lineupRows.push({ fantasy_team_id: lineup.fantasyTeamId, lineup_slots: slotRowsOf(lineup.slots) });
   }
   const playerIds = [...new Set(lineupRows.flatMap((item) => slotsOf(item).map((slot) => slot.player_id)))];
   const byId = new Map<string, CatalogPlayer>();
   if (playerIds.length > 0) {
+    // In una lega grande i calciatori schierati sono troppi per un solo indirizzo.
     const [players, regs] = await Promise.all([
-      admin.from("players").select("id, full_name").in("id", playerIds),
-      admin.from("player_registrations")
+      readAllChunks(playerIds, (ids, from, to) => admin
+        .from("players")
+        .select("id, full_name")
+        .in("id", ids)
+        .order("id")
+        .range(from, to)),
+      readAllChunks(playerIds, (ids, from, to) => admin
+        .from("player_registrations")
         .select("player_id, role, club_id, effective_from_gameweek, effective_to_gameweek")
         .eq("season_id", league.seasonId)
-        .in("player_id", playerIds),
+        .in("player_id", ids)
+        .order("id")
+        .range(from, to)),
     ]);
     if (players.error) throw new Error(players.error.message);
     if (regs.error) throw new Error(regs.error.message);
-    const names = new Map((players.data ?? []).map((item) => [item.id as string, item.full_name as string]));
+    const names = new Map(players.data.map((item) => [item.id as string, item.full_name as string]));
     const chosen = new Map<string, { role: PlayerRole; clubId: string; from: number }>();
-    for (const item of regs.data ?? []) {
+    for (const item of regs.data) {
       const from = Number(item.effective_from_gameweek);
       const until = item.effective_to_gameweek == null ? null : Number(item.effective_to_gameweek);
       if (from > row.number || (until !== null && until < row.number)) continue;
@@ -528,8 +566,9 @@ export async function loadCalendarWeek(userId: string, leagueId: string, gamewee
       });
     }
   }
-  const opponents: OpponentLineup[] = league.participants.map((participant) => {
-    const lineup = lineupRows.find((item) => item.fantasy_team_id === participant.fantasyTeamId);
+  const lineupByTeam = new Map(lineupRows.map((item) => [item.fantasy_team_id, item]));
+  const opponents: OpponentLineup[] = participants.map((participant) => {
+    const lineup = lineupByTeam.get(participant.fantasyTeamId);
     const isMine = participant.fantasyTeamId === team?.id;
     const revealed = isMine || locked;
     const named = (slot: SlotRow) => {
@@ -559,6 +598,17 @@ export async function loadCalendarWeek(userId: string, leagueId: string, gamewee
       bench: source.filter((slot) => slot.is_starter === false).sort((left, right) => (left.slot_order ?? 0) - (right.slot_order ?? 0)).map(named),
     };
   });
+  return { league, admin, row, locked, preview, opponents, teamIds };
+}
+
+/** Una sola formazione, per le leghe grandi: stesse regole di visibilità del calendario. */
+export async function loadOpponentLineup(userId: string, leagueId: string, gameweekId: string, fantasyTeamId: string) {
+  const { opponents } = await weekFormations(userId, leagueId, gameweekId, fantasyTeamId);
+  return opponents[0];
+}
+
+export async function loadCalendarWeek(userId: string, leagueId: string, gameweekId: string): Promise<CalendarWeek> {
+  const { league, admin, row, locked, preview, opponents, teamIds } = await weekFormations(userId, leagueId, gameweekId);
   let counted: Map<string, number> | null = null;
   if (row.status === "scored" || row.status === "final") {
     try {
@@ -584,7 +634,7 @@ export async function loadCalendarWeek(userId: string, leagueId: string, gamewee
     selectedGameweekId: row.id,
     number: row.number,
     revealOpponents: locked,
-    opponents,
+    ...deferFormations(opponents),
     partial,
     selectedFixtures: await fixturesFor(admin, row.id, clubs),
   };
@@ -628,16 +678,24 @@ async function squadsFor(
 ): Promise<LeagueSquad[]> {
   const teamIds = participants.map((participant) => participant.fantasyTeamId);
   if (teamIds.length === 0) return [];
-  const { data, error } = await admin
+  const { data, error } = await readAllChunks(teamIds, (ids, from, to) => admin
     .from("roster_stints")
     .select("fantasy_team_id, player_id, active_from_gameweek, active_until_gameweek")
-    .in("fantasy_team_id", teamIds);
+    .in("fantasy_team_id", ids)
+    .order("id")
+    .range(from, to));
   if (error) throw new Error(error.message);
 
+  const stintsByTeam = new Map<string, typeof data>();
+  for (const stint of data) {
+    const list = stintsByTeam.get(stint.fantasy_team_id as string);
+    if (list) list.push(stint);
+    else stintsByTeam.set(stint.fantasy_team_id as string, [stint]);
+  }
+
   return participants.map((participant) => {
-    const players = (data ?? [])
+    const players = (stintsByTeam.get(participant.fantasyTeamId) ?? [])
       .filter((stint) => {
-        if (stint.fantasy_team_id !== participant.fantasyTeamId) return false;
         const from = stint.active_from_gameweek as number;
         const until = stint.active_until_gameweek as number | null;
         return from <= gameweekNumber && (until === null || until >= gameweekNumber);
@@ -664,9 +722,9 @@ async function squadsFor(
   });
 }
 
-async function loadPreview(gameweekId: string, leagueId: string) {
+async function loadPreview(gameweekId: string, leagueId: string, teamIds: string[]) {
   try {
-    const preview = await previewProvisional(gameweekId);
+    const preview = await previewProvisional(gameweekId, new Date(), teamIds);
     const { definition, rules } = await definitionForLeague(createAdminSupabase(), leagueId, preview.definition, preview.gameweekNumber);
     const stats = preview.stats;
     return {
@@ -822,20 +880,20 @@ async function partialStandings(
   const scores = new Map<string, { points: number; live: boolean }>();
   const teamIds = participants.map((participant) => participant.fantasyTeamId);
   if (gameweekId && teamIds.length > 0) {
-    const extended = await admin
+    const scoresWith = (columns: string) => readAllChunks(teamIds, (ids, from, to) => admin
       .from("team_gameweek_scores")
-      .select("fantasy_team_id, total, provisional_total, is_live")
+      .select(columns)
       .eq("gameweek_id", gameweekId)
-      .in("fantasy_team_id", teamIds);
+      .in("fantasy_team_id", ids)
+      .order("fantasy_team_id")
+      .range(from, to)
+      .returns<Record<string, unknown>[]>());
+    const extended = await scoresWith("fantasy_team_id, total, provisional_total, is_live");
     const rows = extended.error && /provisional_total|is_live/i.test(extended.error.message)
-      ? await admin
-        .from("team_gameweek_scores")
-        .select("fantasy_team_id, total")
-        .eq("gameweek_id", gameweekId)
-        .in("fantasy_team_id", teamIds)
+      ? await scoresWith("fantasy_team_id, total")
       : extended;
     if (rows.error) throw new Error(rows.error.message);
-    for (const row of rows.data ?? []) {
+    for (const row of rows.data) {
       const record = row as unknown as {
         fantasy_team_id: string;
         total: number | string | null;
@@ -913,48 +971,47 @@ async function lineupsFor(
   gameweekId: string,
   teamIds: string[],
 ) {
-  const { data, error } = await admin
+  const { data, error } = await readAllChunks(teamIds, (ids, from, to) => admin
     .from("lineups")
     .select("id, fantasy_team_id")
     .eq("gameweek_id", gameweekId)
-    .in("fantasy_team_id", teamIds);
+    .in("fantasy_team_id", ids)
+    .order("id")
+    .range(from, to));
   if (error) throw new Error(error.message);
 
-  const lineupIds = (data ?? []).map((row) => row.id as string);
-  const extended = lineupIds.length
-    ? await admin
-      .from("lineup_slots")
-      .select("lineup_id, player_id, is_captain, is_vice_captain, is_starter, slot_order")
-      .in("lineup_id", lineupIds)
-    : { data: [], error: null };
+  const lineupIds = data.map((row) => row.id as string);
+  // Venti righe per formazione: bastano cinquanta squadre per superare una richiesta.
+  const slotsWith = (columns: string) => readAllChunks<SlotRow & { lineup_id: string }>(lineupIds, (ids, from, to) => admin
+    .from("lineup_slots")
+    .select(columns)
+    .in("lineup_id", ids)
+    .order("lineup_id")
+    .order("player_id")
+    .range(from, to)
+    .returns<(SlotRow & { lineup_id: string })[]>());
+  const extended = await slotsWith("lineup_id, player_id, is_captain, is_vice_captain, is_starter, slot_order");
   const plain = extended.error && /is_starter|slot_order/i.test(extended.error.message)
-    ? await admin
-      .from("lineup_slots")
-      .select("lineup_id, player_id, is_captain, is_vice_captain")
-      .in("lineup_id", lineupIds)
+    ? await slotsWith("lineup_id, player_id, is_captain, is_vice_captain")
     : extended;
   if (plain.error) throw new Error(plain.error.message);
 
-  return (data ?? []).map((row) => ({
+  const slotsByLineup = new Map<string, Required<SlotRow>[]>();
+  for (const slot of plain.data) {
+    const list = slotsByLineup.get(slot.lineup_id) ?? [];
+    list.push({
+      player_id: slot.player_id,
+      is_captain: Boolean(slot.is_captain),
+      is_vice_captain: Boolean(slot.is_vice_captain),
+      is_starter: slot.is_starter !== false,
+      slot_order: Number(slot.slot_order ?? 0),
+    });
+    slotsByLineup.set(slot.lineup_id, list);
+  }
+
+  return data.map((row) => ({
     fantasy_team_id: row.fantasy_team_id as string,
-    lineup_slots: (plain.data ?? [])
-      .filter((slot) => slot.lineup_id === row.id)
-      .map((slot) => {
-        const record = slot as unknown as {
-          player_id: string;
-          is_captain: boolean;
-          is_vice_captain: boolean;
-          is_starter?: boolean;
-          slot_order?: number;
-        };
-        return {
-          player_id: record.player_id,
-          is_captain: Boolean(record.is_captain),
-          is_vice_captain: Boolean(record.is_vice_captain),
-          is_starter: record.is_starter !== false,
-          slot_order: Number(record.slot_order ?? 0),
-        };
-      }),
+    lineup_slots: slotsByLineup.get(row.id as string) ?? [],
   }));
 }
 
@@ -1092,27 +1149,10 @@ async function standingsInApp(
   }
 
   const closed = gameweeks.filter((gameweek) => isLocked(gameweek, now, inPlay));
-  const allIds = gameweeks.map((gameweek) => gameweek.id);
   const scoreIds = (live ? gameweeks.filter((gameweek) => gameweek.status !== "final") : closed).map((gameweek) => gameweek.id);
   const numberById = new Map(gameweeks.map((gameweek) => [gameweek.id, gameweek.number]));
 
-  const { data: lineupRows, error: lineupError } = await admin
-    .from("lineups")
-    .select("fantasy_team_id, gameweek_id")
-    .in("fantasy_team_id", teamIds)
-    .in("gameweek_id", allIds);
-  if (lineupError) throw new Error(lineupError.message);
-
-  const fielded = new Set<string>();
-  const entryByTeam = new Map<string, number>();
-  for (const row of lineupRows ?? []) {
-    const teamId = row.fantasy_team_id as string;
-    const number = numberById.get(row.gameweek_id as string);
-    if (number === undefined) continue;
-    fielded.add(`${teamId}:${row.gameweek_id as string}`);
-    const current = entryByTeam.get(teamId);
-    if (current === undefined || number < current) entryByTeam.set(teamId, number);
-  }
+  const { entryByTeam, fielded } = await leagueEntries(teamIds, gameweeks);
 
   type ScoreCell = { points: number; rated: number | null; onPitch: number | null; live: boolean };
   const scores = new Map<string, ScoreCell>();
@@ -1120,18 +1160,23 @@ async function standingsInApp(
     const columns = live
       ? "fantasy_team_id, gameweek_id, total, provisional_total, is_live, rated_players_count, on_pitch_count"
       : "fantasy_team_id, gameweek_id, total";
-    const { data, error } = await admin
+    // Una stagione intera supera le righe di una sola richiesta.
+    const { data, error } = await readAllChunks(teamIds, (ids, from, to) => admin
       .from("team_gameweek_scores")
       .select(columns)
-      .in("fantasy_team_id", teamIds)
-      .in("gameweek_id", scoreIds);
+      .in("fantasy_team_id", ids)
+      .in("gameweek_id", scoreIds)
+      .order("fantasy_team_id")
+      .order("gameweek_id")
+      .range(from, to)
+      .returns<Record<string, unknown>[]>());
     if (error) {
       if (live && /provisional_total|is_live|on_pitch_count|rated_players_count/i.test(error.message)) {
         throw new MissingLiveColumns(error.message);
       }
       throw new Error(error.message);
     }
-    for (const row of data ?? []) {
+    for (const row of data) {
       const record = row as unknown as {
         fantasy_team_id: string;
         gameweek_id: string;

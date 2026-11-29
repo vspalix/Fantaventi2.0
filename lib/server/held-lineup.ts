@@ -1,4 +1,4 @@
-import type { LineupSlotInput, PlayerStat } from "@/lib/engine/calculator";
+import type { PlayerStat } from "@/lib/engine/calculator";
 import type { PlayerRole } from "@/lib/types";
 
 export type MatchHold = "none" | "postponed" | "suspended";
@@ -42,18 +42,4 @@ export function holdPlayers(
       postponed: true,
     });
   }
-}
-
-export function holeIdsKeepingHeldPlayers(
-  slots: LineupSlotInput[],
-  stats: Map<string, PlayerStat>,
-  lineupSize = 11,
-) {
-  const holes = new Set<string>();
-  for (const slot of slots.filter((item) => item.benchOrder == null).slice(0, lineupSize)) {
-    const stat = stats.get(slot.playerId);
-    if (stat?.postponed && (stat.voto ?? null) == null) continue;
-    if ((stat?.voto ?? null) == null) holes.add(slot.playerId);
-  }
-  return holes;
 }

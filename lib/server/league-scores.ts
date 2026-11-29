@@ -1,5 +1,5 @@
 import { scoreLineup, type LineupSlotInput, type PlayerStat, type RulesetDefinition } from "@/lib/engine/calculator";
-import { holdPlayers, holeIdsKeepingHeldPlayers, isHeldMatch } from "@/lib/server/held-lineup";
+import { holdPlayers, isHeldMatch } from "@/lib/server/held-lineup";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { waitingWeek } from "@/lib/late-entry";
 import { leagueDefinitions } from "@/lib/server/league-settings";
@@ -238,13 +238,7 @@ export async function fantasyPointsForLeague(
     }));
     const held = heldByWeek.get(gameweekId);
     holdPlayers(stats, slots, clubByPlayer, held);
-    const score = scoreLineup(
-      lineup.fantasy_team_id as string,
-      slots,
-      stats,
-      definition,
-      holeIdsKeepingHeldPlayers(slots, stats, definition.lineup_size ?? 11),
-    );
+    const score = scoreLineup(lineup.fantasy_team_id as string, slots, stats, definition);
     const officePenalty = rules.missedLineup === "penalty" && (lineup as { origin?: string }).origin === "office";
     const key = `${lineup.fantasy_team_id as string}:${gameweekId}`;
     points.set(key, officePenalty ? rules.missedLineupPenalty : score.total);

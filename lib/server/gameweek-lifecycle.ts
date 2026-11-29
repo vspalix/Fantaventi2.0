@@ -1,3 +1,4 @@
+import { isHeldMatch } from "@/lib/server/held-lineup";
 import { schemaHint, scoreOfficialGameweek } from "@/lib/server/live-score";
 import { SANDBOX_SEASON_CODE } from "@/lib/server/sandbox-flag";
 import { MATCH_CLOSE_MS } from "@/lib/server/match-window";
@@ -59,7 +60,7 @@ export async function processGameweekLifecycle(now = new Date(), options?: { fin
 
   if (options?.scoreReadyWeeks !== false) for (const gameweek of gameweeks) {
     if (gameweek.status !== "locked") continue;
-    const matches = await admin.from("real_matches").select("status").eq("gameweek_id", gameweek.id);
+    const matches = await admin.from("real_matches").select("status, postponed, hold_status").eq("gameweek_id", gameweek.id);
     if (matches.error) {
       if (/real_matches|schema cache|could not find/i.test(matches.error.message)) {
         skipped.push({ number: gameweek.number, reason: "Tabella real_matches assente. Esegui production_architecture.sql." });
@@ -72,7 +73,8 @@ export async function processGameweekLifecycle(now = new Date(), options?: { fin
       skipped.push({ number: gameweek.number, reason: "Nessuna partita reale." });
       continue;
     }
-    if (rows.some((match) => match.status !== "finished")) {
+    // Una rinviata o sospesa non blocca il calcolo.
+    if (rows.some((match) => match.status !== "finished" && !isHeldMatch(match))) {
       skipped.push({ number: gameweek.number, reason: "Ci sono partite non finite." });
       continue;
     }

@@ -218,20 +218,47 @@ export async function runRuleHistoryChecks() {
     tables.lineup_slots.push({ lineup_id: "lineup-1", player_id: "FWD3", is_captain: false, is_vice_captain: false, is_starter: false, slot_order: 1 });
     tables.player_gameweek_stats.push({ ...tables.player_gameweek_stats.find((row) => row.gameweek_id === "gw-1" && row.player_id === "FWD2")!, id: "gw-1-FWD3", player_id: "FWD3", voto: 8 });
     tables.real_matches.push({ id: "held", gameweek_id: "gw-1", home_club_id: "club-z", away_club_id: "club-w", status: "scheduled", postponed: true, hold_status: "postponed" });
-    for (const postponement of ["political_six", "wait_recovery"] as const) {
-      const label = postponement === "political_six" ? "6 politico" : "Attesa del recupero";
+    for (const postponement of ["political_six", "no_vote"] as const) {
+      const label = postponement === "political_six" ? "6 politico" : "S.V.";
       tables.private_leagues[0].settings = { ...stored(), postponement };
       const ranking = (await fantasyPointsForLeague(LEAGUE, SEASON, ["team-A"], [{ id: "gw-1", number: 1 }])).get("team-A:gw-1");
       const detail = await loadScoreAudit(OWNER, LEAGUE, "gw-1", "team-A");
       const heldPlayer = detail.players.find((player) => player.playerId === "FWD1");
+      const substitute = detail.players.find((player) => player.playerId === "FWD3");
       check(`${label}: dettaglio e classifica hanno lo stesso totale`, detail.sum.total === ranking, `${detail.sum.total} / ${ranking}`);
-      check(`${label}: il calciatore rinviato resta in campo`, heldPlayer?.source === "starter" && heldPlayer.held && detail.substitutions.every((step) => !step.entrantId), JSON.stringify(heldPlayer));
+      check(
+        `${label}: chi entra al posto del rinviato`,
+        postponement === "political_six"
+          ? heldPlayer?.source === "starter" && substitute?.source === "bench"
+          : heldPlayer?.source === "bench" && substitute?.source === "substitute",
+        `${heldPlayer?.source} / ${substitute?.source}`,
+      );
       check(
         `${label}: voto e segno giusti`,
         postponement === "political_six"
-          ? heldPlayer?.fantavoto === 6 && heldPlayer.lines.some((line) => line.label.startsWith("6 politico"))
-          : heldPlayer?.baseVote === null && heldPlayer.lines.length === 0,
+          ? Boolean(heldPlayer?.held) && heldPlayer?.fantavoto === 6 && heldPlayer.lines.some((line) => line.label.startsWith("6 politico"))
+          : Boolean(heldPlayer?.held) && heldPlayer?.baseVote === null,
         JSON.stringify(heldPlayer),
+      );
+    }
+    tables.real_matches.pop();
+
+    // --- La diretta mostra la stessa scelta
+    // Le prove sul numero chiuso hanno spostato l'inizio: la diretta guarda la giornata 3.
+    tables.private_leagues[0].start_matchday = 1;
+    tables.real_matches.push({ id: "held-live", gameweek_id: "gw-3", home_club_id: "club-z", away_club_id: "club-w", status: "scheduled", postponed: true, hold_status: "postponed" });
+    for (const postponement of ["political_six", "no_vote"] as const) {
+      const label = postponement === "political_six" ? "6 politico" : "S.V.";
+      tables.private_leagues[0].settings = { ...stored(), postponement };
+      const detail = await getLeagueDetail(OWNER, LEAGUE);
+      const center = await loadLiveCenter({ ...detail, rules: stored() }, OWNER);
+      const card = center.mine?.starters.find((player) => player.id === "FWD1");
+      check(
+        `Diretta, ${label}: voto e icona del rinviato`,
+        postponement === "political_six"
+          ? card?.voto === 6 && card.held && card.events.some((event) => event.kind === "political")
+          : card?.voto === null && card.held && card.events.length === 0,
+        JSON.stringify(card),
       );
     }
     tables.real_matches.pop();

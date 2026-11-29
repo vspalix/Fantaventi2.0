@@ -1,4 +1,4 @@
-import { projectLiveScore, type PlayerStat } from "@/lib/engine/calculator";
+import { isPolitical, projectLiveScore, type PlayerStat } from "@/lib/engine/calculator";
 import { eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines, type CompactPlayer } from "@/lib/lineups/compact-sheet";
 import { entryPolicy, weekGain } from "@/lib/late-entry";
@@ -21,6 +21,8 @@ type LiveCard = {
   bonus: number;
   malus: number;
   events: CompactPlayer["events"];
+  /** Partita rinviata o sospesa. */
+  held: boolean;
 };
 
 export type LiveCenter = {
@@ -186,12 +188,14 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     const player = viewerScore?.players.find((item) => item.playerId === playerId);
     const stat = stats.get(playerId);
     const role = player?.role ?? stat?.role ?? "MID";
+    const political = isPolitical(stat, definition);
     return {
       id: playerId,
       name: playerName.get(playerId) ?? "Calciatore",
       role,
-      events: eventsFromLines(eventLines(stat, role, definition, false)),
-      voto: starter ? player?.voto ?? stat?.voto ?? null : stat?.voto ?? null,
+      events: eventsFromLines(eventLines(stat, role, definition, political)),
+      held: Boolean(stat?.postponed) && stat?.voto == null,
+      voto: starter ? player?.voto ?? stat?.voto ?? null : political ? 6 : stat?.voto ?? null,
       bonus: starter ? player?.bonusPoints ?? 0 : 0,
       malus: starter ? player?.malusPoints ?? 0 : 0,
     };

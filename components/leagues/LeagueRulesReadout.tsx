@@ -30,7 +30,7 @@ export function LeagueRulesReadout({ league }: { league: LeagueDetail }) {
           <div><dt>Capitano</dt><dd>{rules.captainEnabled ? (rules.captainMultiplier === 1 ? "Fascia sul voto" : `×${points(rules.captainMultiplier)}`) : "Spento"}</dd></div>
           <div><dt>Formazione non inviata</dt><dd>{rules.missedLineup === "penalty" ? `Penalità ${points(rules.missedLineupPenalty)}` : "Ultima formazione inviata"}</dd></div>
           <div><dt>Imbattibilità portiere</dt><dd>{rules.cleanSheetEnabled ? points(rules.cleanSheetPoints) : "Spenta"}</dd></div>
-          <div><dt>Partite rinviate</dt><dd>{rules.postponement === "political_six" ? "6 politico" : "Attesa del recupero"}</dd></div>
+          <div><dt>Partite rinviate</dt><dd>{rules.postponement === "political_six" ? "6 politico" : "S.V."}</dd></div>
           {BONUS_FIELDS.map((field) => (
             <div key={field.key}>
               <dt>{field.label}</dt>

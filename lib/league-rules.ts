@@ -67,7 +67,8 @@ export type LeagueRules = {
   budget: number;
   exclusiveRosters: boolean;
   checkpoints: MarketCheckpoint[];
-  postponement: "political_six" | "wait_recovery";
+  /** Partita rinviata o sospesa: 6 politico, oppure senza voto (entra la panchina). */
+  postponement: "political_six" | "no_vote";
   goalBands: GoalBand[];
   phases: LeaguePhase[];
   /** Bonus e malus diversi nelle giornate passate. Lo scrive solo il server (`lib/scoring-history.ts`). */
@@ -129,7 +130,7 @@ export const DEFAULT_LEAGUE_RULES: LeagueRules = {
   budget: 0,
   exclusiveRosters: false,
   checkpoints: [],
-  postponement: "wait_recovery",
+  postponement: "political_six",
   goalBands: DEFAULT_GOAL_BANDS.map((band) => ({ ...band })),
   scoringHistory: [],
   lateEntryKept: [],
@@ -272,7 +273,8 @@ export function parseLeagueRules(value: unknown, formatOverride?: unknown): Leag
     budget: 0,
     exclusiveRosters: source.exclusiveRosters === true,
     checkpoints: checkpointsOf(source.checkpoints),
-    postponement: source.postponement === "political_six" ? "political_six" : "wait_recovery",
+    // La vecchia «attesa del recupero» non esiste più: vale il 6 politico.
+    postponement: source.postponement === "no_vote" ? "no_vote" : "political_six",
     goalBands: goalBandsOf(source.goalBands),
     phases: phasesOf(format, source.phases),
     scoringHistory: parseScoringHistory(source.scoringHistory),

@@ -100,8 +100,8 @@ export function compactFromAudit(players: AuditPlayer[]) {
     fanta: player.fantavoto,
     captain: player.captain,
     vice: player.vice,
-    // Rinviata e senza 6 politico: si dice perché il voto manca.
-    emptyText: player.held && player.baseVote == null ? "Rinv." : undefined,
+    // Rinviata in una lega senza 6 politico: è un «senza voto».
+    emptyText: player.held && player.baseVote == null ? "S.V." : undefined,
     played: player.baseVote != null,
     entered: player.source === "substitute",
     events: eventsFromAudit(player),

@@ -250,8 +250,8 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
       });
       const body = await readJson<{ hold: MatchHold }>(response);
       setMatches((current) => current.map((item) => item.id === match.id ? { ...item, hold: body.hold, postponed: body.hold !== "none" } : item));
-      if (body.hold === "suspended") return `${match.home} – ${match.away} sospesa: i voti restano fuori finché non li confermi.`;
-      if (body.hold === "postponed") return `${match.home} – ${match.away} rinviata: quei club restano fuori dal calcolo finché non si gioca.`;
+      if (body.hold === "suspended") return `${match.home} – ${match.away} sospesa: la giornata non la aspetta, nelle leghe vale 6 politico o S.V.`;
+      if (body.hold === "postponed") return `${match.home} – ${match.away} rinviata: la giornata non la aspetta, nelle leghe vale 6 politico o S.V.`;
       return `${match.home} – ${match.away} di nuovo in calendario. Se i voti del recupero sono già importati, lancia il ricalcolo parziale o totale.`;
     });
   }
@@ -352,7 +352,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
         <p className="small muted">
           {closed
             ? "Questa giornata è già chiusa. Il ricalcolo totale riscrive tutte le squadre. Il ricalcolo parziale, più sotto, tocca solo chi schiera i club del recupero."
-            : "Il calcolo usa i voti caricati. Una partita rinviata o sospesa non blocca le altre: quei club restano fuori."}
+            : "Il calcolo usa i voti caricati. Una partita rinviata o sospesa non blocca le altre: ogni lega le dà 6 politico o S.V."}
         </p>
         <button className="primary" type="button" disabled={pending !== null || !leagueId || !gameweekId} aria-busy={pending !== null} onClick={() => void recalculate()}>
           <BusyLabel pending={pending === "Ricalcolo…"} idle={closed ? "Ricalcolo totale" : "Calcola punteggi e classifica"} busy="Ricalcolo…" />
@@ -386,7 +386,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
       <section className="card stack" id="rinvii">
         <h2>Rinviate e sospese</h2>
         <p className="small muted">
-          Rinviata: la partita non si è giocata. Sospesa: i voti sono sub iudice. In entrambi i casi quei club non entrano nel calcolo.
+          Rinviata: la partita non si è giocata. Sospesa: i voti sono sub iudice. In entrambi i casi ogni lega dà a quei calciatori 6 politico o S.V.
           Se il regolamento della lega prevede il 6 politico, lo prende chi li schiera; altrimenti restano fuori finché non rimetti la partita in calendario.
           Quando i voti veri del recupero sono importati, un click ricalcola solo quelle squadre oppure tutta la giornata.
         </p>

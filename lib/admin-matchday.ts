@@ -1,5 +1,6 @@
 // La pagina «Giornata» dell'area admin: giornata da mostrare, stato delle partite e nomi degli stati.
 // Solo calcoli: nessun database e nessuna rete.
+import { romeParts, romeTime } from "@/lib/server/vote-schedule";
 
 const HOUR = 60 * 60 * 1000;
 /** Quanto dura una partita, intervallo compreso. */
@@ -51,3 +52,64 @@ export const MATCH_STATE_LABEL: Record<MatchState, string> = {
   live: "In corso",
   upcoming: "Da giocare",
 };
+
+/** Da quando i voti di un turno sono ufficiali: le 08:00 (di Roma) del giorno dopo l'ultima partita. */
+export function officialVotesFrom(kickoffs: string[]) {
+  const last = Math.max(...kickoffs.map((value) => new Date(value).getTime()));
+  const [year, month, day] = romeParts(last).date.split("-").map(Number);
+  return romeTime(new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10), 8);
+}
+
+export type NextStep = {
+  tone: "ok" | "calm" | "warn" | "bad";
+  title: string;
+  text: string;
+  action: "votes" | "calculate" | "lineups" | null;
+};
+
+const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+
+const matchesCount = (count: number) => `${count} ${count === 1 ? "partita" : "partite"}`;
+
+/** La prima cosa da dire a chi apre la giornata: se deve fare qualcosa e quale. */
+export function nextStep(input: {
+  week: { status: string; deadlineAt: string };
+  matches: { status: string; kickoffAt: string; hold: MatchHold; votesLoaded: boolean }[];
+  now: number;
+}): NextStep {
+  const { week, matches, now } = input;
+  const step = (tone: NextStep["tone"], title: string, text: string, action: NextStep["action"] = null) => ({ tone, title, text, action });
+  if (matches.length === 0) return step("warn", "Nessuna partita in calendario", "Tocca «Aggiorna adesso» in fondo alla pagina.");
+  const regular = matches.filter((match) => match.hold === "none");
+  const held = matches.length - regular.length;
+  if (week.status === "scored" || week.status === "final") {
+    return held > 0
+      ? step("warn", "Calcolata, con recuperi in sospeso", "Quando si giocano, rimettile in calendario e fai il ricalcolo parziale.")
+      : step("ok", "Giornata calcolata", "Non devi fare niente.");
+  }
+  const deadline = new Date(week.deadlineAt);
+  if (deadline.getTime() > now) {
+    return step("calm", "Formazioni aperte", `Chiudono ${WHEN.format(deadline)}.`, "lineups");
+  }
+  if (regular.length === 0) return step("warn", "Tutte le partite sono rinviate", "La giornata si calcola quando si giocano.");
+  const toPlay = regular.filter((match) => {
+    const state = matchState(match, now);
+    return state === "upcoming" || state === "live";
+  }).length;
+  if (toPlay > 0) {
+    return step(
+      "calm",
+      "Non devi fare niente",
+      `${regular.length - toPlay} partite giocate su ${regular.length}. I voti diventano ufficiali dalle 08:00 dopo l'ultima.`,
+    );
+  }
+  const from = officialVotesFrom(regular.map((match) => match.kickoffAt));
+  const missing = regular.filter((match) => match.status !== "finished" || !match.votesLoaded).length;
+  if (missing > 0 && now < from) {
+    return step("calm", "Aspetta i voti ufficiali", `Arrivano ${WHEN.format(new Date(from))}. Fino ad allora non devi fare niente.`);
+  }
+  if (missing > 0) {
+    return step("bad", `Mancano i voti di ${matchesCount(missing)}`, "Recuperali adesso. Se non arrivano, carica il file dalla scheda «Voti».", "votes");
+  }
+  return step("warn", "Pronta da calcolare", "Di solito si calcola da sola. Se non succede, calcola tu.", "calculate");
+}

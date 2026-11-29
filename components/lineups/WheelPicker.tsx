@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import type { PlayerRole } from "@/lib/types";
 
 /** `role` mostra il bollino del ruolo; senza, compare l'iniziale. `sub` è la seconda riga. */
-export type WheelItem = { id: string; label: string; role?: PlayerRole; detail?: string; sub?: string };
+export type WheelItem = { id: string; label: string; role?: PlayerRole; detail?: string; sub?: string; badge?: string };
 
 const ROW = 48;
 const VISIBLE = 5;
@@ -151,7 +151,7 @@ export function WheelPicker({
                   {item.role ? (
                     <span className="role-chip" data-role={item.role}>{ROLE_LETTER[item.role]}</span>
                   ) : (
-                    <span className="lsw-crest" aria-hidden="true">{item.label.trim().charAt(0).toUpperCase()}</span>
+                    <span className="lsw-crest" aria-hidden="true">{item.badge ?? item.label.trim().charAt(0).toUpperCase()}</span>
                   )}
                   {item.sub ? (
                     <span className="wheel-two"><strong>{item.label}</strong><small>{item.sub}</small></span>

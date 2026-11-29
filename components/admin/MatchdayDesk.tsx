@@ -6,7 +6,8 @@ import { LiveSyncDesk } from "@/components/admin/LiveSyncDesk";
 import { LoadedVotes } from "@/components/admin/LoadedVotes";
 import { BusyLabel } from "@/components/BusyLabel";
 import { WheelPicker } from "@/components/lineups/WheelPicker";
-import { MATCH_STATE_LABEL, matchState, pickCurrentWeek, weekStatusLabel, type MatchHold } from "@/lib/admin-matchday";
+import { useShown } from "@/components/ShowMore";
+import { MATCH_STATE_LABEL, matchState, nextStep, pickCurrentWeek, weekStatusLabel, type MatchHold, type NextStep } from "@/lib/admin-matchday";
 import type { AdminFiledLineup, TestLabSnapshot } from "@/lib/admin-types";
 import type { LoadedVoteMatch } from "@/lib/server/loaded-votes";
 import { pushToast } from "@/lib/toast";
@@ -15,6 +16,8 @@ type MatchRow = {
   id: string;
   home: string;
   away: string;
+  homeName?: string;
+  awayName?: string;
   kickoffAt: string;
   status: string;
   postponed?: boolean;
@@ -46,6 +49,12 @@ const HOLDS: { value: MatchHold; label: string }[] = [
   { value: "postponed", label: "Rinviata" },
   { value: "suspended", label: "Sospesa" },
 ];
+
+const STEP_BUTTON: Record<NonNullable<NextStep["action"]>, { idle: string; busy: string; pending: string }> = {
+  votes: { idle: "Recupera i voti", busy: "Recupero…", pending: "votes" },
+  calculate: { idle: "Calcola ora", busy: "Calcolo…", pending: "score" },
+  lineups: { idle: "Guarda chi manca", busy: "Apro…", pending: "" },
+};
 
 const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 
@@ -86,6 +95,8 @@ function holdOf(match: MatchRow): MatchHold {
   if (match.hold === "postponed" || match.hold === "suspended") return match.hold;
   return match.postponed ? "postponed" : "none";
 }
+
+const title = (match: MatchRow) => `${match.homeName ?? match.home} – ${match.awayName ?? match.away}`;
 
 function holdLabel(hold: MatchHold) {
   if (hold === "postponed") return "rinviata";
@@ -142,6 +153,8 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
     () => [...(lineups.data ?? [])].sort((left, right) => Number(left.filed) - Number(right.filed) || left.teamName.localeCompare(right.teamName, "it")),
     [lineups.data],
   );
+  const rankingList = useShown(ranking);
+  const filingList = useShown(filing);
   const states = (matches.data ?? []).map((match) => matchState({ ...match, hold: holdOf(match) }, now));
   const played = states.filter((state) => state === "played" || state === "finished").length;
   const held = states.filter((state) => state === "postponed" || state === "suspended").length;
@@ -218,18 +231,18 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
 
   function setHold(match: MatchRow, hold: MatchHold) {
     if (hold === holdOf(match)) return;
-    return run("hold", `Segnare ${match.home} – ${match.away} come ${holdLabel(hold)}?`, async () => {
+    return run("hold", `Segnare ${title(match)} come ${holdLabel(hold)}?`, async () => {
       const body = await post<{ hold: MatchHold }>("/api/admin/match-control", { action: "hold", matchId: match.id, hold });
       refresh();
-      if (body.hold === "suspended") return `${match.home} – ${match.away} sospesa: i voti restano fuori finché non li confermi.`;
-      if (body.hold === "postponed") return `${match.home} – ${match.away} rinviata: quei club restano fuori dal calcolo finché non si gioca.`;
-      return `${match.home} – ${match.away} di nuovo in calendario. Se i voti del recupero sono già importati, lancia il ricalcolo parziale o totale.`;
+      if (body.hold === "suspended") return `${title(match)} sospesa: i voti restano fuori finché non li confermi.`;
+      if (body.hold === "postponed") return `${title(match)} rinviata: quei club restano fuori dal calcolo finché non si gioca.`;
+      return `${title(match)} di nuovo in calendario. Se i voti del recupero sono già importati, lancia il ricalcolo parziale o totale.`;
     });
   }
 
   function recalculatePartial(match: MatchRow) {
     if (!gameweek || !closed) return;
-    const question = `Ricalcolare solo le squadre che schierano un calciatore di ${match.home} o ${match.away}? Il resto della giornata ${gameweek.number} resta com'è.`;
+    const question = `Ricalcolare solo le squadre che schierano un calciatore di ${match.homeName ?? match.home} o ${match.awayName ?? match.away}? Il resto della giornata ${gameweek.number} resta com'è.`;
     return run("partial", question, async () => {
       const body = await post<{ gameweekNumber?: number; teams?: number; skipped?: boolean; reason?: string | null }>("/api/admin/match-control", {
         action: "recalculate-partial",
@@ -245,6 +258,22 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
   if (!gameweek) return <p className="sa-muted">Nessuna giornata in calendario.</p>;
 
   const deadlinePassed = new Date(gameweek.deadlineAt).getTime() <= now;
+  // Senza partite e voti letti non si consiglia niente: meglio aspettare che sbagliare.
+  const step = matches.data && votes.data
+    ? nextStep({
+      week: gameweek,
+      matches: matches.data.map((match) => ({ ...match, hold: holdOf(match), votesLoaded: votesByMatch.get(match.id)?.votesLoaded ?? false })),
+      now,
+    })
+    : null;
+  // Il calcolo parte da una lega creata da chi lo chiede.
+  const stepAction = step?.action === "calculate" && !leagueId ? null : step?.action ?? null;
+
+  function doStep(action: NonNullable<NextStep["action"]>) {
+    if (action === "votes") return void importVotes();
+    if (action === "calculate") return void recalculate();
+    setTab("formazioni");
+  }
   const leaguePicker = initial.leagues.length === 0 ? (
     <p className="sa-muted gd-empty">Punteggi e formazioni si vedono per le leghe che hai creato tu. <Link href="/leghe">Vai alle leghe</Link></p>
   ) : (
@@ -267,6 +296,28 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
         <button type="button" aria-label="Giornata successiva" disabled={index >= weeks.length - 1} onClick={() => chooseWeek(weeks[index + 1].id)}>›</button>
       </div>
 
+      {step ? (
+        <section className="sa-card db-panel gd-next" data-tone={step.tone} aria-label="Cosa fare adesso">
+          <div>
+            <strong>{step.title}</strong>
+            <p>{step.text}</p>
+          </div>
+          {stepAction ? (
+            <button
+              className={`sa-btn ${stepAction === "lineups" ? "sa-btn-dark" : "sa-btn-gold"}`}
+              type="button"
+              disabled={pending !== null}
+              aria-busy={pending === STEP_BUTTON[stepAction].pending}
+              onClick={() => doStep(stepAction)}
+            >
+              <BusyLabel pending={pending === STEP_BUTTON[stepAction].pending} idle={STEP_BUTTON[stepAction].idle} busy={STEP_BUTTON[stepAction].busy} />
+            </button>
+          ) : null}
+        </section>
+      ) : matches.error || votes.error ? null : <div className="sa-skeleton" role="status" aria-label="Caricamento" />}
+
+      {notice ? <p className="gd-message" data-tone={notice.tone} role={notice.tone === "bad" ? "alert" : "status"}>{notice.text}</p> : null}
+
       <ul className="db-tiles">
         <li><b>{matches.data ? played : "—"}{matches.data ? <span>/{matches.data.length}</span> : null}</b><small>Partite giocate</small></li>
         <li><b>{votes.data ? votes.data.rated : "—"}</b><small>Voti ufficiali</small></li>
@@ -278,8 +329,6 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
           <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => { setTab(item.id); setNotice(null); }}>{item.label}</button>
         ))}
       </div>
-
-      {notice ? <p className="gd-message" data-tone={notice.tone} role={notice.tone === "bad" ? "alert" : "status"}>{notice.text}</p> : null}
 
       {tab === "partite" ? (
         <section className="sa-card db-panel" role="tabpanel" aria-label="Partite">
@@ -294,18 +343,18 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
                   <li key={match.id}>
                     <button type="button" className="gd-match" aria-expanded={open} onClick={() => setOpenMatch(open ? null : match.id)}>
                       <span className="gd-teams">
-                        <strong>{match.home} – {match.away}</strong>
+                        <strong>{title(match)}</strong>
                         <small>{WHEN.format(new Date(match.kickoffAt))}{votesByMatch.get(match.id)?.votesLoaded ? <em> · voti ✓</em> : null}</small>
                       </span>
                       <span className="gd-result">
                         {scored ? <b>{match.homeGoals}-{match.awayGoals}</b> : null}
                         <small data-state={state}>{MATCH_STATE_LABEL[state]}</small>
                       </span>
-                      <span className="sa-chevron" aria-hidden="true">{open ? "⌃" : "⌄"}</span>
+                      <span className="sa-chevron" aria-hidden="true">›</span>
                     </button>
                     {open ? (
                       <div className="gd-edit">
-                        <div className="gd-choice" role="group" aria-label={`Stato di ${match.home} – ${match.away}`}>
+                        <div className="gd-choice" role="group" aria-label={`Stato di ${title(match)}`}>
                           {HOLDS.map((hold) => (
                             <button key={hold.value} type="button" aria-pressed={holdOf(match) === hold.value} disabled={pending !== null} onClick={() => void setHold(match, hold.value)}>
                               {hold.label}
@@ -346,14 +395,14 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
           {leaguePicker}
           {leagueId ? (
             <>
-              <button className="sa-btn sa-btn-gold" type="button" disabled={pending !== null} aria-busy={pending === "score"} onClick={() => void recalculate()}>
+              <button className={`sa-btn ${closed ? "sa-btn-line" : "sa-btn-gold"}`} type="button" disabled={pending !== null} aria-busy={pending === "score"} onClick={() => void recalculate()}>
                 <BusyLabel pending={pending === "score"} idle={closed ? "Ricalcolo totale" : "Calcola punteggi e classifica"} busy="Calcolo…" />
               </button>
               <p className="db-note">{closed ? "Giornata già calcolata: il ricalcolo totale riscrive tutte le squadre." : "Servono i voti e le partite chiuse."}</p>
               <Waiting state={scores} empty="Ancora nessun punteggio per questa giornata." />
               {ranking.length > 0 ? (
                 <ol className="gd-list">
-                  {ranking.map((row, position) => (
+                  {rankingList.shown.map((row, position) => (
                     <li key={row.fantasyTeamId} className="gd-row">
                       <span className="gd-rank">{position + 1}</span>
                       <span className="sa-grow db-name">{row.teamName}</span>
@@ -362,6 +411,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
                   ))}
                 </ol>
               ) : null}
+              {rankingList.more}
             </>
           ) : null}
         </section>
@@ -377,7 +427,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
                 <>
                   <p className="db-note">{filing.filter((lineup) => lineup.filed).length} consegnate su {filing.length}.</p>
                   <ul className="gd-list">
-                    {filing.map((lineup) => (
+                    {filingList.shown.map((lineup) => (
                       <li key={lineup.fantasyTeamId} className="gd-row">
                         <span className="sa-grow gd-teams">
                           <strong className="db-name">{lineup.teamName}</strong>
@@ -389,6 +439,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
                       </li>
                     ))}
                   </ul>
+                  {filingList.more}
                 </>
               ) : null}
             </>
@@ -404,6 +455,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
           items={weeks.map((item) => ({
             id: item.id,
             label: `Giornata ${item.number}`,
+            badge: String(item.number),
             sub: weekStatusLabel(item.status, new Date(item.deadlineAt).getTime() <= now),
           }))}
           selectedId={gameweekId}

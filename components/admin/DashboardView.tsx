@@ -167,13 +167,13 @@ function Leagues({ leagues, week }: { leagues: DashboardData["leagues"]; week: D
     <Panel
       title={`Leghe · ${leagues.rows.length}`}
       extra={<span className="sa-muted db-sub">{teams(leagues.teams)}</span>}
-      link={{ href: "/admin/formazioni", label: "Formazioni" }}
+      link={{ href: "/admin/leghe", label: "Tutte" }}
     >
       {shown.length > 0 ? (
         <dl className="db-facts">
           {shown.map((league) => (
             <div key={league.id}>
-              <dt className="db-name">{league.name}</dt>
+              <dt className="db-name"><Link className="db-league" href={`/admin/leghe/${league.id}`}>{league.name}</Link></dt>
               <dd>
                 {!week || league.teams === 0
                   ? teams(league.teams)
@@ -187,7 +187,7 @@ function Leagues({ leagues, week }: { leagues: DashboardData["leagues"]; week: D
       ) : <p className="sa-muted">Nessuna lega in questa stagione.</p>}
       {hidden > 0 || leagues.test > 0 ? (
         <p className="db-note">
-          {[hidden > 0 ? `Altre ${hidden} nelle formazioni` : "", leagues.test > 0 ? `Escluse ${leagues.test} di prova` : ""].filter(Boolean).join(" · ")}.
+          {[hidden > 0 ? `Altre ${hidden} in «Leghe»` : "", leagues.test > 0 ? `Escluse ${leagues.test} di prova` : ""].filter(Boolean).join(" · ")}.
         </p>
       ) : null}
     </Panel>

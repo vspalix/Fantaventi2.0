@@ -1,5 +1,6 @@
 // Un finto Supabase in memoria, solo per le prove: risponde alle richieste REST di supabase-js
 // (select con filtri e tabelle collegate, insert, upsert, update, delete) senza toccare il database vero.
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -271,6 +272,12 @@ export class FakeSupabase {
       }
       if (method === "POST") {
         const incoming = (Array.isArray(payload) ? payload : [payload ?? {}]).map((row) => ({ ...row }));
+        if (table === "admin_audit_logs") {
+          for (const row of incoming) {
+            row.id ??= randomUUID();
+            row.created_at ??= new Date().toISOString();
+          }
+        }
         const merge = prefer.includes("resolution=merge-duplicates");
         const ignore = prefer.includes("resolution=ignore-duplicates");
         const saved: Row[] = [];

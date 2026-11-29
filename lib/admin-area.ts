@@ -40,8 +40,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     title: "Leghe",
     scope: "league",
     sections: [
-      { href: "/admin/formazioni", label: "Formazioni", hint: "Chi ha consegnato" },
-      { href: "/admin/leghe", label: "Impostazioni della lega", hint: "Admin, riapertura" },
+      { href: "/admin/leghe", label: "Leghe", hint: "Squadre, formazioni, admin" },
       { href: "/admin/rules-editor", label: "Regolamento", hint: "Testo ufficiale" },
     ],
   },
@@ -74,8 +73,8 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   },
 ];
 
-/** Le sezioni che seguono la lega scelta: solo lì compare il selettore. */
-export const LEAGUE_PAGES = ADMIN_GROUPS.filter((group) => group.scope === "league").flatMap((group) => group.sections.map((section) => section.href));
+/** Le sezioni che seguono la lega scelta: solo lì compare il selettore. In «Leghe» la lega si sceglie dall'elenco. */
+export const LEAGUE_PAGES = ["/admin/rules-editor"];
 
 export type AdminTab = AdminSection & { /** Pagine che tengono accesa la voce. */ owns: string[] };
 

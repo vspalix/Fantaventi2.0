@@ -62,6 +62,8 @@ export type ClockDeps = {
   reportVotes(report: VoteReport): Promise<void>;
   /** Giornata calcolata: si manda sempre. Non lancia errori. */
   reportScored(gameweek: number, rewrite: boolean): Promise<void>;
+  /** I premi in bacheca di ogni lega, per la giornata appena calcolata. Non lancia errori. */
+  awardPrizes(week: ClockWeek): Promise<void>;
   /** Avvisi ai giocatori sui voti appena salvati durante il turno. Non lancia errori. */
   alertPlayers(week: ClockWeek, votes: FantacalcioPlayerVote[]): Promise<void>;
 };
@@ -182,6 +184,7 @@ async function calculateWeek(deps: ClockDeps, week: ClockWeek, rewrite: boolean,
       week.status = "scored";
       report.scored.push(week.number);
       await deps.reportScored(week.number, rewrite);
+      await deps.awardPrizes(week);
       return null;
     }
     const reason = outcome.reason ?? "Calcolo non eseguito.";

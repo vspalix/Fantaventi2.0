@@ -9,8 +9,12 @@ import { readLeagueSettings } from "@/lib/server/league-settings";
 import { changedScoring, nextScoringHistory, scoringLabel } from "@/lib/scoring-history";
 import type { LeagueDetail, LeagueSummary, RosterImportSource, ScoringChoice } from "@/lib/types";
 import { createDedicatedTeam, ensureProfile, getCurrentSeason, listSeasonTeams, teamInLeague } from "@/lib/server/catalog";
+import { writeAdminAuditOrThrow } from "@/lib/server/audit";
 import { deleteLeagueData } from "@/lib/server/platform-users";
-import { readAllChunks, readAllRows } from "@/lib/server/read-all";
+import { inChunks, readAllChunks, readAllRows } from "@/lib/server/read-all";
+import { logFake, realNotificationsAllowed } from "@/lib/outbound";
+import { reportError } from "@/lib/server/error-report";
+import { sendPushToUsers } from "@/lib/server/web-push";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { rosterAppliesFrom } from "@/lib/server/gameweek-cycle";
 import { missingSandboxColumn } from "@/lib/server/sandbox-flag";
@@ -962,9 +966,84 @@ export async function transferOwnership(userId: string, leagueId: string, newOwn
   if (cleared.error && !missingDelegates(cleared.error.message)) throw new Error(cleared.error.message);
 }
 
-/** Scioglie la lega: spariscono lega, partecipazioni, regolamento e bacheca. Le squadre restano ai giocatori. */
-export async function dissolveLeague(userId: string, leagueId: string) {
+/** Tabelle con i dati della lega e la colonna che le lega a essa: tutto ciò che lo scioglimento cancella. */
+const LEAGUE_DATA_TABLES: { table: string; column: string }[] = [
+  { table: "private_league_members", column: "private_league_id" },
+  { table: "league_delegates", column: "league_id" },
+  { table: "league_regulations", column: "league_id" },
+  { table: "league_feed", column: "league_id" },
+  { table: "league_badges", column: "league_id" },
+  { table: "live_rank_snapshots", column: "league_id" },
+  { table: "league_standings", column: "private_league_id" },
+  { table: "league_week_scores", column: "private_league_id" },
+  { table: "league_standings_state", column: "private_league_id" },
+];
+
+/** Copia di tutti i dati della lega, letta prima di cancellarla. Una tabella che non esiste ancora conta come vuota. */
+async function snapshotLeague(admin: ReturnType<typeof createAdminSupabase>, league: Record<string, unknown>) {
+  const leagueId = league.id as string;
+  const data: Record<string, Record<string, unknown>[]> = {};
+  for (const { table, column } of LEAGUE_DATA_TABLES) {
+    const read = await readAllRows<Record<string, unknown>>((from, to) => admin.from(table).select("*").eq(column, leagueId).range(from, to));
+    if (read.error) {
+      if (/schema cache|could not find|does not exist/i.test(read.error.message)) continue;
+      throw new Error(read.error.message);
+    }
+    data[table] = read.data;
+  }
+  const teamIds = (data.private_league_members ?? []).map((row) => row.fantasy_team_id as string);
+  const teams = await readAllChunks<Record<string, unknown>>(teamIds, (chunk, from, to) => admin.from("fantasy_teams").select("id, user_id, name, season_id").in("id", chunk).order("id").range(from, to));
+  if (teams.error) throw new Error(teams.error.message);
+  return { league, ...data, fantasy_teams: teams.data };
+}
+
+/**
+ * Scioglie la lega: spariscono lega, partecipazioni, regolamento e bacheca. Le squadre restano ai giocatori.
+ * Serve il nome esatto della lega. Prima di cancellare, tutti i suoi dati finiscono nel registro delle azioni:
+ * se il registro non si scrive, la lega non viene toccata.
+ */
+export async function dissolveLeague(userId: string, leagueId: string, confirmName: string) {
   const detail = await getLeagueDetail(userId, leagueId);
   if (!detail.isOwner && !detail.platformOverride) throw httpError("Solo il presidente della lega può scioglierla.", 403);
-  await deleteLeagueData(createAdminSupabase(), leagueId);
+  const admin = createAdminSupabase();
+  const found = await admin.from("private_leagues").select("*").eq("id", leagueId).maybeSingle();
+  if (found.error) throw new Error(found.error.message);
+  if (!found.data) throw httpError("Lega non trovata.", 404);
+  if (typeof confirmName !== "string" || confirmName !== found.data.name) {
+    throw httpError("Per sciogliere la lega scrivi il suo nome esatto.", 409);
+  }
+  const snapshot = await snapshotLeague(admin, found.data as Record<string, unknown>);
+  await writeAdminAuditOrThrow(userId, {
+    action: "league.dissolve",
+    targetType: "league",
+    targetId: leagueId,
+    detail: { name: found.data.name, snapshot },
+  });
+  const people = [...new Set(detail.participants.map((participant) => participant.userId).filter((id): id is string => Boolean(id)))];
+  await deleteLeagueData(admin, leagueId);
+  await notifyDissolved(admin, people, String(found.data.name));
+}
+
+/** Avviso a tutti i partecipanti: nell'app e sul telefono. La lega è già sciolta, quindi un errore qui non la riporta indietro. */
+async function notifyDissolved(admin: ReturnType<typeof createAdminSupabase>, userIds: string[], leagueName: string) {
+  if (userIds.length === 0) return;
+  const title = "Lega sciolta";
+  const body = `La lega «${leagueName}» è stata sciolta dal presidente. Le tue squadre restano nel tuo account.`;
+  if (!realNotificationsAllowed()) {
+    logFake("Avviso di lega sciolta", `non inviato a ${userIds.length} persone. ${title} | ${body}`);
+    return;
+  }
+  try {
+    for (const part of inChunks(userIds, 500)) {
+      const saved = await admin.from("user_notices").insert(part.map((id) => ({ user_id: id, title, body })));
+      if (saved.error) throw new Error(saved.error.message);
+    }
+  } catch (error) {
+    void reportError("Avviso nell'app: lega sciolta", error);
+  }
+  try {
+    await sendPushToUsers(userIds, { title, body, url: "/leghe" }, admin);
+  } catch (error) {
+    void reportError("Notifica sul telefono: lega sciolta", error);
+  }
 }

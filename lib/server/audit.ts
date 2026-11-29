@@ -30,6 +30,19 @@ export async function writeAdminAudit(adminId: string, input: AuditInput) {
   }
 }
 
+/** Come writeAdminAudit, ma se la riga non si scrive lancia: per le azioni che non devono partire senza traccia. */
+export async function writeAdminAuditOrThrow(adminId: string, input: AuditInput) {
+  const admin = createAdminSupabase();
+  const inserted = await admin.from("admin_audit_logs").insert({
+    admin_id: adminId,
+    action: input.action,
+    target_type: input.targetType ?? null,
+    target_id: input.targetId ?? null,
+    detail: input.detail ?? {},
+  });
+  if (inserted.error) throw new Error(`Registro azioni non scrivibile: ${inserted.error.message}`);
+}
+
 export type AuditRow = {
   id: string;
   adminId: string;

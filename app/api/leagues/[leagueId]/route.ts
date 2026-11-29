@@ -65,18 +65,14 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   try {
     assertServiceEnv();
     const user = await requireSessionUser();
     const { leagueId } = await context.params;
-    await dissolveLeague(user.id, leagueId);
-    await writeAdminAudit(user.id, {
-      action: "league.dissolve",
-      targetType: "league",
-      targetId: leagueId,
-      detail: {},
-    });
+    const body = await request.json().catch(() => ({})) as { confirmName?: string };
+    // La riga nel registro, con tutti i dati della lega, la scrive dissolveLeague prima di cancellare.
+    await dissolveLeague(user.id, leagueId, body.confirmName ?? "");
     return NextResponse.json({ dissolved: true });
   } catch (error) {
     return apiError("API /api/leagues/[leagueId] (DELETE)", error);

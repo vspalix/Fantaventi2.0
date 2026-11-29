@@ -908,12 +908,16 @@ export function LeagueHub({
     }
   }
 
-  async function dissolve() {
+  async function dissolve(confirmName: string) {
     setPending(true);
     setError(null);
     setMessage(null);
     try {
-      await readJson(await fetch(`/api/leagues/${hub.league.id}`, { method: "DELETE" }));
+      await readJson(await fetch(`/api/leagues/${hub.league.id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmName }),
+      }));
       window.location.assign("/leghe");
     } catch (reason) {
       setError(readableError(reason, "Scioglimento non riuscito."));

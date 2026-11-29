@@ -1,0 +1,115 @@
+// Area superadmin, «Messaggi»: un solo invio per notifica sul telefono, campanella nell'app ed email.
+// Chi chiama deve aver già controllato che l'utente sia super admin.
+
+import { messageIssue, type Audience, type MessageDraft, type SendResult } from "@/lib/admin-messages";
+import { completeTemplates, EDITABLE_KINDS } from "@/lib/notification-templates";
+import { FAKE_NOTICE, logFake, realNotificationsAllowed } from "@/lib/outbound";
+import { recipientIds, sendBroadcast } from "@/lib/server/broadcast";
+import { reportError } from "@/lib/server/error-report";
+import { readAllChunks } from "@/lib/server/read-all";
+import { sendPushToEveryone, sendPushToUsers, webPushReady } from "@/lib/server/web-push";
+import { createAdminSupabase } from "@/lib/supabase/admin";
+
+function httpError(message: string, status: number) {
+  const error = new Error(message) as Error & { status: number };
+  error.status = status;
+  return error;
+}
+
+export function emailReady() {
+  return Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM);
+}
+
+export async function loadAudience(leagueId: string | null): Promise<Audience> {
+  const admin = createAdminSupabase();
+  if (!leagueId) {
+    const [people, devices] = await Promise.all([
+      admin.from("profiles").select("id", { count: "exact", head: true }),
+      admin.from("push_subscriptions").select("endpoint", { count: "exact", head: true }),
+    ]);
+    if (people.error) throw new Error(people.error.message);
+    return { people: people.count ?? 0, devices: devices.count ?? 0 };
+  }
+  const ids = (await recipientIds(leagueId)).map((person) => person.id);
+  const devices = await readAllChunks(ids, (part, from, to) => admin
+    .from("push_subscriptions")
+    .select("endpoint")
+    .in("user_id", part)
+    .order("endpoint")
+    .range(from, to));
+  return { people: ids.length, devices: devices.error ? 0 : devices.data.length };
+}
+
+/** I testi degli avvisi che partono da soli durante le partite. */
+export async function loadAutoAlerts() {
+  const admin = createAdminSupabase();
+  const saved = await admin.from("notification_templates").select("kind, title, body, enabled").order("kind");
+  if (saved.error) {
+    if (!/notification_templates|schema cache|could not find|relation/i.test(saved.error.message)) throw new Error(saved.error.message);
+    return { ready: false, templates: completeTemplates([]).filter((item) => EDITABLE_KINDS.includes(item.kind)) };
+  }
+  return { ready: true, templates: completeTemplates(saved.data ?? []).filter((item) => EDITABLE_KINDS.includes(item.kind)) };
+}
+
+export function parseMessage(input: unknown): MessageDraft & { test: boolean } {
+  const body = (input ?? {}) as { title?: unknown; message?: unknown; leagueId?: unknown; channels?: Record<string, unknown>; test?: unknown; confirm?: unknown };
+  const draft: MessageDraft = {
+    title: typeof body.title === "string" ? body.title.trim() : "",
+    message: typeof body.message === "string" ? body.message.trim() : "",
+    leagueId: typeof body.leagueId === "string" && body.leagueId ? body.leagueId : null,
+    channels: {
+      push: body.channels?.push === true,
+      inbox: body.channels?.inbox === true,
+      email: body.channels?.email === true,
+    },
+  };
+  const issue = messageIssue(draft);
+  if (issue) throw httpError(issue, 400);
+  const test = body.test === true;
+  if (!test && body.confirm !== true) throw httpError("Conferma l'invio prima di scriverlo a tutti.", 400);
+  return { ...draft, test };
+}
+
+export async function sendMessage(input: unknown, self: { id: string; email: string | null }): Promise<SendResult> {
+  const { title, message, channels, test, leagueId } = parseMessage(input);
+  // Si controlla tutto prima di spedire il primo canale: niente invii a metà per un'impostazione mancante.
+  if (!realNotificationsAllowed()) {
+    logFake("Messaggio agli utenti", `non inviato. ${title} | ${message}`);
+    throw httpError(FAKE_NOTICE, 409);
+  }
+  if (channels.push && !webPushReady()) throw httpError("Le notifiche sul telefono non sono pronte: mancano le chiavi su Vercel.", 409);
+  if (channels.email && !emailReady()) throw httpError("L'email non è configurata sul server.", 409);
+
+  const result: SendResult = { people: test ? 1 : 0, inbox: 0, mailed: 0, push: null, pushFailed: false };
+  if (channels.inbox || channels.email) {
+    const sent = await sendBroadcast({
+      subject: title,
+      message,
+      leagueId: test ? null : leagueId,
+      inbox: channels.inbox,
+      email: channels.email,
+      testUserId: test ? self.id : null,
+      testEmail: test ? self.email : null,
+    });
+    result.people = sent.recipients;
+    result.inbox = sent.inbox;
+    result.mailed = sent.mailed;
+  }
+  if (channels.push) {
+    try {
+      const payload = { title, body: message, url: "/leghe" };
+      const sent = test
+        ? await sendPushToUsers([self.id], payload)
+        : leagueId
+          ? await sendPushToUsers((await recipientIds(leagueId)).map((person) => person.id), payload)
+          : await sendPushToEveryone(payload);
+      result.push = { sent: sent.sent, skipped: sent.skipped };
+    } catch (error) {
+      // Se qualcosa è già arrivato, un errore generico farebbe ripetere anche quello.
+      if (!channels.inbox && !channels.email) throw error;
+      void reportError("Messaggi: notifica sul telefono", error);
+      result.pushFailed = true;
+    }
+  }
+  return result;
+}

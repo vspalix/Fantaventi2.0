@@ -25,12 +25,7 @@ const MESSAGES: AdminGroup = {
   title: "Comunicazione",
   scope: "global",
   sections: [
-    { href: "/admin/notifiche", label: "Notifiche", hint: "Messaggi e avvisi" },
-    { href: "/admin/comunicazioni", label: "Comunicazioni", hint: "Messaggio a tutti" },
-    { href: "/admin/annunci", label: "Annunci", hint: "All'apertura dell'app" },
-    { href: "/admin/news", label: "News", hint: "Avvisi in home" },
-    { href: "/admin/promo", label: "Banner", hint: "Immagine nella dashboard" },
-    { href: "/admin/sponsor", label: "Sponsor", hint: "Striscia dei loghi" },
+    { href: "/admin/notifiche", label: "Messaggi", hint: "Invii, annunci, news, avvisi" },
   ],
 };
 

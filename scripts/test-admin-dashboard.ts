@@ -122,10 +122,10 @@ export function runAdminDashboardChecks() {
   wanted("Adesso: tutte rinviate", advice("locked", ago(60), [game(40, "scheduled", false, "postponed")]), "warn:-:Tutte le partite sono rinviate");
   wanted("Adesso: calendario vuoto", advice("open", ahead(5), []), "warn:-:Nessuna partita");
 
-  add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Notifiche,Menu");
+  add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Messaggi,Menu");
   add(
     "Barra: ogni pagina accende la sua voce",
-    activeAdminTab("/admin") === "/admin" && activeAdminTab("/admin/import-voti") === "/admin/giornata" && activeAdminTab("/admin/sponsor") === "/admin/notifiche" && activeAdminTab("/admin/leghe") === "/admin/menu",
+    activeAdminTab("/admin") === "/admin" && activeAdminTab("/admin/import-voti") === "/admin/giornata" && activeAdminTab("/admin/notifiche") === "/admin/notifiche" && activeAdminTab("/admin/leghe") === "/admin/menu",
   );
   add("Selettore della lega solo nelle sezioni di lega", LEAGUE_PAGES.join() === "/admin/rules-editor", LEAGUE_PAGES.join());
 

@@ -18,6 +18,8 @@ import { getLeagueDetail } from "@/lib/server/leagues";
 import { simulateLeagueGameweek } from "@/lib/server/simulate-gameweek";
 import { missingSandboxColumn } from "@/lib/server/sandbox-flag";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { adjustmentOf } from "@/lib/point-adjustments";
+import { readLeagueSettings } from "@/lib/server/league-settings";
 import type { CatalogPlayer, ClubRef, PlayerRole } from "@/lib/types";
 
 const TEST_BATCH = 5;
@@ -825,6 +827,9 @@ export async function loadGameweekScores(userId: string, leagueId: string, gamew
   if (error) throw new Error(error.message);
 
   const rows = data ?? [];
+  // Le correzioni dell'admin si sommano al calcolo, come in classifica.
+  const { rules } = await readLeagueSettings(admin, leagueId);
+  const corrected = (teamId: string, total: number) => Math.round((total + adjustmentOf(rules.pointAdjustments, teamId, Number(week.data!.number)).points) * 100) / 100;
   const teamIds = rows.map((row) => row.fantasy_team_id as string);
   const names = new Map(league.participants.map((team) => [team.fantasyTeamId, team.teamName]));
   if (teamIds.some((teamId) => !names.has(teamId))) {
@@ -844,7 +849,7 @@ export async function loadGameweekScores(userId: string, leagueId: string, gamew
     scores: rows.map((row) => ({
       fantasyTeamId: row.fantasy_team_id as string,
       teamName: names.get(row.fantasy_team_id as string) ?? "Squadra",
-      total: numberOf(row.total),
+      total: corrected(row.fantasy_team_id as string, numberOf(row.total)),
       playersPoints: numberOf(row.players_points),
       captainModifier: numberOf(row.captain_modifier),
       fairPlay: numberOf(row.fair_play),

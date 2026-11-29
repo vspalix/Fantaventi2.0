@@ -92,7 +92,7 @@ export function findProblems(input: ProblemInput): DashboardProblem[] {
     found.push({ id, tone, title, detail, href })
   );
   const reads = "/admin/laboratorio/sincronizzazioni";
-  const injuries = "/admin/laboratorio/indisponibili";
+  const injuries = "/admin/calciatori?scheda=indisponibili";
 
   if (input.maintenance) add("maintenance", "bad", "Manutenzione accesa", "Chi usa l'app non può salvare niente.", "/admin/laboratorio");
 

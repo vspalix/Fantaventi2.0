@@ -27,6 +27,8 @@ export type LineBonuses = {
   fairPlay: number;
   defense: number;
   defenseOn: boolean;
+  /** Correzione dell'admin; assente o zero = nessuna. */
+  correction?: number;
 };
 
 function kindOf(label: string): LineEvent | null {

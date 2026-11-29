@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { LineupEditor } from "@/components/admin/LineupEditor";
 import { useShown } from "@/components/ShowMore";
 import {
+  correctionWeeks,
   leagueAdvice,
   leaguePast,
   leagueWhen,
+  lineupWeeks,
+  signedPoints,
   teamPill,
   weekScored,
   type LeagueAction,
@@ -15,6 +19,7 @@ import {
   type LeagueWeek,
 } from "@/lib/admin-leagues";
 import { COMPETITION_FORMATS } from "@/lib/league-rules";
+import { adjustmentIssue, ADJUSTMENT_LIMIT, REASON_MAX } from "@/lib/point-adjustments";
 import { pushToast } from "@/lib/toast";
 
 const TABS = [
@@ -80,7 +85,7 @@ function Teams({ league, week, now, onPick }: { league: LeaguePageData; week: Le
   );
 }
 
-type Score = { fantasyTeamId: string; total: number };
+type Score = { fantasyTeamId: string; total: number; correction: number };
 
 function Scores({ league, stamp }: { league: LeaguePageData; stamp: number }) {
   const scored = league.weeks.filter((week) => weekScored(week.status));
@@ -138,7 +143,10 @@ function Scores({ league, stamp }: { league: LeaguePageData; stamp: number }) {
             {list.shown.map((score, position) => (
               <li className="gd-row" key={score.fantasyTeamId}>
                 <span className="gd-rank">{position + 1}</span>
-                <span className="sa-grow">{names.get(score.fantasyTeamId)}</span>
+                <span className="sa-grow">
+                  {names.get(score.fantasyTeamId)}
+                  {score.correction ? <small className="sa-warn"> · corretto {signedPoints(score.correction)}</small> : null}
+                </span>
                 <b>{points(score.total)}</b>
               </li>
             ))}
@@ -236,6 +244,98 @@ function Management({ league, pending, run }: { league: LeaguePageData; pending:
   );
 }
 
+/** Bonus o penalità su una giornata calcolata: si vede il prima e il dopo. */
+function PointsEditor({ league, team, weeks, pending, run }: {
+  league: LeaguePageData;
+  team: LeagueTeam;
+  /** Giornate calcolate, dalla più recente. */
+  weeks: LeagueWeek[];
+  pending: boolean;
+  run: Run;
+}) {
+  const [weekId, setWeekId] = useState(weeks[0].id);
+  const index = Math.max(0, weeks.findIndex((week) => week.id === weekId));
+  const week = weeks[index];
+  const [value, setValue] = useState(0);
+  const [reason, setReason] = useState("");
+  const [state, setState] = useState<{ weekId: string; total: number | null; error: string | null }>({ weekId: "", total: null, error: null });
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/admin/leagues/${league.id}/scores?gameweekId=${encodeURIComponent(week.id)}`)
+      .then((response) => readJson<{ scores: Score[] }>(response))
+      .then((body) => {
+        const mine = body.scores.find((score) => score.fantasyTeamId === team.id);
+        if (!cancelled) setState({ weekId: week.id, total: mine?.total ?? null, error: mine ? null : "In questa giornata la squadra non ha un punteggio." });
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setState({ weekId: week.id, total: null, error: cause instanceof Error ? cause.message : "Punteggio non disponibile." });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [league.id, team.id, week.id]);
+
+  const current = state.weekId === week.id ? state : { total: null, error: null };
+  const step = (delta: number) => setValue((old) => Math.max(-ADJUSTMENT_LIMIT, Math.min(ADJUSTMENT_LIMIT, old + delta)));
+  const issue = adjustmentIssue(value, reason);
+
+  function save() {
+    const verb = value > 0 ? "Dare" : "Togliere";
+    run(
+      `${verb} ${signedPoints(value)} punti a «${team.name}», giornata ${week.number}, in «${league.name}»? Classifica e risultati cambiano subito.`,
+      { type: "points", fantasyTeamId: team.id, gameweekId: week.id, points: value, reason },
+      `Punteggio di «${team.name}» corretto di ${signedPoints(value)}.`,
+    );
+  }
+
+  return (
+    <>
+      <div className="gd-week">
+        <button type="button" aria-label="Giornata precedente" disabled={index >= weeks.length - 1} onClick={() => setWeekId(weeks[index + 1].id)}>‹</button>
+        <span className="adl-week"><strong>Giornata {week.number}</strong></span>
+        <button type="button" aria-label="Giornata successiva" disabled={index <= 0} onClick={() => setWeekId(weeks[index - 1].id)}>›</button>
+      </div>
+      <div className="adl-step">
+        <button type="button" aria-label="Mezzo punto in meno" onClick={() => step(-0.5)}>−</button>
+        <b aria-live="polite">{signedPoints(value)}</b>
+        <button type="button" aria-label="Mezzo punto in più" onClick={() => step(0.5)}>+</button>
+      </div>
+      {current.error ? <p className="gd-message" data-tone="bad" role="alert">{current.error}</p> : (
+        <p className="adl-change">
+          Punteggio <b>{current.total === null ? "…" : points(current.total)}</b> → <b>{current.total === null ? "…" : points(current.total + value)}</b>
+        </p>
+      )}
+      <input
+        className="adl-search"
+        type="text"
+        value={reason}
+        maxLength={REASON_MAX}
+        onChange={(event) => setReason(event.target.value)}
+        placeholder="Motivo"
+        aria-label="Motivo della correzione"
+        autoComplete="off"
+      />
+      <button className="sa-btn sa-btn-gold" type="button" disabled={pending || current.total === null || Boolean(issue)} onClick={save}>Salva la correzione</button>
+      <p className="db-note">{value !== 0 && issue ? issue : "Il motivo lo leggono i partecipanti. Si può annullare da Gestione."}</p>
+    </>
+  );
+}
+
+type SheetView = "menu" | "lineup" | "points";
+
+function Action({ title, hint, danger = false, disabled, onClick }: { title: string; hint: string; danger?: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <button className="adl-action" data-danger={danger} type="button" disabled={disabled} onClick={onClick}>
+      <span>
+        <strong>{title}</strong>
+        <small>{hint}</small>
+      </span>
+      <span className="sa-chevron" aria-hidden="true">›</span>
+    </button>
+  );
+}
+
 function TeamSheet({ league, week, team, now, pending, run, onClose }: {
   league: LeaguePageData;
   week: LeagueWeek | null;
@@ -245,15 +345,20 @@ function TeamSheet({ league, week, team, now, pending, run, onClose }: {
   run: Run;
   onClose: () => void;
 }) {
+  const [view, setView] = useState<SheetView>("menu");
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      // Con il rullo aperto il tasto Esc chiude solo quello.
+      if (event.key === "Escape" && !document.querySelector(".wheel-backdrop")) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  useEffect(() => {
+    sheet.current?.scrollTo({ top: 0 });
+  }, [view]);
 
   const isOwner = team.userId === league.owner.userId;
   const isAdmin = league.delegates.some((delegate) => delegate.userId === team.userId);
@@ -263,52 +368,67 @@ function TeamSheet({ league, week, team, now, pending, run, onClose }: {
     : team.origin === "user" ? `formazione G${week.number} consegnata ${team.savedAt ? leagueWhen(team.savedAt) : ""}`
       : team.origin === "office" ? `formazione G${week.number} d'ufficio`
         : `formazione G${week.number} mancante`;
+  const toFill = lineupWeeks(league.weeks, now);
+  const toCorrect = correctionWeeks(league.weeks);
+  const title = view === "lineup" ? "Formazione" : view === "points" ? "Correggi il punteggio" : team.name;
 
   return (
     <div className="adl-dim" onClick={onClose}>
-      <div className="adl-sheet" role="dialog" aria-modal="true" aria-label={team.name} tabIndex={-1} ref={sheet} onClick={(event) => event.stopPropagation()}>
+      <div className="adl-sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={sheet} onClick={(event) => event.stopPropagation()}>
         <div className="adl-sheet-head">
           <div>
-            <h2>{team.name}</h2>
-            <p className="sa-muted">{team.person}{lineup ? <> · <span className={pill.tone === "muted" ? undefined : `sa-${pill.tone}`}>{lineup}</span></> : null}</p>
+            <h2>{title}</h2>
+            {view === "menu"
+              ? <p className="sa-muted">{team.person}{lineup ? <> · <span className={pill.tone === "muted" ? undefined : `sa-${pill.tone}`}>{lineup}</span></> : null}</p>
+              : <p className="sa-muted">{team.name} · solo in «{league.name}»</p>}
           </div>
-          <button className="sa-text-btn" type="button" onClick={onClose}>Chiudi</button>
+          {view === "menu"
+            ? <button className="sa-text-btn" type="button" onClick={onClose}>Chiudi</button>
+            : <button className="sa-text-btn" type="button" onClick={() => setView("menu")}>Indietro</button>}
         </div>
-        {isOwner ? <p className="sa-muted">Ha creato la lega: è admin e non si può togliere.</p> : (
+
+        {view === "lineup" && toFill.length > 0 ? <LineupEditor leagueId={league.id} leagueName={league.name} team={team} weeks={toFill} pending={pending} run={run} /> : null}
+        {view === "points" && toCorrect.length > 0 ? <PointsEditor league={league} team={team} weeks={toCorrect} pending={pending} run={run} /> : null}
+
+        {view === "menu" ? (
           <>
-            <button
-              className="adl-action"
-              type="button"
-              disabled={pending}
-              onClick={() => (isAdmin
-                ? run(`Togliere ${team.person} dagli admin di «${league.name}»?`, { type: "revoke", userId: team.userId }, `${team.person} non è più admin.`)
-                : run(`Rendere ${team.person} admin di «${league.name}»? Potrà cambiare regole e impostazioni di questa lega.`, { type: "grant", userId: team.userId }, `${team.person} ora è admin della lega.`))}
-            >
-              <span>
-                <strong>{isAdmin ? "Togli da admin" : "Rendi admin della lega"}</strong>
-                <small>{isAdmin ? "Torna un partecipante come gli altri" : "Potrà cambiare le regole"}</small>
-              </span>
-              <span className="sa-chevron" aria-hidden="true">›</span>
-            </button>
-            <button
-              className="adl-action"
-              data-danger="true"
-              type="button"
-              disabled={pending}
-              onClick={() => run(
-                `Togliere «${team.name}» (${team.person}) da «${league.name}»? Sparisce dalla classifica e dal calendario di questa lega. Puoi rimetterla da Gestione, «Interventi fatti».`,
-                { type: "expel", fantasyTeamId: team.id },
-                `«${team.name}» tolta dalla lega.`,
-              )}
-            >
-              <span>
-                <strong>Togli dalla lega</strong>
-                <small>Chiede conferma, si può annullare</small>
-              </span>
-              <span className="sa-chevron" aria-hidden="true">›</span>
-            </button>
+            <Action
+              title="Inserisci la formazione"
+              hint={toFill.length > 0 ? `Giornata ${toFill[0].number}${toFill.length > 1 ? " e precedenti non definitive" : ""}` : "Dopo la scadenza, fino a 24 ore dal calcolo"}
+              disabled={pending || toFill.length === 0}
+              onClick={() => setView("lineup")}
+            />
+            <Action
+              title="Correggi il punteggio"
+              hint={toCorrect.length > 0 ? "Bonus o penalità, con il motivo" : "Nessuna giornata calcolata"}
+              disabled={pending || toCorrect.length === 0}
+              onClick={() => setView("points")}
+            />
+            {isOwner ? <p className="sa-muted">Ha creato la lega: è admin e non si può togliere.</p> : (
+              <>
+                <Action
+                  title={isAdmin ? "Togli da admin" : "Rendi admin della lega"}
+                  hint={isAdmin ? "Torna un partecipante come gli altri" : "Potrà cambiare le regole"}
+                  disabled={pending}
+                  onClick={() => (isAdmin
+                    ? run(`Togliere ${team.person} dagli admin di «${league.name}»?`, { type: "revoke", userId: team.userId }, `${team.person} non è più admin.`)
+                    : run(`Rendere ${team.person} admin di «${league.name}»? Potrà cambiare regole e impostazioni di questa lega.`, { type: "grant", userId: team.userId }, `${team.person} ora è admin della lega.`))}
+                />
+                <Action
+                  title="Togli dalla lega"
+                  hint="Chiede conferma, si può annullare"
+                  danger
+                  disabled={pending}
+                  onClick={() => run(
+                    `Togliere «${team.name}» (${team.person}) da «${league.name}»? Sparisce dalla classifica e dal calendario di questa lega. Puoi rimetterla da Gestione, «Interventi fatti».`,
+                    { type: "expel", fantasyTeamId: team.id },
+                    `«${team.name}» tolta dalla lega.`,
+                  )}
+                />
+              </>
+            )}
           </>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -351,6 +471,7 @@ export function LeagueDesk({ initial }: { initial: LeaguePageData }) {
         setStamp((value) => value + 1);
         setNotice({ tone: "ok", text: done });
         pushToast("ok", done);
+        setPicked(null);
       })
       .catch((cause: unknown) => {
         const text = cause instanceof Error ? cause.message : "Operazione non riuscita.";
@@ -360,7 +481,6 @@ export function LeagueDesk({ initial }: { initial: LeaguePageData }) {
       .finally(() => {
         flight.current = false;
         setPending(false);
-        setPicked(null);
       });
   };
 

@@ -1,26 +1,52 @@
 import { checkAdminPage } from "@/components/admin/AdminGate";
-import { PushDesk } from "@/components/admin/PushDesk";
+import { MessagesDesk } from "@/components/admin/MessagesDesk";
 import { SetupNotice } from "@/components/SetupNotice";
-import { reportError } from "@/lib/server/error-report";
+import { messageTab } from "@/lib/admin-messages";
+import { listAnnouncements } from "@/lib/server/announcements";
+import { listBroadcastLeagues } from "@/lib/server/broadcast";
+import { reportIfTechnical } from "@/lib/server/error-report";
+import { loadHomePromo } from "@/lib/server/home-promo";
 import { previewLineupReminder } from "@/lib/server/lineup-reminder";
+import { emailReady, loadAudience, loadAutoAlerts } from "@/lib/server/messages";
+import { listAllNews } from "@/lib/server/news";
+import { readSponsors } from "@/lib/server/sponsors";
+import { webPushReady } from "@/lib/server/web-push";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 
-export default async function PushAdminPage() {
+/** Una parte che non si legge non spegne la pagina: il suo riquadro dice che non è disponibile. */
+const attempt = <T,>(where: string, read: Promise<T>): Promise<T | null> => read.catch((error: unknown) => {
+  reportIfTechnical(`Admin: Messaggi, ${where}`, error);
+  return null;
+});
+
+export default async function AdminMessagesPage({ searchParams }: { searchParams: Promise<{ scheda?: string }> }) {
   const gate = await checkAdminPage();
   if (!gate.ok) return gate.screen;
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
-  const reminder = await previewLineupReminder().catch((error: unknown) => {
-    void reportError("Admin: Notifiche, promemoria formazioni", error);
-    return null;
-  });
+  const [query, audience, leagues, announcements, news, promo, sponsors, reminder, alerts] = await Promise.all([
+    searchParams,
+    attempt("destinatari", loadAudience(null)),
+    attempt("leghe", listBroadcastLeagues()),
+    attempt("annunci", listAnnouncements()),
+    attempt("news", listAllNews()),
+    attempt("banner", loadHomePromo()),
+    attempt("sponsor", readSponsors()),
+    attempt("promemoria formazioni", previewLineupReminder()),
+    attempt("avvisi di partita", loadAutoAlerts()),
+  ]);
   return (
-    <section className="stack">
-      <header>
-        <h1 className="section-title">Notifiche</h1>
-        <p className="lede">Manda un messaggio a tutti, ricorda la formazione a chi non l'ha schierata e scegli gli avvisi durante le partite.</p>
+    <section className="sa-page db-page">
+      <header className="sa-page-head">
+        <h1 className="sa-title">Messaggi</h1>
       </header>
-      <PushDesk reminder={reminder} />
+      <MessagesDesk
+        initialTab={messageTab(query.scheda)}
+        send={{ audience, leagues: leagues ?? [], pushReady: webPushReady(), emailReady: emailReady() }}
+        inApp={{ announcements, news, promo, sponsors }}
+        reminder={reminder}
+        alerts={alerts}
+      />
     </section>
   );
 }

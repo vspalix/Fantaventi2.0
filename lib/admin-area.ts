@@ -17,7 +17,6 @@ const MATCHDAY: AdminGroup = {
     { href: "/admin/giornata", label: "Giornata", hint: "Partite, punteggi, rinvii" },
     { href: "/admin/import-voti", label: "Voti", hint: "Carica e correggi" },
     { href: "/admin/laboratorio/sincronizzazioni", label: "Letture e sveglie", hint: "Fonti e orari" },
-    { href: "/admin/laboratorio/indisponibili", label: "Indisponibili", hint: "Infortuni, squalifiche" },
   ],
 };
 
@@ -25,12 +24,7 @@ const MESSAGES: AdminGroup = {
   title: "Comunicazione",
   scope: "global",
   sections: [
-    { href: "/admin/notifiche", label: "Notifiche", hint: "Messaggi e avvisi" },
-    { href: "/admin/comunicazioni", label: "Comunicazioni", hint: "Messaggio a tutti" },
-    { href: "/admin/annunci", label: "Annunci", hint: "All'apertura dell'app" },
-    { href: "/admin/news", label: "News", hint: "Avvisi in home" },
-    { href: "/admin/promo", label: "Banner", hint: "Immagine nella dashboard" },
-    { href: "/admin/sponsor", label: "Sponsor", hint: "Striscia dei loghi" },
+    { href: "/admin/notifiche", label: "Messaggi", hint: "Invii, annunci, news, avvisi" },
   ],
 };
 
@@ -56,8 +50,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     title: "Calciatori",
     scope: "global",
     sections: [
-      { href: "/admin/import-listone", label: "Importa listone", hint: "Quotazioni" },
-      { href: "/admin/listone-view", label: "Listone caricato", hint: "Club e ruoli" },
+      { href: "/admin/calciatori", label: "Calciatori", hint: "Listone, ruoli, indisponibili" },
     ],
   },
   MESSAGES,

@@ -51,7 +51,7 @@ export function parseBroadcast(input: unknown, self: { id: string; email: string
   };
 }
 
-async function recipientIds(leagueId: string | null) {
+export async function recipientIds(leagueId: string | null) {
   const admin = createAdminSupabase();
   if (!leagueId) {
     const profiles = await readAllRows((from, to) => admin.from("profiles").select("id, email").order("id").range(from, to));

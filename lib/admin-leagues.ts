@@ -82,7 +82,7 @@ export function leagueAdvice(input: { teams: number; filed: number; from: number
   if (missing === 0) return advice("ok", "Tutto in regola", `Tutte le formazioni della giornata ${week.number} sono arrivate.`);
   const title = `${teamsCount(missing)} senza formazione`;
   if (weekClosed(week, now)) {
-    return advice("warn", title, `La giornata ${week.number} è chiusa: per loro vale la regola della lega per chi non consegna.`);
+    return advice("warn", title, `La giornata ${week.number} è chiusa: puoi inserirla tu toccando la squadra, altrimenti vale la regola della lega.`);
   }
   if (lineupsDue(week, now)) return advice("bad", title, `La giornata ${week.number} chiude ${leagueWhen(week.deadlineAt)}: conviene avvisare chi manca.`);
   return advice("calm", "Non devi fare niente", `${filed} formazioni su ${teams} per la giornata ${week.number}. Chiude ${leagueWhen(week.deadlineAt)}.`);
@@ -124,6 +124,8 @@ export const LEAGUE_ACTIONS = {
   revoke: "league.admin_revoke",
   code: "league.code",
   expel: "league.expel",
+  points: "league.points",
+  lineup: "league.lineup",
   rules: "league.rules",
   undo: "league.undo",
 } as const;
@@ -138,13 +140,65 @@ export type InterventionDetail = {
   wasAdmin?: boolean;
   /** Solo in un annullamento: l'intervento annullato. */
   of?: string;
+  matchday?: number;
+  gameweekId?: string;
+  adjustmentId?: string;
+  points?: number;
+  reason?: string;
+  /** La formazione com'era prima (assente = non c'era) e la firma di quella inserita. */
+  before?: LineupSnapshot | null;
+  after?: string;
 };
+
+export type LineupSlot = { playerId: string; captain: boolean; vice: boolean; starter: boolean; order: number };
+
+export type LineupSnapshot = { origin: "user" | "office"; status: string; savedAt: string | null; slots: LineupSlot[] };
+
+export type LineupPick = { playerIds: string[]; benchIds: string[]; captainId: string | null; viceId: string | null };
+
+/** Due formazioni uguali hanno la stessa firma: serve a capire se qualcuno l'ha cambiata dopo. */
+export function lineupSignature(pick: LineupPick) {
+  return [[...pick.playerIds].sort().join(","), pick.benchIds.join(","), pick.captainId ?? "", pick.viceId ?? ""].join("|");
+}
+
+export function pickOfSlots(slots: readonly LineupSlot[]): LineupPick {
+  const ordered = [...slots].sort((left, right) => left.order - right.order);
+  return {
+    playerIds: ordered.filter((slot) => slot.starter).map((slot) => slot.playerId),
+    benchIds: ordered.filter((slot) => !slot.starter).map((slot) => slot.playerId),
+    captainId: ordered.find((slot) => slot.captain)?.playerId ?? null,
+    viceId: ordered.find((slot) => slot.vice)?.playerId ?? null,
+  };
+}
+
+/** Si inserisce una formazione dopo la chiusura (prima ci pensa il giocatore) e finché la giornata non è definitiva. */
+export function lineupWeeks(weeks: readonly LeagueWeek[], now: number) {
+  return weeks.filter((week) => week.status !== "final" && weekClosed(week, now)).reverse();
+}
+
+/** Si corregge solo un punteggio già calcolato, anche definitivo. Dalla giornata più recente. */
+export function correctionWeeks(weeks: readonly LeagueWeek[]) {
+  return weeks.filter((week) => weekScored(week.status)).reverse();
+}
+
+export function signedPoints(value: number) {
+  const text = Math.abs(value).toLocaleString("it-IT", { maximumFractionDigits: 2 });
+  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : "0";
+}
 
 export type InterventionRow = { id: string; action: string; createdAt: string; adminName: string; detail: InterventionDetail };
 
 export type Intervention = InterventionRow & { label: string; undone: boolean; undoable: boolean };
 
-export type LeagueState = { joinCode: string; delegateIds: string[]; memberTeamIds: string[]; memberUserIds: string[] };
+export type LeagueState = {
+  joinCode: string;
+  delegateIds: string[];
+  memberTeamIds: string[];
+  memberUserIds: string[];
+  adjustmentIds: string[];
+  /** Firma delle formazioni inserite dall'admin ancora modificabili (chiave `squadra:giornata`). */
+  lineups: Record<string, string>;
+};
 
 /** Si può annullare solo se le cose stanno ancora come le ha lasciate quell'intervento. */
 export function canUndo(row: Pick<InterventionRow, "action" | "detail">, state: LeagueState) {
@@ -154,6 +208,10 @@ export function canUndo(row: Pick<InterventionRow, "action" | "detail">, state: 
     return Boolean(detail.userId && !state.delegateIds.includes(detail.userId) && state.memberUserIds.includes(detail.userId));
   }
   if (action === LEAGUE_ACTIONS.code) return Boolean(detail.from && detail.to === state.joinCode);
+  if (action === LEAGUE_ACTIONS.points) return Boolean(detail.adjustmentId && state.adjustmentIds.includes(detail.adjustmentId));
+  if (action === LEAGUE_ACTIONS.lineup) {
+    return Boolean(detail.after && state.lineups[`${detail.fantasyTeamId}:${detail.gameweekId}`] === detail.after);
+  }
   if (action === LEAGUE_ACTIONS.expel) {
     return Boolean(detail.fantasyTeamId && !state.memberTeamIds.includes(detail.fantasyTeamId)
       && !(detail.userId && state.memberUserIds.includes(detail.userId)));
@@ -168,6 +226,10 @@ export function interventionLabel(row: Pick<InterventionRow, "action" | "detail"
   if (action === LEAGUE_ACTIONS.revoke) return `${who}: tolto dagli admin`;
   if (action === LEAGUE_ACTIONS.code) return detail.from && detail.to ? `Codice invito: ${detail.from} → ${detail.to}` : "Codice invito cambiato";
   if (action === LEAGUE_ACTIONS.expel) return `Squadra tolta: ${detail.teamName || "senza nome"}`;
+  if (action === LEAGUE_ACTIONS.points) {
+    return `${detail.teamName || "Squadra"}: ${signedPoints(detail.points ?? 0)} punti, G${detail.matchday ?? "?"}${detail.reason ? ` · ${detail.reason}` : ""}`;
+  }
+  if (action === LEAGUE_ACTIONS.lineup) return `Formazione inserita: ${detail.teamName || "squadra"}, G${detail.matchday ?? "?"}`;
   if (action === LEAGUE_ACTIONS.rules) return "Regole della lega cambiate";
   return "Altro intervento";
 }
@@ -190,7 +252,20 @@ export type LeagueAction =
   | { type: "revoke"; userId: string }
   | { type: "code" }
   | { type: "expel"; fantasyTeamId: string }
+  | { type: "points"; fantasyTeamId: string; gameweekId: string; points: number; reason: string }
+  | ({ type: "lineup"; fantasyTeamId: string; gameweekId: string } & LineupPick)
   | { type: "undo"; entryId: string };
+
+/** Quello che serve per comporre la formazione di una squadra in una giornata. */
+export type LineupDraft = {
+  gameweekId: string;
+  matchday: number;
+  roster: { id: string; name: string; role: "GK" | "DEF" | "MID" | "FWD"; club: string }[];
+  pick: LineupPick;
+  /** Da dove arriva la formazione di partenza. */
+  source: "saved" | "office" | "previous" | "auto";
+  sourceMatchday: number | null;
+};
 
 export type LeaguePageData = {
   id: string;

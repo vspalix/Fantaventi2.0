@@ -1,3 +1,4 @@
+import { readAllRows } from "@/lib/server/read-all";
 import { forgetShared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { PlayerRole } from "@/lib/types";
@@ -6,6 +7,7 @@ const ROLES = new Set<PlayerRole>(["GK", "DEF", "MID", "FWD"]);
 
 export type ListoneRow = {
   id: string;
+  playerId: string;
   name: string;
   role: PlayerRole;
   roleLabel: "P" | "D" | "C" | "A";
@@ -91,19 +93,20 @@ export async function loadListone(userId: string, competitionCode: string, seaso
   if (ownedError) throw new Error(ownedError.message);
   if (!owned?.length) throw httpError("Solo il proprietario di una lega di questa stagione può consultare il listone.", 403);
 
-  const extended = await admin
+  // Con cessioni e trasferimenti le righe di una stagione possono superare quelle di una sola richiesta.
+  const registrations = (columns: string) => readAllRows<RegistrationRow>((from, to) => admin
     .from("player_registrations")
-    .select("id, player_id, role, role_locked, effective_from_gameweek, effective_to_gameweek, players(full_name), clubs(code, club_translations(locale, name))")
-    .eq("season_id", seasonRow.id);
+    .select(columns)
+    .eq("season_id", seasonRow.id)
+    .order("id")
+    .range(from, to)
+    .returns<RegistrationRow[]>());
+  const extended = await registrations("id, player_id, role, role_locked, effective_from_gameweek, effective_to_gameweek, players(full_name), clubs(code, club_translations(locale, name))");
   const plain = extended.error && /role_locked/i.test(extended.error.message)
-    ? await admin
-      .from("player_registrations")
-      .select("id, player_id, role, effective_from_gameweek, effective_to_gameweek, players(full_name), clubs(code, club_translations(locale, name))")
-      .eq("season_id", seasonRow.id)
+    ? await registrations("id, player_id, role, effective_from_gameweek, effective_to_gameweek, players(full_name), clubs(code, club_translations(locale, name))")
     : extended;
   if (plain.error) throw new Error(plain.error.message);
-  const data = plain.data;
-  const rows = (data ?? []) as unknown as RegistrationRow[];
+  const rows = plain.data;
 
   const chosen = new Map<string, RegistrationRow>();
   for (const row of rows) {
@@ -125,6 +128,7 @@ export async function loadListone(userId: string, competitionCode: string, seaso
     const role = row.role as PlayerRole;
     return [{
       id: row.id,
+      playerId: row.player_id,
       name: playerName(row.players),
       role,
       roleLabel: roleLabel(role),

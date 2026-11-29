@@ -56,6 +56,7 @@ export function MyPagelle({
               fairPlay: audit.modifiers.fairPlay.points,
               defense: audit.modifiers.defense.modifier,
               defenseOn: audit.modifiers.defense.enabled,
+              correction: audit.sum.correction,
             } : null}
           />
           <p className="small muted">Fantapunti {audit?.sum.total.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}</p>

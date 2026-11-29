@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useShown } from "@/components/ShowMore";
 import { ViewSwitch } from "@/components/ViewSwitch";
 import { activeAdminTab, ADMIN_LEAGUE_COOKIE, ADMIN_TABS, LEAGUE_PAGES } from "@/lib/admin-area";
 
@@ -24,6 +25,7 @@ const TAB_ICONS = [
 export function AdminShell({ leagues, selectedId, children }: { leagues: ShellLeague[]; selectedId: string | null; children: ReactNode }) {
   const pathname = usePathname();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const picker = useShown(leagues, 50);
   const pickerRef = useRef<HTMLDivElement>(null);
   const withPicker = LEAGUE_PAGES.includes(pathname);
   const active = activeAdminTab(pathname);
@@ -97,7 +99,7 @@ export function AdminShell({ leagues, selectedId, children }: { leagues: ShellLe
                       <span className="sa-grow">Tutte le leghe<span className="sa-option-meta">Riepilogo di {leagues.length} {leagues.length === 1 ? "lega" : "leghe"}</span></span>
                       {totalMissing > 0 ? <span className="sa-pill-bad">{totalMissing} mancanti</span> : null}
                     </button>
-                    {leagues.map((league) => (
+                    {picker.shown.map((league) => (
                       <button key={league.id} type="button" className="sa-option" data-on={league.id === selected?.id} onClick={() => chooseLeague(league.id)}>
                         <span className="sa-grow">
                           {league.name}
@@ -106,6 +108,7 @@ export function AdminShell({ leagues, selectedId, children }: { leagues: ShellLe
                         {missingOf(league) > 0 ? <span className="sa-pill-bad">{missingOf(league)} mancanti</span> : null}
                       </button>
                     ))}
+                    {picker.more}
                     {leagues.length === 0 ? <p className="sa-muted sa-small">Nessuna lega in questa stagione.</p> : null}
                   </div>
                 </div>

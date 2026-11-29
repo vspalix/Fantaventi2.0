@@ -2,7 +2,8 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { pickCurrentWeek } from "@/lib/admin-matchday";
 import { getCurrentSeason } from "@/lib/server/catalog";
-import { inChunks, readAllRows } from "@/lib/server/read-all";
+import { leagueTeamIds } from "@/lib/server/league-members";
+import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { ADMIN_LEAGUE_COOKIE } from "@/lib/admin-area";
 
@@ -48,51 +49,47 @@ export const loadAdminLeagues = cache(async (): Promise<AdminLeagues> => {
   if (weeks.error) throw new Error(weeks.error.message);
   const week = pickCurrentWeek((weeks.data ?? []) as Week[]);
 
-  let listed = await admin
+  const read = (columns: string) => readAllRows<{ id: string; name: string; is_sandbox?: boolean }>((from, to) => admin
     .from("private_leagues")
-    .select("id, name, is_sandbox")
+    .select(columns)
     .eq("season_id", season.id)
-    .order("name");
-  if (listed.error && /is_sandbox/i.test(listed.error.message)) {
-    listed = await admin.from("private_leagues").select("id, name").eq("season_id", season.id).order("name") as typeof listed;
-  }
+    .order("name")
+    .order("id")
+    .range(from, to)
+    .returns<{ id: string; name: string; is_sandbox?: boolean }[]>());
+  let listed = await read("id, name, is_sandbox");
+  if (listed.error && /is_sandbox/i.test(listed.error.message)) listed = await read("id, name");
   if (listed.error) throw new Error(listed.error.message);
-  const rows = (listed.data ?? []) as { id: string; name: string; is_sandbox?: boolean }[];
+  const rows = listed.data;
 
   const teamsByLeague = new Map<string, string[]>();
   const filedTeams = new Set<string>();
   if (rows.length > 0) {
-    // Con tante squadre una sola richiesta non basta: si legge a blocchi e a pagine.
-    const members = await Promise.all(inChunks(rows.map((row) => row.id)).map((ids) => readAllRows((from, to) => admin
+    // Con tante squadre una sola richiesta non basta: si legge a blocchi, pochi alla volta, e a pagine.
+    const members = await readAllChunks(rows.map((row) => row.id), (ids, from, to) => admin
       .from("private_league_members")
       .select("private_league_id, fantasy_team_id")
       .in("private_league_id", ids)
       .order("private_league_id")
       .order("fantasy_team_id")
-      .range(from, to))));
-    for (const part of members) {
-      if (part.error) throw new Error(part.error.message);
-      for (const row of part.data) {
-        const list = teamsByLeague.get(row.private_league_id as string) ?? [];
-        list.push(row.fantasy_team_id as string);
-        teamsByLeague.set(row.private_league_id as string, list);
-      }
+      .range(from, to));
+    if (members.error) throw new Error(members.error.message);
+    for (const row of members.data) {
+      const list = teamsByLeague.get(row.private_league_id as string) ?? [];
+      list.push(row.fantasy_team_id as string);
+      teamsByLeague.set(row.private_league_id as string, list);
     }
-    const allTeams = [...new Set([...teamsByLeague.values()].flat())];
     if (week) {
-      // Le formazioni d'ufficio non sono consegne.
-      const lineups = await Promise.all(inChunks(allTeams).map((ids) => readAllRows((from, to) => admin
+      // Le formazioni d'ufficio non sono consegne. Si legge la giornata intera: meno richieste che a elenchi di squadre.
+      const lineups = await readAllRows((from, to) => admin
         .from("lineups")
         .select("fantasy_team_id")
         .eq("gameweek_id", week.id)
         .eq("origin", "user")
-        .in("fantasy_team_id", ids)
         .order("id")
-        .range(from, to))));
-      for (const part of lineups) {
-        if (part.error) throw new Error(part.error.message);
-        for (const row of part.data) filedTeams.add(row.fantasy_team_id as string);
-      }
+        .range(from, to));
+      if (lineups.error) throw new Error(lineups.error.message);
+      for (const row of lineups.data) filedTeams.add(row.fantasy_team_id as string);
     }
   }
 
@@ -127,19 +124,24 @@ export type TeamLineup ={ id: string; name: string; filed: boolean; savedAt: str
 /** Squadre di una lega e stato della formazione nella giornata corrente. */
 export async function loadLeagueLineups(leagueId: string, weekId: string | null): Promise<TeamLineup[]> {
   const admin = createAdminSupabase();
-  const members = await admin.from("private_league_members").select("fantasy_team_id").eq("private_league_id", leagueId);
-  if (members.error) throw new Error(members.error.message);
-  const ids = (members.data ?? []).map((row) => row.fantasy_team_id as string);
+  const ids = await leagueTeamIds(admin, leagueId);
   if (ids.length === 0) return [];
-  const teams = await admin.from("fantasy_teams").select("id, name").in("id", ids);
+  const teams = await readAllChunks(ids, (part, from, to) => admin.from("fantasy_teams").select("id, name").in("id", part).order("id").range(from, to));
   if (teams.error) throw new Error(teams.error.message);
   const saved = new Map<string, string | null>();
   if (weekId) {
-    const lineups = await admin.from("lineups").select("fantasy_team_id, saved_at").eq("gameweek_id", weekId).eq("origin", "user").in("fantasy_team_id", ids);
+    const lineups = await readAllChunks(ids, (part, from, to) => admin
+      .from("lineups")
+      .select("fantasy_team_id, saved_at")
+      .eq("gameweek_id", weekId)
+      .eq("origin", "user")
+      .in("fantasy_team_id", part)
+      .order("id")
+      .range(from, to));
     if (lineups.error) throw new Error(lineups.error.message);
-    for (const row of lineups.data ?? []) saved.set(row.fantasy_team_id as string, (row.saved_at as string | null) ?? null);
+    for (const row of lineups.data) saved.set(row.fantasy_team_id as string, (row.saved_at as string | null) ?? null);
   }
-  return (teams.data ?? [])
+  return teams.data
     .map((row) => ({
       id: row.id as string,
       name: String(row.name ?? "Squadra"),
@@ -148,4 +150,3 @@ export async function loadLeagueLineups(leagueId: string, weekId: string | null)
     }))
     .sort((a, b) => Number(a.filed) - Number(b.filed) || a.name.localeCompare(b.name, "it"));
 }
-

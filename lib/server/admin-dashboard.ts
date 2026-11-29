@@ -13,7 +13,7 @@ import { loadAdminLeagues, type AdminLeague } from "@/lib/server/admin-area";
 import { readAvailabilitySettings } from "@/lib/server/availability";
 import { reportIfTechnical } from "@/lib/server/error-report";
 import { readMaintenance } from "@/lib/server/maintenance";
-import { inChunks, readAllRows } from "@/lib/server/read-all";
+import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { readSystemSettings } from "@/lib/server/system-settings";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -79,7 +79,8 @@ async function readAccounts(): Promise<DashboardAccount[]> {
   const admin = createAdminSupabase();
   const accounts: DashboardAccount[] = [];
   const perPage = 1000;
-  for (let page = 1; page <= 50; page += 1) {
+  // Tutte le pagine; il limite è solo un fermo di sicurezza (200.000 account).
+  for (let page = 1; page <= 200; page += 1) {
     const listed = await admin.auth.admin.listUsers({ page, perPage });
     if (listed.error) throw new Error(listed.error.message);
     for (const user of listed.data.users) accounts.push({ id: user.id, email: user.email ?? "", createdAt: user.created_at });
@@ -91,21 +92,22 @@ async function readAccounts(): Promise<DashboardAccount[]> {
 async function readPeople(realLeagueIds: string[], now: number): Promise<PeopleSummary> {
   const admin = createAdminSupabase();
   const since = new Date(now - PLAYING_DAYS * DAY).toISOString();
-  const [accounts, teams, saved, web, app, memberParts] = await Promise.all([
+  const [accounts, teams, saved, web, app, members] = await Promise.all([
     readAccounts(),
     readAllRows((from, to) => admin.from("fantasy_teams").select("id, user_id").order("id").range(from, to)),
     readAllRows((from, to) => admin.from("lineups").select("fantasy_team_id").eq("origin", "user").gte("saved_at", since).order("id").range(from, to)),
     readAllRows((from, to) => admin.from("push_subscriptions").select("user_id").order("endpoint").range(from, to)),
     readAllRows((from, to) => admin.from("device_push_tokens").select("user_id").order("token").range(from, to)),
-    Promise.all(inChunks(realLeagueIds).map((ids) => readAllRows((from, to) => admin
+    // A blocchi, pochi alla volta: con migliaia di leghe tutte insieme il database le rifiuta.
+    readAllChunks(realLeagueIds, (ids, from, to) => admin
       .from("private_league_members")
       .select("fantasy_team_id")
       .in("private_league_id", ids)
       .order("private_league_id")
       .order("fantasy_team_id")
-      .range(from, to)))),
+      .range(from, to)),
   ]);
-  const failed = [teams, saved, web, app, ...memberParts].find((part) => part.error);
+  const failed = [teams, saved, web, app, members].find((part) => part.error);
   if (failed?.error) throw new Error(failed.error.message);
   const owner = new Map(teams.data.map((row) => [row.id as string, row.user_id as string]));
   const owners = (rows: { fantasy_team_id: unknown }[]) => rows.flatMap((row) => owner.get(row.fantasy_team_id as string) ?? []);
@@ -113,7 +115,7 @@ async function readPeople(realLeagueIds: string[], now: number): Promise<PeopleS
     accounts,
     owners(saved.data),
     [...web.data, ...app.data].map((row) => row.user_id as string),
-    owners(memberParts.flatMap((part) => part.data)),
+    owners(members.data),
     now,
   );
 }

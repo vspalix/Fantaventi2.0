@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import { activeAdminTab, ADMIN_GROUPS, ADMIN_TABS } from "../lib/admin-area";
 import { auditArea, auditText } from "../lib/admin-audit-labels";
 import { findProblems, matchProgress, summarizePeople, type DashboardRead, type ProblemInput } from "../lib/admin-dashboard";
-import { matchBadge, matchState, nextStep, officialVotesFrom, pickCurrentWeek, voteState, weekStatusLabel, type MatchHold } from "../lib/admin-matchday";
+import { matchBadge, matchState, nextStep, officialVotesFrom, overdueWeeks, pickCurrentWeek, voteState, weekStatusLabel, type MatchHold } from "../lib/admin-matchday";
 
 type Case = { name: string; pass: boolean; detail: string };
 
@@ -122,6 +122,23 @@ export function runAdminDashboardChecks() {
   wanted("Adesso: calcolata, la sospesa non si aspetta", advice("scored", ago(60), [game(40, "finished", true), game(40, "scheduled", false, "suspended")]), "ok:-:Giornata calcolata");
   wanted("Adesso: tutte rinviate", advice("locked", ago(60), [game(40, "scheduled", false, "postponed")]), "warn:-:Tutte le partite sono rinviate");
   wanted("Adesso: calendario vuoto", advice("open", ahead(5), []), "warn:-:Nessuna partita");
+
+  const turn = (status: string, matches: { status: string; kickoffAt: string }[]) => ({ number: 13, status, deadlineAt: "2026-11-27T19:44:00.000Z", matches });
+  const rounds = [{ status: "finished", kickoffAt: "2026-11-27T19:45:00.000Z" }, { status: "scheduled", kickoffAt: "2026-11-30T19:45:00.000Z" }];
+  const at = (iso: string) => new Date(iso).getTime();
+  const late = (week: ReturnType<typeof turn>, now: string) => overdueWeeks([week], at(now)).join();
+  add(
+    "Diagnostica: la giornata in corso non è in ritardo",
+    late(turn("locked", rounds), "2026-11-29T12:00:00.000Z") === "" && late(turn("locked", rounds), "2026-12-01T08:30:00.000Z") === "",
+  );
+  add(
+    "Diagnostica: non calcolata due ore dopo l'orario previsto è in ritardo",
+    late(turn("locked", rounds), "2026-12-01T09:30:00.000Z") === "13" && late(turn("scored", rounds), "2026-12-05T12:00:00.000Z") === "",
+  );
+  add(
+    "Diagnostica: la rinviata non si aspetta",
+    late(turn("locked", [rounds[0], { status: "postponed", kickoffAt: "2026-12-20T19:45:00.000Z" }]), "2026-11-28T12:00:00.000Z") === "13",
+  );
 
   add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Messaggi,Menu");
   add(

@@ -1,3 +1,4 @@
+import { overdueWeeks } from "@/lib/admin-matchday";
 import { telegramChatIds } from "@/lib/server/telegram-alert";
 import { readSyncLogs, readSystemSettings, type SyncLogRow } from "@/lib/server/system-settings";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -95,10 +96,20 @@ async function currentMatchday(): Promise<MatchdaySnapshot> {
     const locked = rows.filter((week) => week.status === "locked");
     const latestScored = [...rows].reverse().find((week) => week.status === "scored" || week.status === "final");
     const open = playable ?? locked.at(-1) ?? latestScored ?? rows.at(-1);
-    const behind = open
-      ? rows.filter((week) => week.number < open.number && week.status !== "scored" && week.status !== "final")
-      : [];
     if (!open) return { ...empty, label: `Serie A ${season.code}`, phase: "Nessuna giornata", behind: [] };
+    const pending = rows.filter((week) => week.number <= open.number && week.status !== "scored" && week.status !== "final");
+    const schedule = pending.length === 0
+      ? { data: [], error: null }
+      : await admin.from("real_matches").select("gameweek_id, status, kickoff_at").in("gameweek_id", pending.map((week) => week.id));
+    if (schedule.error) return { ...empty, matchesLabel: schedule.error.message };
+    const behind = overdueWeeks(pending.map((week) => ({
+      number: week.number,
+      status: week.status,
+      deadlineAt: week.deadline_at,
+      matches: (schedule.data ?? [])
+        .filter((row) => row.gameweek_id === week.id && row.kickoff_at)
+        .map((row) => ({ status: String(row.status ?? ""), kickoffAt: String(row.kickoff_at) })),
+    })), now);
     const matches = await admin.from("real_matches").select("status, kickoff_at").eq("gameweek_id", open.id);
     const matchRows = matches.data ?? [];
     const kickoffs = matchRows
@@ -124,7 +135,7 @@ async function currentMatchday(): Promise<MatchdaySnapshot> {
       deadlineAt: open.deadline_at ? String(open.deadline_at) : null,
       firstKickoffAt: kickoffs[0] ?? null,
       matchesLabel: matchRows.length === 0 ? "Nessuna partita collegata." : parts.join(" · "),
-      behind: behind.map((week) => week.number),
+      behind,
     };
   } catch (error) {
     return { ...empty, matchesLabel: error instanceof Error ? error.message : "Lettura giornata non riuscita." };

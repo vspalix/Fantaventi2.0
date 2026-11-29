@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
+import { BonusRow, Stepper, Switch } from "@/components/leagues/LeagueFields";
 import {
   BONUS_FIELDS,
   COMPETITION_FORMATS,
@@ -48,41 +49,6 @@ function Choices<T extends string>({
         </label>
       ))}
     </fieldset>
-  );
-}
-
-function Switch({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (next: boolean) => void }) {
-  return (
-    <label className="lg-switch">
-      <span className="lg-choice-text">
-        <strong>{label}</strong>
-        {detail ? <small>{detail}</small> : null}
-      </span>
-      <input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-    </label>
-  );
-}
-
-/** Numero con i tasti − e +, ma si può anche scrivere. */
-function Stepper({ label, value, step, min, max, disabled, onChange }: {
-  label: string;
-  value: number;
-  step: number;
-  min?: number;
-  max?: number;
-  disabled?: boolean;
-  onChange: (next: number) => void;
-}) {
-  const clamp = (next: number) => Math.min(max ?? next, Math.max(min ?? next, next));
-  return (
-    <div className="lg-stepper">
-      <span>{label}</span>
-      <div>
-        <button type="button" aria-label={`${label}: diminuisci`} disabled={disabled || (min !== undefined && value <= min)} onClick={() => onChange(clamp(value - step))}>−</button>
-        <input type="number" aria-label={label} step={step} min={min} max={max} disabled={disabled} value={value} onChange={(event) => onChange(Number(event.target.value))} />
-        <button type="button" aria-label={`${label}: aumenta`} disabled={disabled || (max !== undefined && value >= max)} onClick={() => onChange(clamp(value + step))}>+</button>
-      </div>
-    </div>
   );
 }
 
@@ -232,26 +198,16 @@ export function CreateLeagueForm({ pending, calendar, onCreate }: {
           ) : null}
           <p className="lg-hint">Bonus e malus: togli la spunta alle voci che non vuoi contare.</p>
           <div className="lg-bonus">
-            {BONUS_FIELDS.map((field) => {
-              const enabled = rules.bonusEnabled[field.key] !== false;
-              return (
-                <div className="lg-bonus-row" key={field.key}>
-                  <input
-                    type="checkbox"
-                    aria-label={`Conta: ${field.label}`}
-                    checked={enabled}
-                    onChange={(event) => change({ bonusEnabled: { ...rules.bonusEnabled, [field.key]: event.target.checked } })}
-                  />
-                  <Stepper
-                    label={field.label}
-                    step={0.5}
-                    disabled={!enabled}
-                    value={rules.bonusMalus[field.key]}
-                    onChange={(value) => change({ bonusMalus: { ...rules.bonusMalus, [field.key]: value } })}
-                  />
-                </div>
-              );
-            })}
+            {BONUS_FIELDS.map((field) => (
+              <BonusRow
+                key={field.key}
+                label={field.label}
+                enabled={rules.bonusEnabled[field.key] !== false}
+                value={rules.bonusMalus[field.key]}
+                onToggle={(next) => change({ bonusEnabled: { ...rules.bonusEnabled, [field.key]: next } })}
+                onChange={(value) => change({ bonusMalus: { ...rules.bonusMalus, [field.key]: value } })}
+              />
+            ))}
           </div>
           {headToHead ? (
             <>

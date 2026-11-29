@@ -1023,6 +1023,7 @@ body:has(.thumb-bar) .page { padding-bottom: calc(104px + env(safe-area-inset-bo
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 16px;
 }
+.formation-card { padding: 16px; }
 .formation-card h2 { margin: 0 0 4px; }
 .home-grid {
   display: grid;
@@ -1109,32 +1110,11 @@ body:has(.thumb-bar) .page { padding-bottom: calc(104px + env(safe-area-inset-bo
   text-align: left;
   padding: 0;
 }
-.stadium {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  border-radius: 18px;
-  background: linear-gradient(#1b5c3d, #164e34);
-}
-.stadium-row { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-.stadium-player {
-  width: 108px;
-  padding: 8px;
-  border-radius: 12px;
-  background: rgba(8, 16, 12, 0.72);
-  color: white;
-  text-align: center;
-}
-.vote-badge {
-  display: inline-block;
-  margin-top: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 700;
-  font-family: var(--font-mono), ui-monospace, monospace;
-}
+.live-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.live-head h2 { margin-bottom: 0; }
+.live-head p { margin: 0; }
+.card .live-total { display: grid; justify-items: end; color: var(--muted); font-size: var(--fs-sm); }
+.live-total strong { color: var(--accent); font-size: 30px; line-height: 1.1; }
 .chip { padding: 6px 10px; border-radius: 999px; background: var(--surface-2); }
 .scoreline { font-size: 42px; margin: 0; font-family: var(--font-mono), ui-monospace, monospace; letter-spacing: -0.04em; }
 .bar-row { display: grid; grid-template-columns: minmax(80px, 1fr) 2fr auto; gap: 8px; align-items: center; }
@@ -1367,7 +1347,6 @@ button.shirt-empty:disabled { cursor: default; }
   .roster-side { position: static; max-height: none; }
   .roster-main-head { flex-direction: column; align-items: stretch; }
   .roster-main-head input { max-width: none; }
-  .stadium { min-height: 0; background: transparent; }
   .pitch, .pitch-rows { min-height: 520px; }
   .pitch.compact, .pitch.compact .pitch-rows { min-height: 260px; }
 }
@@ -1669,7 +1648,6 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .legend-box summary::after { content: "›"; font-size: 18px; line-height: 1; transform: rotate(90deg); transition: transform 200ms ease; }
 .legend-box[open] summary::after { transform: rotate(-90deg); }
 .xi-legend li { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; }
-.stadium-player .xi-events { justify-content: center; flex-wrap: wrap; }
 .xi-bonus {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

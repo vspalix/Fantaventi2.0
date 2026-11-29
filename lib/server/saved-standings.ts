@@ -59,6 +59,8 @@ async function seasonFingerprint(admin: Admin, seasonId: string, now: number) {
   checkStandingsQuery(imports.error);
 
   const parts = {
+    // Si alza quando cambia il modo di contare, così tutte le leghe si ricalcolano senza falsi avvisi.
+    calcolo: 2,
     // «scored» e «final» valgono uguale: il passaggio dopo il periodo dei ricorsi non cambia i punti.
     weeks: weeks.map((week) => [
       week.id,

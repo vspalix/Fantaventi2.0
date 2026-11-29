@@ -15,6 +15,7 @@ import { scoringHistoryLines } from "@/lib/scoring-history";
 import { BusyLabel } from "@/components/BusyLabel";
 import { useShown } from "@/components/ShowMore";
 import { CopyInviteLink, ShareJoinCode } from "@/components/leagues/CopyInviteLink";
+import { BonusRow, Switch } from "@/components/leagues/LeagueFields";
 import type { LeagueDetail } from "@/lib/types";
 
 export function LeagueAdminPanel({
@@ -82,12 +83,6 @@ export function LeagueAdminPanel({
       ...current,
       phases: current.phases.map((phase, phaseIndex) => phaseIndex === index ? { ...phase, ...patch } : phase),
     }));
-  }
-
-  function setBonus(key: keyof LeagueRules["bonusMalus"], value: string) {
-    const parsed = Number(value.replace(",", "."));
-    if (!Number.isFinite(parsed)) return;
-    setRules((current) => ({ ...current, bonusMalus: { ...current.bonusMalus, [key]: parsed } }));
   }
 
   function setBand(index: number, field: keyof GoalBand, value: string) {
@@ -237,30 +232,9 @@ export function LeagueAdminPanel({
           Bonus e malus, imbattibilità, capitano e modificatore difesa: a lega iniziata, quando salvi ti chiedo se valgono da ora o per tutte le giornate.
           Le altre regole valgono per tutta la lega, anche per le giornate già giocate.
         </p>
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={rules.exclusiveRosters}
-            onChange={(event) => setRules((current) => ({ ...current, exclusiveRosters: event.target.checked }))}
-          />
-          Rose esclusive
-        </label>
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={rules.defenseEnabled}
-            onChange={(event) => setRules((current) => ({ ...current, defenseEnabled: event.target.checked }))}
-          />
-          Modificatore difesa
-        </label>
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={rules.captainEnabled}
-            onChange={(event) => setRules((current) => ({ ...current, captainEnabled: event.target.checked }))}
-          />
-          Bonus capitano
-        </label>
+        <Switch label="Rose esclusive" checked={rules.exclusiveRosters} onChange={(exclusiveRosters) => setRules((current) => ({ ...current, exclusiveRosters }))} />
+        <Switch label="Modificatore difesa" checked={rules.defenseEnabled} onChange={(defenseEnabled) => setRules((current) => ({ ...current, defenseEnabled }))} />
+        <Switch label="Bonus capitano" checked={rules.captainEnabled} onChange={(captainEnabled) => setRules((current) => ({ ...current, captainEnabled }))} />
         {rules.captainEnabled ? (
           <label>
             Moltiplicatore capitano
@@ -305,14 +279,7 @@ export function LeagueAdminPanel({
             />
           </label>
         ) : null}
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={rules.cleanSheetEnabled}
-            onChange={(event) => setRules((current) => ({ ...current, cleanSheetEnabled: event.target.checked }))}
-          />
-          Imbattibilità portiere
-        </label>
+        <Switch label="Imbattibilità portiere" checked={rules.cleanSheetEnabled} onChange={(cleanSheetEnabled) => setRules((current) => ({ ...current, cleanSheetEnabled }))} />
         {rules.cleanSheetEnabled ? (
           <label>
             Punti imbattibilità
@@ -341,26 +308,17 @@ export function LeagueAdminPanel({
           </select>
         </label>
         <h3>Bonus e malus</h3>
-        <div className="row">
+        <p className="small muted">Togli la spunta alle voci che non vuoi contare.</p>
+        <div className="lg-bonus">
           {BONUS_FIELDS.map((field) => (
-            <label key={field.key}>
-              <span className="row">
-                <input
-                  type="checkbox"
-                  checked={rules.bonusEnabled[field.key] !== false}
-                  onChange={(event) => setRules((current) => ({
-                    ...current,
-                    bonusEnabled: { ...current.bonusEnabled, [field.key]: event.target.checked },
-                  }))}
-                />
-                {field.label}
-              </span>
-              <input
-                inputMode="decimal"
-                value={String(rules.bonusMalus[field.key])}
-                onChange={(event) => setBonus(field.key, event.target.value)}
-              />
-            </label>
+            <BonusRow
+              key={field.key}
+              label={field.label}
+              enabled={rules.bonusEnabled[field.key] !== false}
+              value={rules.bonusMalus[field.key]}
+              onToggle={(next) => setRules((current) => ({ ...current, bonusEnabled: { ...current.bonusEnabled, [field.key]: next } }))}
+              onChange={(value) => setRules((current) => ({ ...current, bonusMalus: { ...current.bonusMalus, [field.key]: value } }))}
+            />
           ))}
         </div>
         {league.rules.scoringHistory.length > 0 ? (

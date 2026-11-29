@@ -1599,7 +1599,7 @@ function Squads({ squads }: { squads: LeagueHubData["squads"] }) {
 function PlayedLineup({ sheet }: { sheet: LiveLineupSheet }) {
   return (
     <div className="stack">
-      <section className="panel">
+      <section className="panel formation-card">
         <h2>Giocatori in campo</h2>
         <CompactLineup {...compactFromLive(sheet)} />
       </section>

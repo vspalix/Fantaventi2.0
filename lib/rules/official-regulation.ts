@@ -128,7 +128,7 @@ L'admin della lega può scegliere ${six ? "in alternativa l'**S.V.**" : "in alte
 
   return `# Regolamento ufficiale
 
-Regolamento di **${leagueName}**. I numeri sono quelli con cui il motore calcola questa lega. Il testo salvato qui è quello che leggono i partecipanti.
+Regolamento di **${leagueName}**.
 
 ## 1. Formato
 

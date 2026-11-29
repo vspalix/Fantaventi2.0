@@ -213,6 +213,10 @@ export async function runSavedStandingsChecks() {
     check("Giornata senza più punti ufficiali: righe tolte e classifica aggiornata",
       reopened.saved === 2 && !fake.tables.league_week_scores.some((row) => row.gameweek_id === weekId(3)) && await mismatches(SMALL, 4) === 0 && stateOf(SMALL)?.through_matchday === 2,
       JSON.stringify(reopened));
+    const underway = (await live(SMALL, 4)).find((row) => row.fantasyTeamId === teamId(SMALL, 0));
+    check("La giornata non ancora calcolata non entra in giornate, media e punti",
+      underway?.played === 2 && underway.points === 9 + voteOf(0, 2) && underway.average === (9 + voteOf(0, 2)) / 2,
+      JSON.stringify(underway));
     fake.tables.gameweeks[2].status = "scored";
     const closed = await run();
     check("Tornata com'era, si ricalcola di nuovo", closed.marked === 2 && week(0, 3)?.points === voteOf(0, 3), JSON.stringify(closed));

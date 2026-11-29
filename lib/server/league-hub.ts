@@ -14,6 +14,7 @@ import { BASIC_SLOT_COLUMNS, MISSING_BENCH, SLOT_COLUMNS, slotsInOrder, type Emb
 import { readAllChunks } from "@/lib/server/read-all";
 import { definitionForLeague, readLeagueSettings } from "@/lib/server/league-settings";
 import { previewProvisional } from "@/lib/server/live-score";
+import { isSettledGameweek } from "@/lib/server/match-window";
 import { loadWeekMatchState, weekUnderway } from "@/lib/server/roster";
 import { reportError } from "@/lib/server/error-report";
 import { LINEUP_LOCK_CODES, submitLineupSerialized } from "@/lib/server/lineup-submit";
@@ -1046,7 +1047,7 @@ export async function standingsFor(
   let weekPoints: Map<string, number> | null = null;
   if (settings.ready) {
     try {
-      const closed = gameweeks.filter((gameweek) => isLocked(gameweek, now, inPlay) && (gameweek.status === "scored" || gameweek.status === "final"));
+      const closed = gameweeks.filter((gameweek) => isSettledGameweek(gameweek.status));
       weekPoints = await fantasyPointsForLeague(
         league.id,
         league.seasonId,
@@ -1155,7 +1156,9 @@ async function standingsInApp(
     return rankStandings(participants.map((participant) => emptyStanding(participant)));
   }
 
-  const closed = gameweeks.filter((gameweek) => isLocked(gameweek, now, inPlay));
+  // In classifica entrano solo le giornate calcolate: quella in corso, ancora a zero,
+  // abbasserebbe la media e negli scontri diretti darebbe un pareggio a tutti.
+  const closed = gameweeks.filter((gameweek) => isSettledGameweek(gameweek.status));
   const scoreIds = (live ? gameweeks.filter((gameweek) => gameweek.status !== "final") : closed).map((gameweek) => gameweek.id);
   const numberById = new Map(gameweeks.map((gameweek) => [gameweek.id, gameweek.number]));
 

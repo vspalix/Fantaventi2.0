@@ -88,6 +88,23 @@ export function officialVotesFrom(kickoffs: string[]) {
   return romeTime(new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10), 8);
 }
 
+/** Il calcolo parte alle 08:00 o alle 08:30: prima di due ore non è un ritardo. */
+const CALCULATION_MARGIN = 2 * 3_600_000;
+
+/** Le giornate che a quest'ora dovevano già essere calcolate. Le partite rinviate non si aspettano. */
+export function overdueWeeks(
+  weeks: { number: number; status: string; deadlineAt: string | null; matches: { status: string; kickoffAt: string }[] }[],
+  now: number,
+) {
+  return weeks.filter((week) => {
+    if (week.status === "scored" || week.status === "final") return false;
+    const played = week.matches.filter((match) => match.status !== "postponed" && match.status !== "suspended").map((match) => match.kickoffAt);
+    // Senza partite lette vale la chiusura delle formazioni.
+    const times = played.length > 0 ? played : week.deadlineAt ? [week.deadlineAt] : [];
+    return times.length > 0 && now > officialVotesFrom(times) + CALCULATION_MARGIN;
+  }).map((week) => week.number);
+}
+
 export type NextStep = {
   tone: "ok" | "calm" | "warn" | "bad";
   title: string;

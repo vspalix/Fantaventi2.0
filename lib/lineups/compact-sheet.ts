@@ -1,4 +1,5 @@
 import type { AuditLine, AuditPlayer } from "@/lib/engine/score-audit";
+import type { LiveCenter } from "@/lib/server/live-center";
 import type { LiveLineupSheet, PlayerRole } from "@/lib/types";
 
 export type LineEvent = "goal" | "penalty" | "assist" | "yellow" | "red" | "own" | "miss" | "save" | "conceded" | "clean" | "double" | "political";
@@ -90,6 +91,25 @@ export function compactFromLive(sheet: LiveLineupSheet) {
     events: row.events,
   });
   return { starters: sheet.starters.map(map(false)), bench: sheet.bench.map(map(true)) };
+}
+
+/** Le stesse righe per la scheda Live della lega. */
+export function compactFromCenter(lineup: NonNullable<LiveCenter["mine"]>) {
+  const map = (benched: boolean) => (card: NonNullable<LiveCenter["mine"]>["starters"][number]): CompactPlayer => ({
+    id: card.id,
+    name: card.name,
+    role: card.role,
+    club: card.club,
+    vote: card.voto,
+    fanta: card.fanta,
+    captain: card.captain,
+    vice: card.vice,
+    emptyText: card.waiting ? "—" : "S.V.",
+    played: !benched && card.voto != null,
+    entered: false,
+    events: card.events,
+  });
+  return { starters: lineup.starters.map(map(false)), bench: lineup.bench.map(map(true)) };
 }
 
 export function compactFromAudit(players: AuditPlayer[]) {

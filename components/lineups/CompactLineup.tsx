@@ -100,7 +100,8 @@ function Row({ player, empty }: { player: CompactPlayer; empty: string }) {
         <EventMarks events={player.events} />
       </span>
       <span className="xi-vote">{voteText(player.vote, player.emptyText ?? empty)}</span>
-      <span className="xi-fanta">{voteText(player.fanta, player.emptyText ?? empty)}</span>
+      {/* Con il voto ma senza fantavoto (panchina non entrata) non si scrive «S.V.». */}
+      <span className="xi-fanta">{voteText(player.fanta, player.vote != null ? "—" : player.emptyText ?? empty)}</span>
     </div>
   );
 }

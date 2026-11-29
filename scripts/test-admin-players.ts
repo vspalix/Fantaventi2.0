@@ -23,7 +23,7 @@ function seed(): Tables {
     players: [],
     player_registrations: [],
     app_settings: [],
-    system_settings: [],
+    system_settings: [{ id: 1, availability_provider: "api-sports", api_sports_league_id: 135, api_sports_season: 2026 }],
     player_availability: [
       { player_id: "p-0001", matchday: 2, status: "injured", play_probability: null, reason: "ginocchio", source_provider: "fantacalcio" },
       { player_id: "p-0002", matchday: 1, status: "suspended", play_probability: null, reason: null, source_provider: "fantacalcio" },
@@ -96,6 +96,11 @@ export async function runAdminPlayerChecks() {
       JSON.stringify([board.matchday, board.marks]),
     );
     check("Aprire la pagina non scrive niente", fake.writes().length === 0, String(fake.writes().length));
+
+    const { readAvailabilitySettings, saveAvailabilitySettings } = await import("../lib/server/availability");
+    await saveAvailabilitySettings({ provider: "api-football", leagueId: 99, season: 2027 });
+    const kept = (await readAvailabilitySettings()).settings;
+    check("Fonte: codice del campionato e anno restano salvati", kept.leagueId === 99 && kept.season === 2027, `${kept.leagueId} ${kept.season}`);
   } catch (error) {
     check("Prova completata", false, error instanceof Error ? error.message : String(error));
   } finally {

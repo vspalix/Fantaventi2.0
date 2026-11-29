@@ -1,6 +1,7 @@
 // La Dashboard admin: quali problemi segnala e come conta le persone. Solo calcoli, con dati inventati.
 import { pathToFileURL } from "node:url";
-import { activeAdminTab, ADMIN_TABS, LEAGUE_PAGES } from "../lib/admin-area";
+import { activeAdminTab, ADMIN_GROUPS, ADMIN_TABS } from "../lib/admin-area";
+import { auditArea, auditText } from "../lib/admin-audit-labels";
 import { findProblems, matchProgress, summarizePeople, type DashboardRead, type ProblemInput } from "../lib/admin-dashboard";
 import { matchBadge, matchState, nextStep, officialVotesFrom, pickCurrentWeek, voteState, weekStatusLabel, type MatchHold } from "../lib/admin-matchday";
 
@@ -127,7 +128,12 @@ export function runAdminDashboardChecks() {
     "Barra: ogni pagina accende la sua voce",
     activeAdminTab("/admin") === "/admin" && activeAdminTab("/admin/import-voti") === "/admin/giornata" && activeAdminTab("/admin/notifiche") === "/admin/notifiche" && activeAdminTab("/admin/leghe") === "/admin/menu",
   );
-  add("Selettore della lega solo nelle sezioni di lega", LEAGUE_PAGES.join() === "/admin/rules-editor", LEAGUE_PAGES.join());
+  const sections = ADMIN_GROUPS.flatMap((group) => group.sections.map((section) => section.href));
+  add("Menu: nessuna sezione ripetuta", new Set(sections).size === sections.length, sections.join());
+  const told = [auditText("league.code", { from: "AAA", to: "BBB" }), auditText("league.expel", { fantasyTeamId: "x" }), auditText("boh", {})].join("|");
+  add("Registro: nomi chiari, anche per le righe senza dettagli", told === "Codice invito: AAA → BBB|Espulsione di un utente|Altra azione", told);
+  const areas = ["league.points", "user.role", "sandbox.seed", "live.force", "votes.manual"].map(auditArea).join();
+  add("Registro: ogni azione ha il suo gruppo", areas === "leagues,users,tests,matchday,matchday", areas);
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { passed: cases.length - failures.length, total: cases.length, failures, cases };

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { json, request, useSave } from "@/components/admin/save";
 import { DownloadRegulation, RegulationView } from "@/components/rules/RegulationView";
+import { readableError } from "@/lib/feedback";
 
 type LeagueOption = { id: string; name: string };
 
@@ -16,112 +18,95 @@ type LoadedRegulation = {
   canEdit: boolean;
 };
 
-async function readJson<T>(response: Response): Promise<T> {
-  const payload = (await response.json()) as T & { error?: string };
-  if (!response.ok) throw new Error(payload.error ?? "Operazione non riuscita.");
-  return payload;
-}
-
-export function RegulationEditor({ leagues, initialLeagueId = null }: { leagues: LeagueOption[]; initialLeagueId?: string | null }) {
-  const [leagueId, setLeagueId] = useState(leagues.find((league) => league.id === initialLeagueId)?.id ?? leagues[0]?.id ?? "");
+export function RegulationEditor({ leagues }: { leagues: LeagueOption[] }) {
+  const [leagueId, setLeagueId] = useState(leagues[0]?.id ?? "");
+  const [loaded, setLoaded] = useState<{ id: string; data: LoadedRegulation | null; error: string | null }>({ id: "", data: null, error: null });
   const [draft, setDraft] = useState("");
-  const [official, setOfficial] = useState("");
-  const [schemaReady, setSchemaReady] = useState(true);
-  const [stored, setStored] = useState(false);
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [view, setView] = useState<"testo" | "anteprima">("testo");
+  const { pending, run } = useSave();
 
   useEffect(() => {
     if (!leagueId) return;
     let cancelled = false;
-    setPending("Carico…");
-    setError(null);
-    void fetch(`/api/leagues/${leagueId}/regulation`)
-      .then((response) => readJson<LoadedRegulation>(response))
-      .then((document) => {
+    void request<LoadedRegulation>(`/api/leagues/${leagueId}/regulation`)
+      .then((data) => {
         if (cancelled) return;
-        setDraft(document.markdown);
-        setOfficial(document.officialMarkdown);
-        setSchemaReady(document.schemaReady);
-        setStored(document.stored);
+        setLoaded({ id: leagueId, data, error: null });
+        setDraft(data.markdown);
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : "Regolamento non disponibile.");
-      })
-      .finally(() => {
-        if (!cancelled) setPending(null);
+        if (!cancelled) setLoaded({ id: leagueId, data: null, error: readableError(cause, "Regolamento non disponibile.") });
       });
     return () => {
       cancelled = true;
     };
   }, [leagueId]);
 
-  async function save() {
-    setPending("Salvo…");
-    setError(null);
-    setMessage(null);
-    try {
-      const document = await readJson<LoadedRegulation>(await fetch(`/api/leagues/${leagueId}/regulation`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ markdown: draft }),
-      }));
-      setDraft(document.markdown);
-      setStored(document.stored);
-      setSchemaReady(document.schemaReady);
-      setMessage("Regolamento salvato. I partecipanti vedono questo testo.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Salvataggio non riuscito.");
-    } finally {
-      setPending(null);
-    }
+  const data = loaded.id === leagueId ? loaded.data : null;
+  const error = loaded.id === leagueId ? loaded.error : null;
+  const changed = Boolean(data && draft !== data.markdown);
+  const league = leagues.find((item) => item.id === leagueId);
+
+  function choose(id: string) {
+    if (changed && !window.confirm("Cambiare lega senza salvare le modifiche?")) return;
+    setLeagueId(id);
+    setView("testo");
   }
 
+  function save() {
+    if (!window.confirm(`Salvare il regolamento di «${league?.name}»? I partecipanti leggono questo testo.`)) return;
+    void run(async () => {
+      const saved = await request<LoadedRegulation>(`/api/leagues/${leagueId}/regulation`, json({ markdown: draft }, "PUT"));
+      setLoaded({ id: leagueId, data: saved, error: null });
+      setDraft(saved.markdown);
+      return "Regolamento salvato.";
+    });
+  }
+
+  if (leagues.length === 0) return <p className="sa-muted">Il regolamento si modifica dalle leghe che hai creato.</p>;
   return (
-    <section className="stack">
-      {leagues.length === 0 ? (
-        <article className="card">
-          <h2>Nessuna lega da modificare</h2>
-          <p>Il regolamento si modifica dalle leghe che hai creato.</p>
-        </article>
-      ) : (
-        <article className="card stack">
-          <h2>Testo ufficiale</h2>
-          <p>Il testo è Markdown. Il salvataggio sostituisce quello che leggono i partecipanti di questa lega.</p>
-          <label>
-            Lega
-            <select value={leagueId} onChange={(event) => setLeagueId(event.target.value)}>
-              {leagues.map((league) => <option key={league.id} value={league.id}>{league.name}</option>)}
-            </select>
-          </label>
-          {schemaReady ? null : <p className="banner">Per salvare esegui regulation.sql nell&apos;editor SQL di Supabase. Fino ad allora i partecipanti leggono il testo ufficiale.</p>}
-          {error ? <p className="banner">{error}</p> : null}
-          {message ? <p className="banner ok">{message}</p> : null}
-          {draft ? (
+    <div className="db gd adm">
+      {leagues.length > 1 ? (
+        <label className="gd-select">
+          <span>Lega</span>
+          <select value={leagueId} onChange={(event) => choose(event.target.value)}>
+            {leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      ) : <p className="sa-muted">{league?.name}</p>}
+      {error ? <p className="gd-message" data-tone="bad" role="alert">{error}</p> : null}
+      {!data && !error ? <div className="sa-skeleton" role="status" aria-label="Caricamento" /> : null}
+      {data ? (
+        <>
+          {data.schemaReady ? null : <p className="gd-message" data-tone="bad">Il salvataggio non è disponibile: manca una modifica al database.</p>}
+          <div className="gd-tabs" role="tablist" aria-label="Vista del regolamento">
+            <button type="button" role="tab" aria-selected={view === "testo"} onClick={() => setView("testo")}>Testo</button>
+            <button type="button" role="tab" aria-selected={view === "anteprima"} onClick={() => setView("anteprima")}>Anteprima</button>
+          </div>
+          {view === "testo" ? (
             <>
-              <div className="row">
-                <button className="primary" type="button" disabled={pending !== null} onClick={() => void save()}>
-                  {pending ?? "Salva regolamento"}
-                </button>
-                <button className="text-button" type="button" onClick={() => setDraft(official)}>Ripristina il testo ufficiale</button>
-                {stored ? <span className="small muted">C&apos;è già un testo salvato.</span> : <span className="small muted">Ancora il testo ufficiale, non salvato.</span>}
-              </div>
-              <DownloadRegulation leagueId={leagueId} markdown={draft} />
-              <div className="rule-editor">
-                <label className="stack">
-                  Testo
-                  <textarea className="rule-source" value={draft} onChange={(event) => setDraft(event.target.value)} spellCheck />
-                </label>
-                <div className="stack">
-                  <span>Anteprima</span>
-                  <RegulationView markdown={draft} />
-                </div>
-              </div>
+              <textarea className="adm-source" aria-label="Testo del regolamento" value={draft} onChange={(event) => setDraft(event.target.value)} spellCheck />
+              <p className="db-note">
+                {changed ? "Modifiche non salvate." : data.stored ? "Stai vedendo il testo salvato per questa lega." : "Stai vedendo il testo ufficiale: non è ancora stato modificato."}
+              </p>
             </>
-          ) : null}
-        </article>
-      )}
-    </section>
+          ) : <div className="sa-card db-panel adm-legacy adm-preview-doc"><RegulationView markdown={draft} /></div>}
+          <div className="gd-actions">
+            <button
+              className="sa-btn sa-btn-line"
+              type="button"
+              disabled={pending || draft === data.officialMarkdown}
+              onClick={() => {
+                if (window.confirm("Rimettere il testo ufficiale al posto di quello che vedi? Serve poi «Salva».")) setDraft(data.officialMarkdown);
+              }}
+            >
+              Testo ufficiale
+            </button>
+            <button className="sa-btn sa-btn-gold" type="button" disabled={pending || !changed || !data.schemaReady} onClick={save}>Salva</button>
+          </div>
+          <div className="sa-card db-panel adm-legacy"><DownloadRegulation leagueId={leagueId} markdown={draft} /></div>
+        </>
+      ) : null}
+    </div>
   );
 }

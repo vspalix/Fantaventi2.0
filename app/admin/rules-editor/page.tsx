@@ -2,7 +2,6 @@ import { checkAdminPage } from "@/components/admin/AdminGate";
 import { RegulationEditor } from "@/components/admin/RegulationEditor";
 import { SetupNotice } from "@/components/SetupNotice";
 import { listLeaguesForUser } from "@/lib/server/leagues";
-import { readAdminLeagueId } from "@/lib/server/admin-area";
 import { publicError } from "@/lib/server/api-error";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
@@ -17,18 +16,17 @@ export default async function RulesEditorPage() {
       .filter((league) => league.isOwner)
       .map((league) => ({ id: league.id, name: league.name }));
     return (
-      <section className="stack">
-        <header>
-          <h1 className="section-title">Regolamento</h1>
-          <p className="lede">Modifica il testo ufficiale e scaricalo in documento.</p>
+      <section className="sa-page db-page">
+        <header className="sa-page-head">
+          <h1 className="sa-title">Regolamento</h1>
         </header>
-        <RegulationEditor leagues={leagues} initialLeagueId={await readAdminLeagueId()} />
+        <RegulationEditor leagues={leagues} />
       </section>
     );
   } catch (error) {
     return (
-      <section className="stack">
-        <header><h1 className="section-title">Regolamento</h1></header>
+      <section className="sa-page db-page">
+        <h1 className="sa-title">Regolamento</h1>
         <p className="banner">{publicError("Admin: Regolamento", error).message}</p>
       </section>
     );

@@ -3052,3 +3052,11 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 .adm-colour { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: end; gap: 8px; }
 .sa-root .adm-colour input[type="color"] { width: 56px; height: 44px; margin: 0; padding: 4px; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.14); background: #12110e; }
 .adm-sample { display: grid; place-items: center; height: 44px; border-radius: 12px; color: #1b1406; font-weight: 600; }
+
+/* Admin, Regolamento e Registro azioni. */
+.sa-root textarea.adm-source { width: 100%; min-height: 52vh; margin: 0; padding: 12px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.14); background: #12110e; color: #f4efe4; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
+.adm-preview-doc .rule-layout { display: block; }
+.adm-preview-doc .rule-index { display: none; }
+.adm-time { flex: none; width: 42px; color: #ada594; font-variant-numeric: tabular-nums; }
+.adm .gd-row .gd-teams { flex: 1 1 auto; }
+.adm .gd-row .gd-teams strong, .adm .gd-row .gd-teams small { overflow-wrap: anywhere; }

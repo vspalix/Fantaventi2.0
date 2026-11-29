@@ -38,13 +38,16 @@ export type AuditRow = {
   targetType: string | null;
   targetId: string | null;
   createdAt: string;
+  detail: Record<string, unknown>;
+  /** Il nome della lega su cui si è intervenuti, quando c'è. */
+  targetName: string | null;
 };
 
-export async function listAdminAudit(limit = 80): Promise<{ rows: AuditRow[]; ready: boolean }> {
+export async function listAdminAudit(limit = 200): Promise<{ rows: AuditRow[]; ready: boolean }> {
   const admin = createAdminSupabase();
   const listed = await admin
     .from("admin_audit_logs")
-    .select("id, admin_id, action, target_type, target_id, created_at")
+    .select("id, admin_id, action, target_type, target_id, detail, created_at")
     .order("created_at", { ascending: false })
     .limit(limit);
   if (listed.error) {
@@ -64,6 +67,15 @@ export async function listAdminAudit(limit = 80): Promise<{ rows: AuditRow[]; re
     }
   }
 
+  const leagueIds = [...new Set((listed.data ?? [])
+    .filter((row) => row.target_type === "league" && row.target_id)
+    .map((row) => row.target_id as string))];
+  const leagueNames = new Map<string, string>();
+  if (leagueIds.length > 0) {
+    const leagues = await admin.from("private_leagues").select("id, name").in("id", leagueIds);
+    if (!leagues.error) for (const league of leagues.data ?? []) leagueNames.set(league.id as string, league.name as string);
+  }
+
   return {
     ready: true,
     rows: (listed.data ?? []).map((row) => ({
@@ -74,6 +86,8 @@ export async function listAdminAudit(limit = 80): Promise<{ rows: AuditRow[]; re
       targetType: (row.target_type as string | null) ?? null,
       targetId: (row.target_id as string | null) ?? null,
       createdAt: row.created_at as string,
+      detail: (row.detail ?? {}) as Record<string, unknown>,
+      targetName: row.target_type === "league" ? leagueNames.get(row.target_id as string) ?? null : null,
     })),
   };
 }

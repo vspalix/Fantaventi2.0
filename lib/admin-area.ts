@@ -1,18 +1,13 @@
-// Area superadmin: sezioni del menu, barra in basso e lega scelta. Usato sia dal server sia dal browser.
+// Area superadmin: sezioni del menu e barra in basso. Usato sia dal server sia dal browser.
 
-/** Cookie con la lega scelta nel selettore; assente = «Tutte le leghe». Non dà permessi. */
-export const ADMIN_LEAGUE_COOKIE = "fv-admin-league";
-
-export type AdminScope = "global" | "league";
 export type AdminSection = { href: string; label: string; hint: string };
-export type AdminGroup = { title: string; scope: AdminScope; sections: AdminSection[] };
+export type AdminGroup = { title: string; sections: AdminSection[] };
 
 export const ADMIN_HOME: AdminSection = { href: "/admin", label: "Dashboard", hint: "Cosa sta succedendo" };
 export const ADMIN_MENU: AdminSection = { href: "/admin/menu", label: "Menu", hint: "Tutte le sezioni" };
 
 const MATCHDAY: AdminGroup = {
   title: "Giornata",
-  scope: "global",
   sections: [
     { href: "/admin/giornata", label: "Giornata", hint: "Partite, punteggi, rinvii" },
     { href: "/admin/import-voti", label: "Voti", hint: "Carica e correggi" },
@@ -22,7 +17,6 @@ const MATCHDAY: AdminGroup = {
 
 const MESSAGES: AdminGroup = {
   title: "Comunicazione",
-  scope: "global",
   sections: [
     { href: "/admin/notifiche", label: "Messaggi", hint: "Invii, annunci, news, avvisi" },
   ],
@@ -32,7 +26,6 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   MATCHDAY,
   {
     title: "Leghe",
-    scope: "league",
     sections: [
       { href: "/admin/leghe", label: "Leghe", hint: "Squadre, formazioni, admin" },
       { href: "/admin/rules-editor", label: "Regolamento", hint: "Testo ufficiale" },
@@ -40,7 +33,6 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   },
   {
     title: "Persone",
-    scope: "global",
     sections: [
       { href: "/admin/utenti", label: "Utenti", hint: "Account e ruoli" },
       { href: "/admin/registro", label: "Registro azioni", hint: "Chi ha fatto cosa" },
@@ -48,7 +40,6 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   },
   {
     title: "Calciatori",
-    scope: "global",
     sections: [
       { href: "/admin/calciatori", label: "Calciatori", hint: "Listone, ruoli, indisponibili" },
     ],
@@ -56,7 +47,6 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   MESSAGES,
   {
     title: "Sistema",
-    scope: "global",
     sections: [
       { href: "/admin/laboratorio/diagnostica", label: "Diagnostica", hint: "Ultimi giri e anomalie" },
       { href: "/admin/laboratorio", label: "Collaudo", hint: "Prove e manutenzione" },
@@ -65,9 +55,6 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     ],
   },
 ];
-
-/** Le sezioni che seguono la lega scelta: solo lì compare il selettore. In «Leghe» la lega si sceglie dall'elenco. */
-export const LEAGUE_PAGES = ["/admin/rules-editor"];
 
 export type AdminTab = AdminSection & { /** Pagine che tengono accesa la voce. */ owns: string[] };
 

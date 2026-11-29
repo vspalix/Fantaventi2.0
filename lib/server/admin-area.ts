@@ -1,10 +1,8 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
 import { pickCurrentWeek } from "@/lib/admin-matchday";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { ADMIN_LEAGUE_COOKIE } from "@/lib/admin-area";
 
 // Dati dell'area superadmin: solo letture, nessuna scrittura nel database.
 
@@ -25,16 +23,6 @@ export type AdminLeagues = {
   /** Formazioni chiuse: dopo la scadenza chi manca non può più consegnare. */
   locked: boolean;
 };
-
-/** Lega scelta nel selettore; null vuol dire «Tutte le leghe». */
-export async function readAdminLeagueId(): Promise<string | null> {
-  try {
-    const value = (await cookies()).get(ADMIN_LEAGUE_COOKIE)?.value ?? "";
-    return /^[0-9a-f-]{36}$/i.test(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
 
 /** Leghe della stagione con le formazioni consegnate nella giornata corrente. */
 export const loadAdminLeagues = cache(async (): Promise<AdminLeagues> => {
@@ -111,9 +99,3 @@ export const loadAdminLeagues = cache(async (): Promise<AdminLeagues> => {
     }),
   };
 });
-
-/** Leghe della stagione e lega scelta nel selettore (null = «Tutte le leghe»). */
-export async function resolveAdminLeague() {
-  const [data, id] = await Promise.all([loadAdminLeagues(), readAdminLeagueId()]);
-  return { data, selected: data.leagues.find((league) => league.id === id) ?? null };
-}

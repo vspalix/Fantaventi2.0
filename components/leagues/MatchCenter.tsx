@@ -57,7 +57,7 @@ export function MatchCenter({ leagueId }: { leagueId: string }) {
             </p>
           </div>
         </header>
-        {live?.phase === "live" ? <p className="small muted">I voti arrivano a fine primo tempo e a fine partita.</p> : null}
+        {live?.phase === "live" ? <p className="small muted">I voti arrivano a partita finita.</p> : null}
         {error ? <p className="banner">{error}</p> : null}
         {live?.mine ? (
           <div className="stadium">

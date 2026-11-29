@@ -15,7 +15,6 @@ type Settings = {
   syncWindowMorningEnd: string;
   autoSyncEnabled: boolean;
   notifyOnSyncSuccess: boolean;
-  halftimeReadEnabled: boolean;
   ready: boolean;
 };
 
@@ -212,19 +211,11 @@ export function SyncDesk({ initial, initialLogs }: { initial: Settings; initialL
 
       <section className="card stack">
         <h2>Letture dei voti</h2>
-        <label className="check-line">
-          <input
-            type="checkbox"
-            checked={settings.halftimeReadEnabled}
-            onChange={(event) => patch({ halftimeReadEnabled: event.target.checked })}
-          />
-          Leggi anche a fine primo tempo
-        </label>
         <p className="small muted">
-          Fine primo tempo: 50 minuti dopo il calcio d&apos;inizio. Fine partita: 120 minuti dopo. Dopo l&apos;ultima partita del turno:
-          alle 08:00 del giorno seguente, poi il calcolo (dalla giornata 12) solo con voti completi.
-          Le partite in contemporanea condividono la lettura. Ogni lettura ha un solo nuovo tentativo, poi arriva un avviso Telegram.
-          Orari di Roma. Il calendario si rilegge ogni giorno alle 08:00.
+          A partita finita: 120 minuti dopo il calcio d&apos;inizio e, se i voti non sono completi, di nuovo ogni quarto d&apos;ora fino a
+          180 minuti, poi arriva un avviso Telegram. Dopo l&apos;ultima partita del turno: alle 08:00 del giorno seguente (con un secondo
+          tentativo alle 08:30), poi il calcolo (dalla giornata 12) solo con voti completi.
+          Le partite in contemporanea condividono la lettura. Orari di Roma. Il calendario si rilegge ogni giorno alle 08:00.
         </p>
         <button className="primary" type="button" disabled={busy || !settings.ready} onClick={() => void save()}>Salva configurazione</button>
       </section>

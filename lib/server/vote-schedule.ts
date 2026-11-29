@@ -1,6 +1,6 @@
 // Quando leggere i voti. Funzioni pure: nessun database, nessuna rete.
-// Tre letture per i voti (fine primo tempo, fine partita, 08:00 dopo l'ultima partita del turno),
-// più il calendario una volta al giorno. Ogni lettura ha al massimo un nuovo tentativo.
+// Due letture per i voti (a partita finita e alle 08:00 dopo l'ultima partita del turno),
+// più il calendario una volta al giorno. A fine primo tempo la fonte non pubblica voti: non si legge.
 
 export type ReadKind = "halftime" | "fulltime" | "morning" | "calendar" | "calc";
 export type ReadOutcome = "pending" | "ok" | "not_ready" | "error" | "alert";
@@ -38,24 +38,27 @@ export type ClockWeek = {
 
 export type ClockSnapshot = {
   auto: boolean;
-  halftime: boolean;
   weeks: ClockWeek[];
   reads: ReadRow[];
 };
 
 export type ReadTask = {
   key: string;
-  kind: "halftime" | "fulltime" | "morning" | "calendar";
+  kind: "fulltime" | "morning" | "calendar";
   weekId: string | null;
   matchIds: string[];
-  /** Primo momento utile e momento del nuovo tentativo, in millisecondi. */
-  due: number;
-  retryAt: number;
+  /** I momenti dei tentativi, in ordine, in millisecondi. Ci si ferma al primo riuscito. */
+  tries: number[];
+  /** Distanza minima tra due tentativi, se la sveglia arriva in ritardo. */
   retryGap: number;
   expires: number;
 };
 
-export type DueRead = ReadTask & { attempt: 1 | 2 };
+/** Dove si annota un tentativo in `vote_reads`. */
+export type ReadSlot = { key: string; attempt: 1 | 2 };
+
+/** `number` è il numero del tentativo, da 1. */
+export type DueRead = ReadTask & { number: number; slot: ReadSlot };
 
 export type VotePlan = {
   reads: DueRead[];
@@ -74,6 +77,13 @@ const STALE = 10 * MINUTE;
 const LOST_ALERT = 7 * 24 * HOUR;
 
 export const AUTO_CALC_FROM_GAMEWEEK = 12;
+
+/**
+ * Minuti dal calcio d'inizio in cui si cercano i voti finali. La partita finisce intorno ai 115 minuti
+ * e la fonte pubblica di solito entro i 135, a volte verso i 150: si prova ogni quarto d'ora.
+ * La sveglia esterna suona a tutti questi minuti.
+ */
+export const FULLTIME_MINUTES = [120, 135, 150, 165, 180];
 
 const rome = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Rome",
@@ -132,7 +142,7 @@ function settled(week: ClockWeek) {
   return week.status === "scored" || week.status === "final";
 }
 
-export function voteTasks(week: ClockWeek, halftime: boolean): ReadTask[] {
+export function voteTasks(week: ClockWeek): ReadTask[] {
   if (week.status === "final") return [];
   const playable = playableMatches(week);
   const slots = new Map<number, ClockMatch[]>();
@@ -145,27 +155,12 @@ export function voteTasks(week: ClockWeek, halftime: boolean): ReadTask[] {
   // Le partite in contemporanea condividono la stessa lettura.
   for (const [kickoff, matches] of slots) {
     const stamp = new Date(kickoff).toISOString();
-    const matchIds = matches.map((match) => match.id);
-    if (halftime) {
-      tasks.push({
-        key: `ht:${week.id}:${stamp}`,
-        kind: "halftime",
-        weekId: week.id,
-        matchIds,
-        due: kickoff + 50 * MINUTE,
-        retryAt: kickoff + 60 * MINUTE,
-        retryGap: 8 * MINUTE,
-        // Ricominciata la partita, l'intervallo si salta.
-        expires: kickoff + 64 * MINUTE,
-      });
-    }
     tasks.push({
       key: `ft:${week.id}:${stamp}`,
       kind: "fulltime",
       weekId: week.id,
-      matchIds,
-      due: kickoff + 120 * MINUTE,
-      retryAt: kickoff + 135 * MINUTE,
+      matchIds: matches.map((match) => match.id),
+      tries: FULLTIME_MINUTES.map((minutes) => kickoff + minutes * MINUTE),
       retryGap: 12 * MINUTE,
       expires: kickoff + 24 * HOUR,
     });
@@ -181,8 +176,7 @@ export function voteTasks(week: ClockWeek, halftime: boolean): ReadTask[] {
       kind: "morning",
       weekId: week.id,
       matchIds: playable.map((match) => match.id),
-      due,
-      retryAt: romeTime(date, 8, 30),
+      tries: [due, romeTime(date, 8, 30)],
       retryGap: 25 * MINUTE,
       expires: due + 48 * HOUR,
     });
@@ -197,16 +191,26 @@ export function calendarTask(now: number): ReadTask {
     kind: "calendar",
     weekId: null,
     matchIds: [],
-    due: romeTime(date, 8),
-    retryAt: romeTime(date, 8, 30),
+    tries: [romeTime(date, 8), romeTime(date, 8, 30)],
     retryGap: 25 * MINUTE,
     expires: romeTime(date, 23, 59),
   };
 }
 
-function history(reads: ReadRow[], key: string) {
-  const rows = reads.filter((row) => row.key === key);
-  const attempts = rows.filter((row) => row.attempt > 0).sort((left, right) => left.attempt - right.attempt);
+/**
+ * La tabella `vote_reads` accetta solo i tentativi 1 e 2 per chiave: dal terzo si continua
+ * sulla stessa lettura con la chiave «~2», poi «~3».
+ */
+export function readSlot(key: string, number: number): ReadSlot {
+  const round = Math.ceil(number / 2);
+  return { key: round === 1 ? key : `${key}~${round}`, attempt: number % 2 === 1 ? 1 : 2 };
+}
+
+/** I tentativi già fatti per una lettura, dal primo all'ultimo, e l'eventuale avviso. */
+export function readHistory(reads: ReadRow[], key: string) {
+  const rows = reads.filter((row) => row.key === key || row.key.startsWith(`${key}~`));
+  const attempts = rows.filter((row) => row.attempt > 0)
+    .sort((left, right) => new Date(left.startedAt).getTime() - new Date(right.startedAt).getTime());
   return {
     attempts,
     done: attempts.some((row) => row.outcome === "ok"),
@@ -214,19 +218,21 @@ function history(reads: ReadRow[], key: string) {
   };
 }
 
-function secondAttemptAt(task: ReadTask, first: ReadRow) {
-  return Math.max(task.retryAt, new Date(first.startedAt).getTime() + task.retryGap);
+function nextTryAt(task: ReadTask, attempts: ReadRow[]) {
+  const last = attempts[attempts.length - 1];
+  const planned = task.tries[attempts.length];
+  return last ? Math.max(planned, new Date(last.startedAt).getTime() + task.retryGap) : planned;
 }
 
-export function dueAttempt(task: ReadTask, reads: ReadRow[], now: number): 1 | 2 | null {
-  const { attempts, done } = history(reads, task.key);
-  if (done || attempts.length >= 2 || now > task.expires) return null;
-  if (attempts.length === 0) return now >= task.due - EARLY ? 1 : null;
-  return now >= secondAttemptAt(task, attempts[0]) - EARLY ? 2 : null;
+/** Il numero del tentativo da fare adesso, oppure null. Dopo l'avviso non si riprova. */
+export function dueAttempt(task: ReadTask, reads: ReadRow[], now: number): number | null {
+  const { attempts, done, alerted } = readHistory(reads, task.key);
+  if (done || alerted || attempts.length >= task.tries.length || now > task.expires) return null;
+  return now >= nextTryAt(task, attempts) - EARLY ? attempts.length + 1 : null;
 }
 
 export function needsAlert(task: ReadTask, reads: ReadRow[], now: number) {
-  const { attempts, done, alerted } = history(reads, task.key);
+  const { attempts, done, alerted } = readHistory(reads, task.key);
   if (done || alerted) return false;
   if (attempts.length === 0) {
     // Persa del tutto: si avvisa solo per la lettura che decide il calcolo.
@@ -235,8 +241,8 @@ export function needsAlert(task: ReadTask, reads: ReadRow[], now: number) {
   const last = attempts[attempts.length - 1];
   const finished = last.outcome !== "pending" || now - new Date(last.startedAt).getTime() > STALE;
   if (!finished) return false;
-  if (attempts.length >= 2) return true;
-  return now > task.expires || secondAttemptAt(task, attempts[0]) - EARLY > task.expires;
+  if (attempts.length >= task.tries.length) return true;
+  return now > task.expires || nextTryAt(task, attempts) - EARLY > task.expires;
 }
 
 export function readyToCalculate(week: ClockWeek, reads: ReadRow[]) {
@@ -251,10 +257,10 @@ export function readyToCalculate(week: ClockWeek, reads: ReadRow[]) {
 export function planVoteClock(snapshot: ClockSnapshot, now: number): VotePlan {
   const plan: VotePlan = { reads: [], alerts: [], calculations: [] };
   if (!snapshot.auto) return plan;
-  const tasks = [calendarTask(now), ...snapshot.weeks.flatMap((week) => voteTasks(week, snapshot.halftime))];
+  const tasks = [calendarTask(now), ...snapshot.weeks.flatMap(voteTasks)];
   for (const task of tasks) {
     const attempt = dueAttempt(task, snapshot.reads, now);
-    if (attempt) plan.reads.push({ ...task, attempt });
+    if (attempt) plan.reads.push({ ...task, number: attempt, slot: readSlot(task.key, attempt) });
     else if (needsAlert(task, snapshot.reads, now)) plan.alerts.push(task);
   }
   plan.calculations = snapshot.weeks.filter((week) => readyToCalculate(week, snapshot.reads)).map((week) => week.id);

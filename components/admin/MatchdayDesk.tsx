@@ -396,7 +396,7 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
             <Link className="sa-btn sa-btn-dark" href="/admin/import-voti">Carica un file</Link>
           </div>
           <p className="db-note">
-            I voti provvisori arrivano a fine primo tempo e a fine partita. Diventano «caricati», cioè ufficiali, {officialAt ? officialAt : "dalle 08:00 dopo il turno"}: solo quelli contano per il calcolo.
+            I voti provvisori arrivano a partita finita. Diventano «caricati», cioè ufficiali, {officialAt ? officialAt : "dalle 08:00 dopo il turno"}: solo quelli contano per il calcolo.
           </p>
           <LoadedVotes gameweekId={gameweekId} reloadToken={stamp} embedded />
         </section>

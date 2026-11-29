@@ -9,6 +9,7 @@ export type PlatformUserRow = {
   lastName: string;
   phone: string;
   displayName: string;
+  teamNames: string[];
   createdAt: string | null;
   mustResetPassword: boolean;
   platformRole: "member" | "super_admin" | "unknown";
@@ -70,6 +71,16 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
     throw new Error(profiles.error.message);
   }
 
+  const teams = await readAllRows((from, to) => admin.from("fantasy_teams").select("id, user_id, name").order("id").range(from, to));
+  if (teams.error && !missing(teams.error.message)) throw new Error(teams.error.message);
+  const teamsByUser = new Map<string, Set<string>>();
+  for (const row of teams.error ? [] : teams.data) {
+    const owner = row.user_id as string;
+    const names = teamsByUser.get(owner) ?? new Set<string>();
+    names.add(String(row.name ?? ""));
+    teamsByUser.set(owner, names);
+  }
+
   return authUsers
     .map((user) => {
       const profile = byId.get(user.id);
@@ -83,6 +94,7 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
         lastName: profile?.last_name ?? "",
         phone: profile?.phone ?? "",
         displayName: profile?.display_name ?? "",
+        teamNames: [...(teamsByUser.get(user.id) ?? [])],
         createdAt: profile?.created_at ?? user.created_at ?? null,
         mustResetPassword: profile?.must_reset_password === true,
         platformRole,

@@ -51,6 +51,7 @@ function seed(): Tables {
       goals: player.id === "FWD1" ? 1 : 0, assists: player.id === "MID1" ? 1 : 0, yellow_cards: 0, red_cards: 0,
       penalties_scored: 0, penalties_missed: 0, penalties_saved: 0, own_goals: 0, goals_conceded: 0, postponed: false,
     }))),
+    season_clubs: [],
     real_matches: [],
     team_gameweek_scores: [],
     vote_imports: [],
@@ -262,6 +263,23 @@ export async function runRuleHistoryChecks() {
       );
     }
     tables.real_matches.pop();
+
+    // --- Capitano ammonito in diretta: il malus raddoppiato si vede in Live e in Calendario
+    const { loadCalendarWeek } = await import("../lib/server/league-hub");
+    tables.private_leagues[0].start_matchday = 1;
+    tables.lineup_slots.find((slot) => slot.lineup_id === "lineup-3" && slot.player_id === "MID2")!.is_captain = true;
+    tables.player_gameweek_stats.find((row) => row.gameweek_id === "gw-3" && row.player_id === "MID2")!.yellow_cards = 1;
+    const captainLeague = await getLeagueDetail(OWNER, LEAGUE);
+    const captainCenter = await loadLiveCenter({ ...captainLeague, rules: stored() }, OWNER);
+    const captainCard = captainCenter.mine?.starters.find((player) => player.id === "MID2");
+    check("Live: il capitano mostra il malus raddoppiato con la sua icona", captainCard?.malus === -1 && captainCard.events.some((event) => event.kind === "double"), JSON.stringify(captainCard));
+    const calendar = await loadCalendarWeek(OWNER, LEAGUE, "gw-3");
+    const sheetRow = calendar.opponents.find((team) => team.isMine)?.sheet?.starters.find((player) => player.playerId === "MID2");
+    check(
+      "Calendario in diretta: fantavoto, malus e icona del capitano",
+      sheetRow?.fantavoto === 5 && sheetRow.malus === -1 && sheetRow.events.some((event) => event.kind === "double"),
+      JSON.stringify(sheetRow),
+    );
 
     tables.private_leagues[0].start_matchday = 4;
     const early = await save({ rules: { bonusMalus: { ...stored().bonusMalus, goal: 6 } } });

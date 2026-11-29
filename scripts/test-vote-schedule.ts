@@ -94,6 +94,8 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
     fetches: [] as number[],
     official: [] as { match: string; at: number }[],
     projections: 0,
+    alerted: [] as { at: number; clubs: string[] }[],
+    prizes: [] as { week: number; status: string }[],
     calculations: [] as { at: number; rewrite: boolean }[],
     notes: [] as string[],
     inserted: [] as VoteReport[],
@@ -133,7 +135,6 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
       stored(match.id).status = "finished";
       return 22;
     },
-    async releaseHold(match) { Object.assign(stored(match.id), { postponed: false, holdStatus: "none", holdKickoffAt: null }); },
     async refreshProvisional() {},
     async calculate(_week, rewrite) {
       if (options.failCalc) return { scored: false, reason: "Calcolo di prova fallito." };
@@ -145,6 +146,10 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
     async notify(message) { state.notes.push(message); },
     async reportVotes(report) { state.inserted.push(structuredClone(report)); },
     async reportScored(gameweek, rewrite) { state.scored.push({ gameweek, rewrite }); },
+    async awardPrizes(target) { state.prizes.push({ week: target.number, status: target.status }); },
+    async alertPlayers(_week, votes) {
+      state.alerted.push({ at: state.now, clubs: [...new Set(votes.map((vote) => vote.teamSlug))] });
+    },
   };
   async function call(now: number): Promise<CycleReport | null> {
     state.now = now;
@@ -196,6 +201,15 @@ export async function runVoteScheduleChecks() {
     normal.state.calculations.length === 1 && normal.state.calculations[0].at === at("2026-12-01", "08:00") + 2000,
     normal.state.calculations.map((row) => clock(row.at)).join(", "));
   add("Turno normale senza avvisi", normal.state.notes.length === 0, normal.state.notes.join(" | "));
+  add("Avvisi ai giocatori: a fine primo tempo e a fine partita, appena entrano i voti",
+    normal.state.alerted.length === 18 && normal.state.alerted.some((row) => row.at === at("2026-11-29", "13:20") + 2000),
+    `${normal.state.alerted.length}: ${normal.state.alerted.map((row) => clock(row.at)).join(", ")}`);
+  add("Avvisi ai giocatori: niente la mattina dopo il turno",
+    normal.state.alerted.every((row) => row.at < at("2026-12-01", "08:00")), normal.state.alerted.map((row) => clock(row.at)).join(", "));
+  const lunch = normal.state.alerted.find((row) => row.at === at("2026-11-29", "13:20") + 2000);
+  add("Avvisi ai giocatori: solo le partite giocate da poco", lunch?.clubs.length === 2, lunch?.clubs.join(", ") ?? "nessun avviso");
+  add("Premi in bacheca: una volta, dopo il calcolo della giornata",
+    normal.state.prizes.length === 1 && normal.state.prizes[0].status === "scored", JSON.stringify(normal.state.prizes));
   add("Un solo annuncio di giornata calcolata", normal.state.scored.length === 1 && !normal.state.scored[0].rewrite, `${normal.state.scored.length}`);
 
   // Cosa arriva su Telegram, supponendo nel listone tutti i calciatori letti.
@@ -318,15 +332,15 @@ export async function runVoteScheduleChecks() {
   Object.assign(postponedWeek.matches[9], { postponed: true, holdStatus: "postponed", holdKickoffAt: postponedWeek.matches[9].kickoffAt });
   const postponed = harness(postponedWeek);
   await postponed.ring(DAYS);
-  add("Rinvio senza nuovo orario: nessuna lettura e calcolo in attesa",
-    postponed.votes("halftime").length === 8 && postponed.state.calculations.length === 0
-      && postponed.state.official.length === 9 && postponed.state.notes.filter((note) => note.includes("dopo il recupero")).length === 1,
-    postponed.state.notes.join(" | "));
+  add("Partita rinviata: la giornata si calcola senza aspettarla",
+    postponed.votes("halftime").length === 8 && postponed.state.calculations.length === 1
+      && postponed.state.official.length === 9 && !postponed.state.notes.some((note) => note.includes("dopo il recupero")),
+    `${postponed.state.calculations.length} calcoli: ${postponed.state.notes.join(" | ")}`);
   const before = postponed.state.fetches.length;
   postponedWeek.matches[9].kickoffAt = new Date(at("2026-12-09", "18:30")).toISOString();
   await postponed.ring(["2026-12-09", "2026-12-10"]);
-  add("Recupero con nuovo orario: tre letture, poi calcolo",
-    postponed.state.fetches.length - before === 3 && postponed.state.calculations.length === 1 && !postponedWeek.matches[9].postponed,
+  add("Recupero con nuovo orario: nessuna lettura in più e nessun ricalcolo",
+    postponed.state.fetches.length === before && postponed.state.calculations.length === 1 && postponedWeek.matches[9].postponed,
     `${postponed.state.fetches.length - before} richieste, ${postponed.state.calculations.length} calcoli`);
 
   const scoredWeek = weekOf(ROUND);
@@ -335,8 +349,8 @@ export async function runVoteScheduleChecks() {
   Object.assign(scoredWeek.matches[9], { postponed: true, holdStatus: "postponed", holdKickoffAt: scoredWeek.matches[9].kickoffAt, kickoffAt: new Date(at("2026-12-09", "18:30")).toISOString() });
   const recovery = harness(scoredWeek);
   await recovery.ring(["2026-12-09", "2026-12-10"]);
-  add("Recupero di una giornata già calcolata: un solo ricalcolo",
-    recovery.state.fetches.length === 3 && recovery.state.calculations.length === 1 && recovery.state.calculations[0].rewrite,
+  add("Recupero di una giornata già calcolata: non tocca niente",
+    recovery.state.fetches.length === 0 && recovery.state.calculations.length === 0,
     `${recovery.state.fetches.length} richieste, ${recovery.state.calculations.length} calcoli`);
 
   const moved = harness(weekOf(ROUND));
@@ -362,8 +376,11 @@ export async function runVoteScheduleChecks() {
   manual.state.now = at("2026-11-30", "23:30");
   await runManualRead(manual.deps, manual.state.now);
   add("Forza sync prima delle 08:00: solo provvisorio", manual.state.official.length === 0 && manual.state.calculations.length === 0 && manual.state.projections === 1, `${manual.state.official.length}`);
+  add("Forza sync durante il turno: avvisa solo sulle partite giocate da poco",
+    manual.state.alerted.length === 1 && manual.state.alerted[0].clubs.length === 2, manual.state.alerted.map((row) => row.clubs.join("+")).join(" | "));
   manual.state.now = at("2026-12-01", "09:00");
   await runManualRead(manual.deps, manual.state.now);
+  add("Forza sync dopo le 08:00: nessun avviso ai giocatori", manual.state.alerted.length === 1, `${manual.state.alerted.length}`);
   add("Forza sync dopo le 08:00: ufficiale e calcolo, senza consumare tentativi",
     manual.state.official.length === 10 && manual.state.calculations.length === 1 && manual.state.reads.length === 0,
     `${manual.state.official.length}`);
@@ -371,6 +388,11 @@ export async function runVoteScheduleChecks() {
   refused.state.now = at("2026-12-01", "09:00");
   await runManualRead(refused.deps, refused.state.now);
   add("Forza sync con voti incompleti non calcola", refused.state.calculations.length === 0, `${refused.state.calculations.length}`);
+  add("Premi in bacheca anche con il calcolo da «Forza sync», mai senza calcolo",
+    manual.state.prizes.length === 1 && refused.state.prizes.length === 0, `${manual.state.prizes.length} e ${refused.state.prizes.length}`);
+  const calcDown = harness(weekOf(ROUND), { failCalc: true });
+  await calcDown.ring(DAYS);
+  add("Calcolo fallito: nessun premio", calcDown.state.prizes.length === 0, `${calcDown.state.prizes.length}`);
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { passed: cases.length - failures.length, total: cases.length, failures };

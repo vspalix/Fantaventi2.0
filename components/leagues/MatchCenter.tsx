@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
-import { EventMarks } from "@/components/lineups/CompactLineup";
+import { useShown } from "@/components/ShowMore";
+import { EventLegend, EventMarks } from "@/components/lineups/CompactLineup";
 import type { LiveCenter } from "@/lib/server/live-center";
 import { readableError } from "@/lib/feedback";
 
@@ -39,7 +40,9 @@ export function MatchCenter({ leagueId }: { leagueId: string }) {
     role,
     players: (live?.mine?.starters ?? []).filter((player) => player.role === role).sort((left, right) => ROLE_ROW[left.role] - ROLE_ROW[right.role]),
   })).filter((row) => row.players.length > 0);
-  const maxBar = Math.max(1, ...(live?.table ?? []).map((row) => row.points));
+  const maxBar = (live?.table ?? []).reduce((max, row) => Math.max(max, row.points), 1);
+  const table = useShown(live?.table ?? [], 50);
+  const events = useShown(live?.events ?? [], 50, "altri");
 
   return (
     <div className="stack">
@@ -63,7 +66,7 @@ export function MatchCenter({ leagueId }: { leagueId: string }) {
                 {row.players.map((player) => (
                   <article className="stadium-player" key={player.id}>
                     <strong>{player.name}</strong>
-                    <span className="vote-badge">{player.voto == null ? "—" : player.voto.toLocaleString("it-IT")}</span>
+                    <span className="vote-badge">{player.voto == null ? (player.held ? "S.V." : "—") : player.voto.toLocaleString("it-IT")}</span>
                     <span className="small">{chip(player.bonus, player.malus)}</span>
                     <EventMarks events={player.events} />
                   </article>
@@ -83,11 +86,12 @@ export function MatchCenter({ leagueId }: { leagueId: string }) {
             <h3>Panchina</h3>
             <div className="row">
               {live.mine.bench.map((player) => (
-                <span className="chip" key={player.id}>{player.name} {player.voto == null ? "" : player.voto.toLocaleString("it-IT")} <EventMarks events={player.events} /></span>
+                <span className="chip" key={player.id}>{player.name} {player.voto == null ? (player.held ? "S.V." : "") : player.voto.toLocaleString("it-IT")} <EventMarks events={player.events} /></span>
               ))}
             </div>
           </div>
         ) : null}
+        {live?.mine ? <EventLegend events={[...live.mine.starters, ...live.mine.bench].flatMap((player) => player.events)} /> : null}
       </section>
       {live?.opponent ? (
         <section className="card stack">
@@ -98,23 +102,25 @@ export function MatchCenter({ leagueId }: { leagueId: string }) {
       ) : null}
       <section className="card stack">
         <h2>{live?.mode === "head_to_head" ? "Classifica live" : live?.mode === "knockout" ? "Coppa, fuori dalla classifica" : "Proiezione classifica"}</h2>
-        {(live?.table ?? []).map((row) => (
-          <div className="bar-row" key={row.teamName}>
+        {table.shown.map((row, index) => (
+          <div className="bar-row" key={`${row.teamName}-${index}`}>
             <span>{row.teamName}</span>
             <span className="bar"><span style={{ width: `${Math.max(8, (row.points / maxBar) * 100)}%` }} /></span>
             <strong>{row.points.toLocaleString("it-IT")}</strong>
           </div>
         ))}
+        {table.more}
       </section>
       <section className="card stack">
         <h2>Eventi dei titolari</h2>
         {(live?.events.length ?? 0) === 0 ? <p>Nessun gol, bonus o cartellino pubblicato finora.</p> : (
           <ol className="event-feed">
-            {live?.events.map((event, index) => (
+            {events.shown.map((event, index) => (
               <li key={`${event.playerName}-${event.label}-${index}`}>{event.playerName} · {event.teamName} · {event.label}</li>
             ))}
           </ol>
         )}
+        {events.more}
       </section>
     </div>
   );

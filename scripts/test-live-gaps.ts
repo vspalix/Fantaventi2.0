@@ -152,6 +152,9 @@ export async function runLiveGapChecks() {
     { id: "verdi", fullName: "Verdi", clubCode: "como", clubName: "Como" },
     { id: "verdi-s", fullName: "Verdi S.", clubCode: "como", clubName: "Como" },
     { id: "bianchi", fullName: "Neri L.", clubCode: "torino", clubName: "Torino" },
+    { id: "taylor", fullName: "K. Taylor", clubCode: "lazio", clubName: "Lazio" },
+    { id: "dimarco", fullName: "Di Marco F.", clubCode: "inter", clubName: "Inter" },
+    { id: "ketelaere", fullName: "Ketelaere", clubCode: "atalanta", clubName: "Atalanta" },
   ];
   const pick = (name: string, club: string) => matchAvailability(
     [{ name, club, status: "injured", playProbability: null, reason: null }],
@@ -172,6 +175,12 @@ export async function runLiveGapChecks() {
   expect("Il cognome senza iniziale ha la precedenza", "Verdi", "Como", "verdi");
   expect("Con l'iniziale non vale un altro club", "Davis", "Roma", "non abbinato");
   expect("Un'iniziale non si scambia per cognome", "Rossi L.", "Torino", "non abbinato");
+  expect("Taylor si abbina a K. Taylor del suo club", "Taylor", "Lazio", "taylor");
+  expect("Iniziale davanti nella fonte", "Taylor K.", "Lazio", "taylor");
+  expect("Dimarco e Di Marco sono lo stesso", "Dimarco", "Inter", "dimarco");
+  expect("Nome e cognome invertiti", "Marco Di", "Inter", "dimarco");
+  expect("Nome completo con cognome in listone", "Charles De Ketelaere", "Atalanta", "ketelaere");
+  expect("Un refuso nel cognome dentro il club", "Ketelare", "Atalanta", "ketelaere");
   expect("Senza club un nome con iniziale in listone resta da scegliere", "Davis", "", "non abbinato");
 
   add("API-Football con errors non è una lista vuota", (apiFootballFailure({ plan: "season not covered" }) ?? "").includes("plan"), apiFootballFailure({ plan: "season not covered" }) ?? "vuoto");

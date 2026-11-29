@@ -344,7 +344,7 @@ function kickoffWarnings(label: string, before: string, after: string, held: boo
   const next = new Date(after);
   const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(next);
   if (clock < "12:30" || clock > "21:00") lines.push(`${label}: nuovo orario ${when.format(next)}, fuori dalla fascia della sveglia.`);
-  if (held) lines.push(`${label}: partita rinviata con nuovo orario ${when.format(next)}. Le letture riprendono.`);
+  if (held) lines.push(`${label}: partita rinviata con nuovo orario ${when.format(next)}. Per le leghe resta rinviata: il recupero non conta.`);
   else if (Math.abs(next.getTime() - new Date(before).getTime()) > 48 * 60 * 60 * 1000) lines.push(`${label}: spostata da ${when.format(new Date(before))} a ${when.format(next)}.`);
   return lines;
 }

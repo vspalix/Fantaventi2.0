@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readAllRows } from "@/lib/server/read-all";
+import { leaguesOfTeams, markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type PlatformUserRow = {
@@ -8,6 +10,7 @@ export type PlatformUserRow = {
   lastName: string;
   phone: string;
   displayName: string;
+  teamNames: string[];
   createdAt: string | null;
   mustResetPassword: boolean;
   platformRole: "member" | "super_admin" | "unknown";
@@ -31,24 +34,27 @@ async function quietDelete(admin: SupabaseClient, table: string, column: string,
 export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
   const admin = createAdminSupabase();
   const authUsers: { id: string; email?: string; created_at?: string }[] = [];
-  for (let page = 1; page <= 20; page += 1) {
+  // Tutte le pagine; il limite è solo un fermo di sicurezza (200.000 persone).
+  for (let page = 1; page <= 1000; page += 1) {
     const listed = await admin.auth.admin.listUsers({ page, perPage: 200 });
     if (listed.error) throw new Error(listed.error.message);
     authUsers.push(...listed.data.users);
     if (listed.data.users.length < 200) break;
   }
 
-  const profiles = await admin
+  const profiles = await readAllRows((from, to) => admin
     .from("profiles")
-    .select("id, email, first_name, last_name, phone, display_name, created_at, must_reset_password");
+    .select("id, email, first_name, last_name, phone, display_name, created_at, must_reset_password")
+    .order("id")
+    .range(from, to));
   const roleById = new Map<string, string>();
   let roleKnown = true;
-  const roles = await admin.from("profiles").select("id, platform_role");
+  const roles = await readAllRows((from, to) => admin.from("profiles").select("id, platform_role").order("id").range(from, to));
   if (roles.error) {
     if (missing(roles.error.message)) roleKnown = false;
     else throw new Error(roles.error.message);
   } else {
-    for (const row of roles.data ?? []) roleById.set(row.id as string, String(row.platform_role ?? "member"));
+    for (const row of roles.data) roleById.set(row.id as string, String(row.platform_role ?? "member"));
   }
 
   const byId = new Map<string, {
@@ -61,9 +67,19 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
     must_reset_password?: boolean | null;
   }>();
   if (!profiles.error) {
-    for (const row of profiles.data ?? []) byId.set(row.id as string, row);
+    for (const row of profiles.data) byId.set(row.id as string, row);
   } else if (!missing(profiles.error.message)) {
     throw new Error(profiles.error.message);
+  }
+
+  const teams = await readAllRows((from, to) => admin.from("fantasy_teams").select("id, user_id, name").order("id").range(from, to));
+  if (teams.error && !missing(teams.error.message)) throw new Error(teams.error.message);
+  const teamsByUser = new Map<string, Set<string>>();
+  for (const row of teams.error ? [] : teams.data) {
+    const owner = row.user_id as string;
+    const names = teamsByUser.get(owner) ?? new Set<string>();
+    names.add(String(row.name ?? ""));
+    teamsByUser.set(owner, names);
   }
 
   return authUsers
@@ -79,6 +95,7 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
         lastName: profile?.last_name ?? "",
         phone: profile?.phone ?? "",
         displayName: profile?.display_name ?? "",
+        teamNames: [...(teamsByUser.get(user.id) ?? [])],
         createdAt: profile?.created_at ?? user.created_at ?? null,
         mustResetPassword: profile?.must_reset_password === true,
         platformRole,
@@ -105,6 +122,18 @@ export async function requirePasswordReset(userId: string) {
     if (missing(updated.error.message)) throw fail("Per il reset password esegui account_controls.sql.", 409);
     throw new Error(updated.error.message);
   }
+}
+
+/** Crea il codice per scegliere una nuova password. Non invia nessuna email. */
+export async function createPasswordToken(userId: string) {
+  const admin = createAdminSupabase();
+  const found = await admin.auth.admin.getUserById(userId);
+  if (found.error) throw new Error(found.error.message);
+  const email = found.data.user?.email;
+  if (!email) throw fail("Questo account non ha un'email.", 409);
+  const link = await admin.auth.admin.generateLink({ type: "recovery", email });
+  if (link.error) throw new Error(link.error.message);
+  return link.data.properties.hashed_token;
 }
 
 async function teamIdsOf(admin: SupabaseClient, userId: string) {
@@ -167,12 +196,14 @@ export async function deleteLeagueData(admin: SupabaseClient, leagueId: string) 
 export async function deletePlatformUser(userId: string) {
   const admin = createAdminSupabase();
   const teamIds = await teamIdsOf(admin, userId);
+  const touched = await leaguesOfTeams(teamIds);
   await releaseOwnedLeagues(admin, userId, new Set(teamIds));
   for (const teamId of teamIds) {
     const memberships = await admin.from("private_league_members").delete().eq("fantasy_team_id", teamId);
     if (memberships.error && !missing(memberships.error.message)) throw new Error(memberships.error.message);
     await deleteTeam(admin, teamId);
   }
+  await markLeagueStandingsStale(touched);
   const removed = await admin.auth.admin.deleteUser(userId);
   if (removed.error) throw new Error(removed.error.message);
 }
@@ -212,7 +243,10 @@ export async function deleteOwnAccount(userId: string) {
   const clearedRegulation = await admin.from("league_regulations").update({ updated_by: null }).eq("updated_by", userId);
   if (clearedRegulation.error && !missing(clearedRegulation.error.message)) throw new Error(clearedRegulation.error.message);
 
-  for (const teamId of await teamIdsOf(admin, userId)) await deleteTeam(admin, teamId);
+  const teamIds = await teamIdsOf(admin, userId);
+  const touched = await leaguesOfTeams(teamIds);
+  for (const teamId of teamIds) await deleteTeam(admin, teamId);
+  await markLeagueStandingsStale(touched);
   await quietDelete(admin, "user_notices", "user_id", userId);
   await quietDelete(admin, "push_subscriptions", "user_id", userId);
   await quietDelete(admin, "device_push_tokens", "user_id", userId);

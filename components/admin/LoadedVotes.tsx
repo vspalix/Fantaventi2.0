@@ -36,7 +36,8 @@ function cell(value: number) {
   return value === 0 ? "" : String(value);
 }
 
-export function LoadedVotes({ gameweekId, reloadToken = 0 }: { gameweekId: string; reloadToken?: number }) {
+/** `embedded`: dentro «Giornata», dove giornata e partite sono già a schermo. */
+export function LoadedVotes({ gameweekId, reloadToken = 0, embedded = false }: { gameweekId: string; reloadToken?: number; embedded?: boolean }) {
   const [weeks, setWeeks] = useState<WeekOption[]>([]);
   const [selectedId, setSelectedId] = useState(gameweekId);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -50,6 +51,7 @@ export function LoadedVotes({ gameweekId, reloadToken = 0 }: { gameweekId: strin
   }, [gameweekId]);
 
   useEffect(() => {
+    if (embedded) return;
     let cancelled = false;
     void fetch("/api/admin/import-options")
       .then(async (response) => {
@@ -63,7 +65,7 @@ export function LoadedVotes({ gameweekId, reloadToken = 0 }: { gameweekId: strin
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -117,47 +119,40 @@ export function LoadedVotes({ gameweekId, reloadToken = 0 }: { gameweekId: strin
 
   return (
     <section className="stack vote-sheet">
-      <div className="row">
-        <h3>File dei voti</h3>
-        <label>
-          Giornata
-          <select
-            value={selectedId}
-            onChange={(event) => setSelectedId(event.target.value)}
-          >
-            {choices.map((week) => (
-              <option key={week.id} value={week.id}>
-                Giornata {week.number}
-              </option>
-            ))}
-          </select>
-        </label>
-        {pending ? <span className="small muted">Leggo i voti caricati…</span> : null}
-      </div>
-      <p className="small muted">
-        Accanto a ogni squadra c’è quanti suoi calciatori hanno un voto salvato in questa giornata, contati una volta.
-        Le altre giornate non entrano nel numero. Il segno verde indica che almeno uno di quei voti c’è.
-      </p>
+      {embedded ? null : (
+        <div className="row">
+          <h3>File dei voti</h3>
+          <label>
+            Giornata
+            <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+              {choices.map((week) => (
+                <option key={week.id} value={week.id}>
+                  Giornata {week.number}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {pending ? <p className="small muted">Leggo i voti caricati…</p> : null}
       {error ? <p className="banner">{error}</p> : null}
       {sheet ? (
         <>
-          <div className="vote-matches">
-            {sheet.matches.length === 0 ? (
-              <p className="small muted">Nessuna partita in calendario per questa giornata.</p>
-            ) : sheet.matches.map((match) => (
-              <p key={match.id} className="vote-match">
-                <span className="vote-tick" data-on={match.votesLoaded}>{match.votesLoaded ? "✓" : ""}</span>
-                <strong>{match.home}</strong>
-                <span className="muted">–</span>
-                <strong>{match.away}</strong>
-                <span className="small muted">
-                  {match.votesLoaded
-                    ? `${match.home} ${match.homeVotes} voti, ${match.away} ${match.awayVotes} voti, solo questa giornata`
-                    : "nessun voto caricato in questa giornata"}
-                </span>
-              </p>
-            ))}
-          </div>
+          {embedded ? null : (
+            <div className="vote-matches">
+              {sheet.matches.length === 0 ? (
+                <p className="small muted">Nessuna partita in calendario per questa giornata.</p>
+              ) : sheet.matches.map((match) => (
+                <p key={match.id} className="vote-match">
+                  <span className="vote-tick" data-on={match.votesLoaded}>{match.votesLoaded ? "✓" : ""}</span>
+                  <strong>{match.home}</strong>
+                  <span className="muted">–</span>
+                  <strong>{match.away}</strong>
+                  <span className="small muted">{match.votesLoaded ? `${match.homeVotes} e ${match.awayVotes} voti` : "nessun voto"}</span>
+                </p>
+              ))}
+            </div>
+          )}
           <p className="small">
             {sheet.files.length === 0
               ? "Nessun file caricato per questa giornata."

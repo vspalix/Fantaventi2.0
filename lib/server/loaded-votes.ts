@@ -1,5 +1,5 @@
 import { loadCatalog } from "@/lib/server/catalog";
-import { PROVISIONAL_SOURCE } from "@/lib/server/provisional-votes";
+import { loadProvisionalVotes, PROVISIONAL_SOURCE } from "@/lib/server/provisional-votes";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { PlayerRole } from "@/lib/types";
 
@@ -47,6 +47,9 @@ export type LoadedVoteMatch = {
   homeVotes: number;
   awayVotes: number;
   votesLoaded: boolean;
+  /** Voti letti durante il turno, non ancora ufficiali. */
+  homeProvisional: number;
+  awayProvisional: number;
 };
 
 const ROLE_ORDER: Record<PlayerRole, number> = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
@@ -139,6 +142,13 @@ export async function loadLoadedVotes(userId: string, gameweekId: string) {
     ratedByClub.set(vote.clubId, (ratedByClub.get(vote.clubId) ?? 0) + 1);
   }
 
+  const provisionalByClub = new Map<string, number>();
+  for (const vote of await loadProvisionalVotes(gameweekId)) {
+    const clubId = byId.get(vote.playerId)?.clubId;
+    if (vote.voto === null || !clubId) continue;
+    provisionalByClub.set(clubId, (provisionalByClub.get(clubId) ?? 0) + 1);
+  }
+
   const matchesQuery = await admin
     .from("real_matches")
     .select("id, home_club_id, away_club_id, kickoff_at")
@@ -162,6 +172,8 @@ export async function loadLoadedVotes(userId: string, gameweekId: string) {
       homeVotes,
       awayVotes,
       votesLoaded: homeVotes + awayVotes > 0,
+      homeProvisional: provisionalByClub.get(homeClubId) ?? 0,
+      awayProvisional: provisionalByClub.get(awayClubId) ?? 0,
     };
   });
 

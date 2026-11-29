@@ -114,17 +114,18 @@ export function isHeld(match: ClockMatch) {
   return match.postponed || match.holdStatus === "postponed" || match.holdStatus === "suspended";
 }
 
-/** Una partita rinviata si legge di nuovo solo quando ha un orario diverso da quello del rinvio. */
-export function isRescheduled(match: ClockMatch) {
-  return isHeld(match)
-    && match.holdKickoffAt !== null
-    && new Date(match.holdKickoffAt).getTime() !== new Date(match.kickoffAt).getTime();
+/**
+ * Le partite da leggere. Una rinviata o sospesa non si aspetta: la lega le dà 6 politico o «S.V.»,
+ * anche se poi viene recuperata.
+ */
+export function playableMatches(week: ClockWeek) {
+  return week.matches.filter((match) => Number.isFinite(new Date(match.kickoffAt).getTime()) && !isHeld(match));
 }
 
-export function playableMatches(week: ClockWeek) {
-  return week.matches.filter((match) => (
-    Number.isFinite(new Date(match.kickoffAt).getTime()) && (!isHeld(match) || isRescheduled(match))
-  ));
+/** Tutte finite, tranne le rinviate: la giornata si può calcolare. */
+export function allPlayedFinished(week: ClockWeek) {
+  return week.matches.some((match) => match.status === "finished")
+    && week.matches.every((match) => match.status === "finished" || isHeld(match));
 }
 
 function settled(week: ClockWeek) {
@@ -241,8 +242,7 @@ export function needsAlert(task: ReadTask, reads: ReadRow[], now: number) {
 export function readyToCalculate(week: ClockWeek, reads: ReadRow[]) {
   return !settled(week)
     && week.number >= AUTO_CALC_FROM_GAMEWEEK
-    && week.matches.length > 0
-    && week.matches.every((match) => match.status === "finished")
+    && allPlayedFinished(week)
     // Un calcolo già fallito e segnalato non si ritenta da solo.
     && !reads.some((row) => row.key === `calc:${week.id}`)
     && reads.some((row) => row.weekId === week.id && row.kind === "morning" && row.outcome === "ok");

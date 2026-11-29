@@ -1,5 +1,5 @@
-import { projectLiveScore, type PlayerStat } from "@/lib/engine/calculator";
-import { eventLines } from "@/lib/engine/score-audit";
+import { isPolitical, projectLiveScore, type PlayerStat } from "@/lib/engine/calculator";
+import { captainDoubleLines, eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines, type CompactPlayer } from "@/lib/lineups/compact-sheet";
 import { entryPolicy, weekGain } from "@/lib/late-entry";
 import { fantapuntiToGoals, headToHeadPairings, headToHeadPoints, inLeagueRange, weekScoreMode } from "@/lib/league-rules";
@@ -9,6 +9,7 @@ import { fantasyPointsForLeague, leagueEntries, waitingEntries } from "@/lib/ser
 import { definitionForLeague } from "@/lib/server/league-settings";
 import { previewProvisional } from "@/lib/server/live-score";
 import { reportError } from "@/lib/server/error-report";
+import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { LeagueDetail } from "@/lib/types";
 import type { PlayerRole } from "@/lib/types";
@@ -21,6 +22,8 @@ type LiveCard = {
   bonus: number;
   malus: number;
   events: CompactPlayer["events"];
+  /** Partita rinviata o sospesa. */
+  held: boolean;
 };
 
 export type LiveCenter = {
@@ -69,14 +72,14 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   const number = Number(liveWeek.number);
   const mode = weekScoreMode(league.rules, number);
   const phase = liveWeek.status === "scheduled" ? "countdown" : "live";
+  const teamIds = league.participants.map((participant) => participant.fantasyTeamId);
   let preview: Awaited<ReturnType<typeof previewProvisional>> | null = null;
   try {
-    preview = await previewProvisional(liveWeek.id as string, now);
+    preview = await previewProvisional(liveWeek.id as string, now, teamIds);
   } catch (error) {
     void reportError("Lega: centro partite, punteggi in diretta", error);
     preview = null;
   }
-  const teamIds = league.participants.map((participant) => participant.fantasyTeamId);
   const names = new Map(league.participants.map((participant) => [participant.fantasyTeamId, participant.teamName]));
   const closed = rows
     .filter((row) => (row.status === "scored" || row.status === "final") && Number(row.number) < number && weekScoreMode(league.rules, Number(row.number)) !== "knockout")
@@ -172,11 +175,14 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     .sort((left, right) => right.points - left.points || left.teamName.localeCompare(right.teamName, "it"));
 
   const playerIds = [...new Set(leagueLineups.flatMap((lineup) => lineup.slots.map((slot) => slot.playerId)))];
-  const people = playerIds.length
-    ? await admin.from("players").select("id, full_name").in("id", playerIds)
-    : { data: [], error: null };
+  const people = await readAllChunks(playerIds, (ids, from, to) => admin
+    .from("players")
+    .select("id, full_name")
+    .in("id", ids)
+    .order("id")
+    .range(from, to));
   if (people.error) throw new Error(people.error.message);
-  const playerName = new Map((people.data ?? []).map((row) => [row.id as string, row.full_name as string]));
+  const playerName = new Map(people.data.map((row) => [row.id as string, row.full_name as string]));
 
   const viewerId = league.participants.find((participant) => participant.userId === userId)?.fantasyTeamId
     ?? leagueLineups[0]?.fantasyTeamId;
@@ -186,14 +192,16 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     const player = viewerScore?.players.find((item) => item.playerId === playerId);
     const stat = stats.get(playerId);
     const role = player?.role ?? stat?.role ?? "MID";
+    const political = isPolitical(stat, definition);
     return {
       id: playerId,
       name: playerName.get(playerId) ?? "Calciatore",
       role,
-      events: eventsFromLines(eventLines(stat, role, definition, false)),
-      voto: starter ? player?.voto ?? stat?.voto ?? null : stat?.voto ?? null,
+      events: eventsFromLines([...eventLines(stat, role, definition, political), ...captainDoubleLines(starter ? player : undefined)]),
+      held: Boolean(stat?.postponed) && stat?.voto == null,
+      voto: starter ? player?.voto ?? stat?.voto ?? null : political ? 6 : stat?.voto ?? null,
       bonus: starter ? player?.bonusPoints ?? 0 : 0,
-      malus: starter ? player?.malusPoints ?? 0 : 0,
+      malus: starter ? (player?.malusPoints ?? 0) * (player?.malusFactor ?? 1) : 0,
     };
   };
   const mine = viewer ? {

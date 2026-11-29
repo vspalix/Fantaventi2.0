@@ -150,6 +150,19 @@ export async function alertAppError(input: { where: string; detail: string; repe
   return sendTelegramMessage(lines.join("\n"));
 }
 
+/** La classifica salvata di una lega non coincide con il calcolo delle schermate. */
+export async function alertStandingsMismatch(league: string, differences: string[], now = new Date()) {
+  const lines = [
+    "<b>Fantaventi — classifica salvata diversa</b>",
+    `Lega: ${escapeHtml(league)}`,
+    `Quando: ${escapeHtml(romeStamp(now))} (ora di Roma)`,
+    ...differences.slice(0, 5).map((line) => `• ${escapeHtml(line)}`),
+  ];
+  if (differences.length > 5) lines.push(`…e altre ${differences.length - 5}.`);
+  lines.push("Le schermate non la usano ancora: nessun utente vede la differenza. La lega verrà ricalcolata.");
+  return sendTelegramMessage(lines.join("\n"));
+}
+
 export async function alertVoteSync(entry: SyncLogEntry, force: boolean, now = new Date(), detail?: SyncDetail) {
   try {
     const changed = detail ? detail.changed : null;

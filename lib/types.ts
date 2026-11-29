@@ -1,4 +1,4 @@
-import type { LineEvent } from "@/lib/lineups/compact-sheet";
+import type { LineMark } from "@/lib/lineups/compact-sheet";
 import type { LeagueRules } from "@/lib/league-rules";
 
 export type CheckpointSnapshot = {
@@ -128,6 +128,8 @@ export type SavedLineup = { lineup: LineupPick; savedAt: string | null };
 export type ScoringChoice = { fromMatchday: number; changed: string[] };
 
 export type OpponentLineup = {
+  /** Leghe grandi: titolari, panchina e voti si chiedono a parte, una squadra alla volta. */
+  deferred?: boolean;
   fantasyTeamId: string;
   teamName: string;
   displayName: string;
@@ -194,8 +196,10 @@ export type LivePlayerRow = {
   formula: string | null;
   /** Il voto della sua squadra non è ancora arrivato: non è un «senza voto». */
   waiting: boolean;
+  /** Partita rinviata o sospesa. */
+  held: boolean;
   /** Bonus e malus presi finora, per le icone. */
-  events: { kind: LineEvent; count: number }[];
+  events: LineMark[];
 };
 
 export type LiveLineupSheet = {
@@ -261,6 +265,8 @@ export type LeagueHubData = {
   lineupOrigin: LineupOrigin;
   carriedFromMatchday: number | null;
   opponents: OpponentLineup[];
+  /** Solo quando le formazioni sono a richiesta: vero se nessun titolare ha ancora un voto. */
+  awaiting?: boolean;
   squads: LeagueSquad[];
   partial: PartialStanding[];
   liveSheet: LiveLineupSheet | null;

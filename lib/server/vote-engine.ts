@@ -3,9 +3,9 @@
 import { votesForClubs, type FantacalcioFixtureScore, type FantacalcioPlayerVote } from "@/lib/server/fantacalcio-live";
 import {
   AUTO_CALC_FROM_GAMEWEEK,
-  isHeld,
   needsAlert,
   planVoteClock,
+  allPlayedFinished,
   playableMatches,
   readyToCalculate,
   voteTasks,
@@ -54,7 +54,6 @@ export type ClockDeps = {
   writeProjection(week: ClockWeek, votes: FantacalcioPlayerVote[]): Promise<void>;
   /** Scrive i voti ufficiali di una partita completa e la segna finita. Restituisce le righe riconosciute. */
   writeOfficial(week: ClockWeek, match: ClockMatch, page: VotePage, sink: ChangeSink): Promise<number>;
-  releaseHold(match: ClockMatch): Promise<void>;
   refreshProvisional(week: ClockWeek): Promise<void>;
   calculate(week: ClockWeek, rewrite: boolean): Promise<{ scored: boolean; reason?: string }>;
   refreshCalendar(): Promise<{ changed: number; warnings: string[] }>;
@@ -63,9 +62,34 @@ export type ClockDeps = {
   reportVotes(report: VoteReport): Promise<void>;
   /** Giornata calcolata: si manda sempre. Non lancia errori. */
   reportScored(gameweek: number, rewrite: boolean): Promise<void>;
+  /** I premi in bacheca di ogni lega, per la giornata appena calcolata. Non lancia errori. */
+  awardPrizes(week: ClockWeek): Promise<void>;
+  /** Avvisi ai giocatori sui voti appena salvati durante il turno. Non lancia errori. */
+  alertPlayers(week: ClockWeek, votes: FantacalcioPlayerVote[]): Promise<void>;
 };
 
 export type CycleReport = MatchVoteSyncResult & { reads: string[]; calendarChanged: number };
+
+/** Oltre questo tempo dal calcio d'inizio un bonus non è più una notizia. */
+export const ALERT_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+type FreshVotes = { week: ClockWeek; votes: FantacalcioPlayerVote[] };
+
+/** I voti delle partite giocate da poco: solo questi fanno partire gli avvisi. */
+function freshVotes(page: VotePage, week: ClockWeek, now: number): FreshVotes {
+  const recent = playableMatches(week).filter((match) => {
+    const age = now - new Date(match.kickoffAt).getTime();
+    return age >= 0 && age <= ALERT_WINDOW_MS;
+  });
+  return { week, votes: recent.flatMap((match) => votesForClubs(page.votes, match.home, match.away)) };
+}
+
+/** Per ultimi, così letture, avvisi su Telegram e calcolo non aspettano le notifiche. */
+async function alertFresh(deps: ClockDeps, fresh: FreshVotes[]) {
+  for (const item of fresh) {
+    if (item.votes.length > 0) await deps.alertPlayers(item.week, item.votes);
+  }
+}
 
 const LABEL: Record<ReadTask["kind"], string> = {
   halftime: "fine primo tempo",
@@ -130,12 +154,6 @@ async function writeCompleteMatches(deps: ClockDeps, week: ClockWeek, page: Vote
       continue;
     }
     match.status = "finished";
-    if (isHeld(match)) {
-      await deps.releaseHold(match);
-      match.postponed = false;
-      match.holdStatus = "none";
-      match.holdKickoffAt = null;
-    }
     report.synced.push({ gameweekNumber: week.number, matchId: match.id, players: written });
   }
   report.audited.push(week.number);
@@ -166,6 +184,7 @@ async function calculateWeek(deps: ClockDeps, week: ClockWeek, rewrite: boolean,
       week.status = "scored";
       report.scored.push(week.number);
       await deps.reportScored(week.number, rewrite);
+      await deps.awardPrizes(week);
       return null;
     }
     const reason = outcome.reason ?? "Calcolo non eseguito.";
@@ -176,13 +195,6 @@ async function calculateWeek(deps: ClockDeps, week: ClockWeek, rewrite: boolean,
     report.errors.push({ gameweekNumber: week.number, matchId: null, message: reason });
     return reason;
   }
-}
-
-/** Dopo la scrittura dei voti ufficiali: ricalcolo di una giornata già calcolata (recuperi). */
-async function rescoreRecovery(deps: ClockDeps, week: ClockWeek, report: CycleReport) {
-  if (week.status !== "scored" || !week.matches.every((match) => match.status === "finished")) return;
-  const reason = await calculateWeek(deps, week, true, report);
-  if (reason) await deps.notify(`Giornata ${week.number}: ricalcolo non riuscito. ${reason}`);
 }
 
 function startedUnlocked(week: ClockWeek, now: number) {
@@ -197,6 +209,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
   let plan = firstPlan;
   const reads: ReadRow[] = [...snapshot.reads];
   const attempted: ReadTask[] = [];
+  const fresh: FreshVotes[] = [];
 
   async function claim(target: ClaimTarget, attempt: number) {
     if (!await deps.claim(target, attempt, now)) return false;
@@ -262,19 +275,10 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
         await reportOfficial(deps, week, page, report, LABEL.morning, projected);
         await finish(morning, missing.length > 0 ? "not_ready" : "ok", missing.join("; "));
         done.add(morning.key);
-        if (missing.length === 0) {
-          await rescoreRecovery(deps, week, report);
-          const held = week.matches.filter((match) => match.status !== "finished");
-          if (week.status !== "scored" && week.number >= AUTO_CALC_FROM_GAMEWEEK && held.length > 0) {
-            await alertOnce(
-              { key: `wait:${week.id}`, weekId: week.id, kind: "calc" },
-              `Giornata ${week.number}: non calcolata, manca ${held.map(labelOf).join(", ")}. Si calcola dopo il recupero.`,
-            );
-          }
-        }
       } else if (page.votes.length > 0 && week.status !== "scored") {
         await deps.writeProjection(week, page.votes);
         report.projected.push(week.number);
+        fresh.push(freshVotes(page, week, now));
         for (const task of claimed) {
           const read = week.matches.filter((match) => task.matchIds.includes(match.id));
           await deps.reportVotes({ gameweek: week.number, label: LABEL[task.kind], matches: reportMatches(page, read, () => false) });
@@ -315,6 +319,8 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
     if (reason) await alertOnce({ key: `calc:${week.id}`, weekId: week.id, kind: "calc" }, `Giornata ${week.number}: calcolo non riuscito. ${reason}`);
   }
 
+  // 5. Bonus e sorpassi, solo per le letture durante il turno: la mattina dopo non avvisa nessuno.
+  await alertFresh(deps, fresh);
   return report;
 }
 
@@ -324,6 +330,7 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
  */
 export async function runManualRead(deps: ClockDeps, now: number): Promise<CycleReport> {
   const report = emptyReport();
+  const fresh: FreshVotes[] = [];
   const snapshot = await deps.snapshot();
   for (const week of snapshot.weeks) {
     if (week.status === "final") continue;
@@ -343,6 +350,7 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
         if (page.votes.length > 0 && week.status !== "scored") {
           await deps.writeProjection(week, page.votes);
           report.projected.push(week.number);
+          fresh.push(freshVotes(page, week, now));
           await deps.reportVotes({ gameweek: week.number, label: "lettura manuale", matches: reportMatches(page, started, () => false) });
         }
         continue;
@@ -352,13 +360,13 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
       if (projected) await deps.writeProjection(week, page.votes);
       await reportOfficial(deps, week, page, report, "lettura manuale", projected);
       if (missing.length > 0) continue;
-      await rescoreRecovery(deps, week, report);
-      if (week.status !== "scored" && week.number >= AUTO_CALC_FROM_GAMEWEEK && week.matches.every((match) => match.status === "finished")) {
+      if (week.status !== "scored" && week.number >= AUTO_CALC_FROM_GAMEWEEK && allPlayedFinished(week)) {
         await calculateWeek(deps, week, false, report);
       }
     } catch (error) {
       report.errors.push({ gameweekNumber: week.number, matchId: null, message: text(error) });
     }
   }
+  await alertFresh(deps, fresh);
   return report;
 }

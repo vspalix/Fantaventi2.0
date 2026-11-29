@@ -6,6 +6,7 @@ import { assertServiceEnv } from "@/lib/server/catalog";
 import { requireSuperAdmin } from "@/lib/server/platform-role";
 import { errorMessage } from "@/lib/server/session";
 import { runLineupReminderSafely } from "@/lib/server/lineup-reminder";
+import { refreshSavedStandingsSafely } from "@/lib/server/saved-standings";
 import { alertVoteSync } from "@/lib/server/telegram-alert";
 import { writeSyncLog, type SyncLogEntry } from "@/lib/server/system-settings";
 import { prepareVoteClock, runPlannedReads, syncDueMatchVotes } from "@/lib/server/sync-match-votes";
@@ -15,6 +16,9 @@ import { meter } from "@/lib/server/telemetry";
 
 // Le letture continuano dopo la risposta: la sveglia esterna aspetta al massimo 30 secondi.
 export const maxDuration = 60;
+
+/** Le classifiche salvate usano il tempo che resta, lasciando un margine prima del limite. */
+const STANDINGS_UNTIL_MS = 40_000;
 
 function cronAuthorized(request: Request) {
   const internal = request.headers.get("x-fantaventi-job") ?? "";
@@ -78,6 +82,7 @@ async function finished(report: CycleReport, triggerSource: SyncLogEntry["trigge
 
 async function run(request: Request) {
   const force = await requestedForce(request);
+  const standingsUntil = Date.now() + STANDINGS_UNTIL_MS;
   try {
     if (!(await authorized(request))) {
       return NextResponse.json({ error: "Cron non autorizzato." }, { status: 401, headers: { [DELIVERY_HEADER]: deliveryState() } });
@@ -101,8 +106,11 @@ async function run(request: Request) {
     // Fuori dai momenti previsti: una sola lettura, nessuna scrittura, nessun contatto con le fonti.
     const { snapshot, plan } = await prepareVoteClock(now);
     if (planIsEmpty(plan)) {
-      // Il promemoria delle formazioni usa la stessa sveglia e parte dopo la risposta.
-      after(() => runLineupReminderSafely(now.getTime()));
+      // Promemoria delle formazioni e classifiche salvate usano la stessa sveglia, dopo la risposta.
+      after(async () => {
+        await runLineupReminderSafely(now.getTime());
+        await refreshSavedStandingsSafely(standingsUntil);
+      });
       return NextResponse.json({ skipped: true, reason: snapshot.auto ? "Niente da fare adesso." : "Sincronizzazione automatica disattivata." });
     }
     after(async () => {
@@ -117,6 +125,7 @@ async function run(request: Request) {
       } catch (error) {
         await failed(error, "cron");
       }
+      await refreshSavedStandingsSafely(standingsUntil);
     });
     return NextResponse.json({
       accepted: true,

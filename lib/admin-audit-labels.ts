@@ -13,6 +13,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "league.admin_revoke": "Revoca di un admin di lega",
   "league.code": "Cambio del codice invito",
   "league.undo": "Annullamento di un intervento su una lega",
+  "league.points": "Correzione di un punteggio",
+  "league.lineup": "Formazione inserita dall'admin",
   "user.delete": "Eliminazione di un account",
   "user.role": "Cambio ruolo di piattaforma",
   "live.force": "Sync e ricalcolo forzati della giornata corrente",

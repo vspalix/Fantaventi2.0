@@ -111,6 +111,7 @@ function BonusBar({ bonuses }: { bonuses: LineBonuses }) {
       <span>Fair Play<strong>{signed(bonuses.fairPlay)}</strong></span>
       <span>Bonus capitano<strong>{signed(bonuses.captain)}</strong></span>
       <span>Modificatore difesa<strong>{bonuses.defenseOn ? signed(bonuses.defense) : "Spento"}</strong></span>
+      {bonuses.correction ? <span>Correzione admin<strong>{signed(bonuses.correction)}</strong></span> : null}
     </div>
   );
 }

@@ -1,15 +1,19 @@
-// Area superadmin, «Leghe»: stato delle leghe e interventi su una sola lega, con annullamento.
+// Area superadmin, «Leghe»: stato delle leghe e interventi su una sola lega (admin, squadre, codice,
+// correzioni di punteggio, formazioni inserite), tutti con annullamento.
 // Finto Supabase in memoria: nessun database vero, nessuna rete.
 import { FakeSupabase, type Row, type Tables } from "./fake-supabase";
 import {
   interventionList,
   leagueAdvice,
+  correctionWeeks,
   leagueMatches,
   leagueStatus,
+  lineupWeeks,
   teamPill,
   type DirectoryLeague,
   type LeagueWeek,
 } from "../lib/admin-leagues";
+import { adjustmentIssue, adjustmentOf, applyAdjustments, parsePointAdjustments } from "../lib/point-adjustments";
 
 const NOW = Date.parse("2026-11-29T10:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
@@ -18,6 +22,7 @@ const from = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString(
 const SEASON = "season-open";
 const BOSS = "user-boss";
 const STARTERS = ["GK1", "DEF1", "DEF2", "DEF3", "DEF4", "MID1", "MID2", "MID3", "FWD1", "FWD2", "FWD3"];
+const RESERVES = ["GK2", "DEF5", "DEF6", "MID4", "MID5", "MID6", "FWD4", "FWD5", "FWD6"];
 
 function seed(): Tables {
   const league = (id: string, name: string, code: string, extra: Row = {}) => ({
@@ -51,22 +56,28 @@ function seed(): Tables {
     league_delegates: [],
     admin_audit_logs: [],
     players: [], player_registrations: [], roster_stints: [], player_gameweek_stats: [], real_matches: [], team_gameweek_scores: [],
+    lineup_player_scores: [], season_clubs: [{ season_id: SEASON, club_id: "club-x" }], clubs: [{ id: "club-x", code: "XXX" }], club_translations: [],
     lineups: [
       { id: "lineup-anna-2", fantasy_team_id: "team-anna", gameweek_id: "gw-2", origin: "user", saved_at: from(-3) },
       { id: "lineup-anna-1", fantasy_team_id: "team-anna", gameweek_id: "gw-1", origin: "user", saved_at: from(-201) },
     ],
     lineup_slots: [],
   };
-  STARTERS.forEach((short, order) => {
-    const id = `anna-${short}`;
-    tables.players.push({ id, full_name: id });
-    tables.player_registrations.push({ id: `reg-${id}`, player_id: id, season_id: SEASON, role: short.slice(0, -1), club_id: "club-x", effective_from_gameweek: 1, effective_to_gameweek: null });
-    tables.lineup_slots.push({ lineup_id: "lineup-anna-1", player_id: id, is_captain: false, is_vice_captain: false, is_starter: true, slot_order: order + 1 });
-    tables.player_gameweek_stats.push({
-      id: `stat-${id}`, gameweek_id: "gw-1", player_id: id, voto: 6,
-      goals: 0, assists: 0, yellow_cards: 0, red_cards: 0, penalties_scored: 0, penalties_missed: 0, penalties_saved: 0, own_goals: 0, goals_conceded: 0, postponed: false,
+  // Rosa di venti per Anna e Bruno; Anna ha schierato i primi undici, tutti da 6.
+  for (const key of ["anna", "bruno"]) {
+    [...STARTERS, ...RESERVES].forEach((short, order) => {
+      const id = `${key}-${short}`;
+      tables.players.push({ id, full_name: id });
+      tables.player_registrations.push({ id: `reg-${id}`, player_id: id, season_id: SEASON, role: short.slice(0, -1), club_id: "club-x", effective_from_gameweek: 1, effective_to_gameweek: null });
+      tables.roster_stints.push({ id: `stint-${id}`, fantasy_team_id: `team-${key}`, player_id: id, active_from_gameweek: 1, active_until_gameweek: null });
+      if (key === "anna" && order >= STARTERS.length) return;
+      if (key === "anna") tables.lineup_slots.push({ lineup_id: "lineup-anna-1", player_id: id, is_captain: false, is_vice_captain: false, is_starter: true, slot_order: order + 1 });
+      tables.player_gameweek_stats.push({
+        id: `stat-${id}`, gameweek_id: "gw-1", player_id: id, voto: 6,
+        goals: 0, assists: 0, yellow_cards: 0, red_cards: 0, penalties_scored: 0, penalties_missed: 0, penalties_saved: 0, own_goals: 0, goals_conceded: 0, postponed: false,
+      });
     });
-  });
+  }
   return tables;
 }
 
@@ -123,10 +134,22 @@ export async function runAdminLeagueChecks() {
       { id: "1", action: "league.code", createdAt: "", adminName: "capo", detail: { from: "AAA", to: "BBB" } },
       { id: "0", action: "league.rules", createdAt: "", adminName: "capo", detail: {} },
     ],
-    { joinCode: "CCC", delegateIds: [], memberTeamIds: [], memberUserIds: [] },
+    { joinCode: "CCC", delegateIds: [], memberTeamIds: [], memberUserIds: [], adjustmentIds: [], lineups: {} },
   );
   const marks = history.map((entry) => `${entry.id}:${entry.undone ? "annullato" : entry.undoable ? "annullabile" : "fisso"}`).join("|");
   check("Interventi: si annulla solo l'ultimo stato, gli annullamenti non fanno riga", marks === "2:annullabile|1:annullato|0:fisso", marks);
+
+  const weeks = [week("final", -400), week("scored", -200), week("locked", -5), week("open", -1), week("open", 30)].map((item, index) => ({ ...item, number: index + 1 }));
+  const fill = lineupWeeks(weeks, NOW).map((item) => item.number).join();
+  const fix = correctionWeeks(weeks).map((item) => item.number).join();
+  check("Giornate: formazione dopo la chiusura e non definitiva, correzione solo se calcolata", fill === "4,3,2" && fix === "2,1", `${fill} / ${fix}`);
+  const list = parsePointAdjustments([{ id: "a", teamId: "t", matchday: 1, points: 1.5, reason: "x" }, { id: "b", teamId: "t", matchday: 1, points: -0.5, reason: "y" }, { id: "c", teamId: "t", matchday: 2, points: 3, reason: "z" }, { id: "d", teamId: "t", matchday: 1, points: 0 }, null]);
+  const summed = adjustmentOf(list, "t", 1);
+  check("Correzioni: si sommano per squadra e giornata", list.length === 3 && summed.points === 1 && summed.reason === "x · y", JSON.stringify(summed));
+  const counted = applyAdjustments(new Map([["t:w1", 66]]), list, [{ id: "w1", number: 1 }, { id: "w2", number: 2 }]);
+  check("Correzioni: chi non ha punti resta senza", counted.get("t:w1") === 67 && counted.size === 1, JSON.stringify([...counted]));
+  const issues = [adjustmentIssue(0, "motivo"), adjustmentIssue(0.3, "motivo"), adjustmentIssue(60, "motivo"), adjustmentIssue(1, " a "), adjustmentIssue(-1.5, "motivo")].map(Boolean).join();
+  check("Correzioni: mezzo punto alla volta e motivo obbligatorio", issues === "true,true,true,true,false", issues);
 
   // --- Con il finto database
   const fake = new FakeSupabase(seed());
@@ -136,7 +159,7 @@ export async function runAdminLeagueChecks() {
   for (const name of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"]) delete process.env[name];
 
   try {
-    const { loadLeagueDirectory, loadLeaguePage, loadLeagueWeekPoints, runLeagueAction, searchLeaguesByPeople } = await import("../lib/server/admin-leagues");
+    const { loadLeagueDirectory, loadLeaguePage, loadLeagueWeekPoints, loadLineupDraft, runLeagueAction, searchLeaguesByPeople } = await import("../lib/server/admin-leagues");
     const members = (leagueId: string) => fake.tables.private_league_members.filter((item) => item.private_league_id === leagueId).map((item) => String(item.fantasy_team_id)).sort().join();
     const delegates = () => fake.tables.league_delegates.map((item) => `${item.league_id}:${item.user_id}`).sort().join();
     const code = (leagueId: string) => String(fake.tables.private_leagues.find((item) => item.id === leagueId)?.join_code);
@@ -217,9 +240,102 @@ export async function runAdminLeagueChecks() {
     await refused("Lega di prova: non si tocca da qui", runLeagueAction(BOSS, "league-lab", { type: "code" }), /Collaudo/);
     await refused("Intervento sconosciuto", runLeagueAction(BOSS, "league-bar", { type: "sblocca" } as never), /non riconosciuto/);
     check(
-      "Nessuna formazione o giornata è stata riaperta o modificata",
+      "Admin, squadre e codice non toccano formazioni, giornate o punteggi",
       !fake.writes().some((call) => ["lineups", "lineup_slots", "gameweeks", "team_gameweek_scores"].includes(call.table)),
     );
+
+    // --- Correzione del punteggio
+    const marked: string[] = [];
+    fake.rpc.mark_league_standings_stale = (args) => {
+      marked.push(...((args as { p_league_ids: string[] }).p_league_ids));
+      return null;
+    };
+    /** Quante volte la lega è stata segnata «da ricalcolare» da quando si è guardato l'ultima volta. */
+    const marks = () => {
+      const found = marked.splice(0);
+      return found.every((id) => id === "league-bar") ? found.length : -1;
+    };
+    const { loadScoreAudit, loadCompactSheets } = await import("../lib/server/score-audit");
+    const { updateLeague } = await import("../lib/server/leagues");
+    const totalOf = async (teamId: string) => (await loadLeagueWeekPoints("league-bar", "gw-1")).scores.find((score) => score.fantasyTeamId === teamId);
+    const settings = () => fake.tables.private_leagues.find((item) => item.id === "league-bar")!.settings as Record<string, unknown>;
+    const give = (teamId: string, gameweekId: string, value: number, reason = "Assist non conteggiato") => (
+      runLeagueAction(BOSS, "league-bar", { type: "points", fantasyTeamId: teamId, gameweekId, points: value, reason })
+    );
+    await refused("Correzione: solo giornate calcolate", give("team-anna", "gw-2", 1), /già calcolata/);
+    await refused("Correzione: solo squadre di questa lega", give("team-dario", "gw-1", 1), /non è nella lega/);
+    await refused("Correzione: serve il motivo", give("team-anna", "gw-1", 1, ""), /motivo/);
+    await refused("Correzione: serve un punteggio da correggere", give("team-carla-2", "gw-1", 1), /non ha un punteggio/);
+    await give("team-anna", "gw-1", 1.5);
+    check("Classifiche salvate: la correzione segna solo questa lega da ricalcolare", marks() === 1);
+    const fixed = await totalOf("team-anna");
+    check("Correzione: classifica e punteggi della lega la contano", fixed?.total === 68.5 && fixed.correction === 1.5, JSON.stringify(fixed));
+    check("Correzione: le altre impostazioni restano come erano", settings().defenseEnabled === false && settings().captainEnabled === false && Object.keys(settings()).sort().join() === "captainEnabled,defenseEnabled,pointAdjustments", Object.keys(settings()).join());
+    const audit = await loadScoreAudit(BOSS, "league-bar", "gw-1", "team-anna", "member");
+    check("Correzione: nel dettaglio squadra, con il motivo", audit.sum.total === 68.5 && audit.sum.correction === 1.5 && audit.sum.correctionNote === "Assist non conteggiato", JSON.stringify(audit.sum));
+    const sheet = (await loadCompactSheets(BOSS, "league-bar", "gw-1")).find((item) => item.fantasyTeamId === "team-anna");
+    check("Correzione: anche nelle schede compatte", sheet?.total === 68.5 && sheet.bonuses.correction === 1.5, JSON.stringify(sheet?.bonuses));
+    await updateLeague(BOSS, "league-bar", { rules: { visibility: "public", pointAdjustments: [] } });
+    check("Correzione: salvare le regole non la cancella", (await totalOf("team-anna"))?.total === 68.5);
+    await updateLeague(BOSS, "league-bar", { rules: { pointAdjustments: [{ id: "falsa", teamId: "team-anna", matchday: 1, points: 40, reason: "falsa" }] } });
+    check("Correzione: non si scrive dalle impostazioni di lega", (await totalOf("team-anna"))?.total === 68.5);
+    const correction = (await page()).interventions.find((entry) => entry.action === "league.points")!;
+    check("Correzione: nello storico, annullabile", correction.label === "Longobarda: +1,5 punti, G1 · Assist non conteggiato" && correction.undoable, correction.label);
+    await runLeagueAction(BOSS, "league-bar", { type: "undo", entryId: correction.id });
+    check("Annulla: il punteggio torna quello calcolato", (await totalOf("team-anna"))?.total === 67);
+    marks();
+
+    // --- Formazione inserita dall'admin
+    const lineupOf = (teamId: string, gameweekId: string) => fake.tables.lineups.find((item) => item.fantasy_team_id === teamId && item.gameweek_id === gameweekId);
+    const slotsOf = (teamId: string, gameweekId: string) => fake.tables.lineup_slots.filter((item) => item.lineup_id === lineupOf(teamId, gameweekId)?.id);
+    const stored = (teamId: string, gameweekId: string) => fake.tables.team_gameweek_scores.find((item) => item.fantasy_team_id === teamId && item.gameweek_id === gameweekId);
+    const file = (teamId: string, gameweekId: string, draft: { pick: { playerIds: string[]; benchIds: string[]; captainId: string | null; viceId: string | null } }) => (
+      runLeagueAction(BOSS, "league-bar", { type: "lineup", fantasyTeamId: teamId, gameweekId, ...draft.pick })
+    );
+    await refused("Formazione: a giornata aperta la salva il giocatore", loadLineupDraft("league-bar", "team-bruno", "gw-2"), /ancora aperta/);
+    await refused("Formazione: solo squadre di questa lega", loadLineupDraft("league-bar", "team-dario", "gw-1"), /non è nella lega/);
+    const draft = await loadLineupDraft("league-bar", "team-bruno", "gw-1");
+    check("Formazione: senza precedenti parte da una proposta completa", draft.source === "auto" && draft.pick.playerIds.length === 11 && draft.pick.benchIds.length === 9, JSON.stringify([draft.source, draft.pick.playerIds.length, draft.pick.benchIds.length]));
+    await refused("Formazione: stesse regole del giocatore", file("team-bruno", "gw-1", { pick: { ...draft.pick, playerIds: draft.pick.playerIds.slice(1), benchIds: [...draft.pick.benchIds, draft.pick.playerIds[0]] } }), /11 titolari|capitano/);
+    await file("team-bruno", "gw-1", draft);
+    check("Classifiche salvate: anche una formazione inserita", marks() === 1);
+    check("Formazione: salvata come consegnata, venti calciatori", lineupOf("team-bruno", "gw-1")?.origin === "user" && slotsOf("team-bruno", "gw-1").length === 20, String(slotsOf("team-bruno", "gw-1").length));
+    check("Formazione: a giornata calcolata il punteggio salvato si rifà, solo per quella squadra", Boolean(stored("team-bruno", "gw-1")) && fake.tables.team_gameweek_scores.length === 1, String(fake.tables.team_gameweek_scores.length));
+    check("Formazione: conta in classifica", ((await totalOf("team-bruno"))?.total ?? 0) > 0);
+    const entered = (await page()).interventions.find((entry) => entry.action === "league.lineup")!;
+    check("Formazione: nello storico, annullabile", entered.label === "Formazione inserita: Atletico Divano, G1" && entered.undoable, entered.label);
+
+    // La giornata dopo, chiusa ma non calcolata: si parte da quella precedente.
+    fake.tables.gameweeks.find((item) => item.id === "gw-2")!.deadline_at = from(-1);
+    const next = await loadLineupDraft("league-bar", "team-bruno", "gw-2");
+    check("Formazione: parte da quella della giornata prima", next.source === "previous" && next.sourceMatchday === 1 && next.pick.captainId === draft.pick.captainId, JSON.stringify([next.source, next.sourceMatchday]));
+    await file("team-bruno", "gw-2", next);
+    check("Formazione: a giornata non calcolata niente punteggi salvati", Boolean(lineupOf("team-bruno", "gw-2")) && !stored("team-bruno", "gw-2"));
+
+    await runLeagueAction(BOSS, "league-bar", { type: "undo", entryId: entered.id });
+    check("Classifiche salvate: anche annullandola", marks() >= 1);
+    check("Annulla: senza formazione torna quella d'ufficio, come se non avesse consegnato", lineupOf("team-bruno", "gw-1")?.origin === "office", String(lineupOf("team-bruno", "gw-1")?.origin));
+
+    // Sostituire una formazione esistente e tornare indietro.
+    const mine = await loadLineupDraft("league-bar", "team-anna", "gw-1");
+    check("Formazione: parte da quella già salvata", mine.source === "saved" && mine.pick.playerIds.length === 11 && mine.pick.benchIds.length === 9, mine.source);
+    await file("team-anna", "gw-1", mine);
+    check("Formazione: sostituita senza doppioni", fake.tables.lineups.filter((item) => item.fantasy_team_id === "team-anna" && item.gameweek_id === "gw-1").length === 1 && slotsOf("team-anna", "gw-1").length === 20);
+    const replaced = (await page()).interventions.find((entry) => entry.action === "league.lineup" && entry.detail.fantasyTeamId === "team-anna")!;
+    // Cambiata dopo da qualcun altro: non si annulla più.
+    const captainSlot = slotsOf("team-anna", "gw-1").find((slot) => slot.is_captain)!;
+    captainSlot.is_captain = false;
+    await refused("Annulla: non se la formazione è cambiata dopo", runLeagueAction(BOSS, "league-bar", { type: "undo", entryId: replaced.id }), /cose sono cambiate/);
+    captainSlot.is_captain = true;
+    await runLeagueAction(BOSS, "league-bar", { type: "undo", entryId: replaced.id });
+    check("Annulla: torna la formazione di prima", slotsOf("team-anna", "gw-1").length === 11 && !slotsOf("team-anna", "gw-1").some((slot) => slot.is_captain), String(slotsOf("team-anna", "gw-1").length));
+
+    fake.tables.gameweeks.find((item) => item.id === "gw-1")!.status = "final";
+    await refused("Formazione: a giornata definitiva non si tocca", file("team-anna", "gw-1", mine), /definitiva/);
+    await give("team-anna", "gw-1", -1);
+    check("Correzione: vale anche sulle giornate definitive", (await totalOf("team-anna"))?.total === 66);
+    check("Le altre leghe non sono state toccate", code("league-uff") === "UFF12345" && members("league-uff") === "team-dario" && !fake.tables.team_gameweek_scores.some((item) => item.fantasy_team_id === "team-dario"));
+    check("Nessuna giornata è stata riaperta", !fake.writes().some((call) => call.table === "gameweeks"));
   } catch (error) {
     check("Prova completata", false, error instanceof Error ? error.message : String(error));
   } finally {

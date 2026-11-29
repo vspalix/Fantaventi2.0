@@ -22,6 +22,7 @@ export function MatchdayBreakdown({ audit }: { audit: ScoreAudit }) {
     ["Fair play", audit.sum.fairPlay],
     ["Difesa", audit.sum.defense],
     ["Posti vuoti", audit.sum.reserve],
+    ...(audit.sum.correction ? [["Correzione admin", audit.sum.correction] as const] : []),
   ] as const;
   return (
     <div className="stack">
@@ -79,7 +80,7 @@ export function MatchdayBreakdown({ audit }: { audit: ScoreAudit }) {
         </table>
         {audit.sum.storedTotal != null ? (
           <p>
-            Totale salvato: {points(audit.sum.storedTotal)}.
+            Totale salvato: {points(audit.sum.storedTotal)}{audit.sum.correction ? " (prima della correzione)" : ""}.
             {audit.sum.delta === 0 ? " Coincide con questo dettaglio." : ` Scarto ${signed(audit.sum.delta ?? 0)}.`}
           </p>
         ) : (

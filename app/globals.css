@@ -2512,6 +2512,23 @@ body:has(.sa-root) main.page { width: 100%; max-width: none; padding: 0 !importa
 .adl-action[data-danger="true"] { background: rgba(241, 154, 138, 0.08); border-color: rgba(241, 154, 138, 0.45); }
 .adl-action[data-danger="true"] strong { color: #f19a8a; }
 @media (prefers-reduced-motion: reduce) { .adl-sheet { animation: none; } }
+.adl-sheet .adl-search { width: 100%; min-height: 46px; margin: 0; padding: 0 14px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.14); background: #12110e; color: #f4efe4; font: inherit; font-size: 16px; }
+.adl-sheet .sa-skeleton { height: 120px; border-radius: 12px; background: #24211c; }
+.adl-step { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 8px; align-items: center; text-align: center; }
+.adl-step button { min-height: 56px; border-radius: 12px; border: 1px solid rgba(216, 182, 106, 0.5); background: transparent; color: #d8b66a; font: inherit; font-size: 28px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.adl-step b { font-size: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.db .adl-change { display: flex; justify-content: center; align-items: baseline; gap: 12px; color: #ada594; font-size: 15px; }
+.adl-change b { color: #f4efe4; font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.adl-sheet h3 { margin: 4px 0 0; }
+.adl-player { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 3px 0; }
+.adl-swap { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: 46px; padding: 0; border: 0; background: transparent; color: #f4efe4; font: inherit; text-align: left; }
+button.adl-swap { cursor: pointer; }
+.adl-swap .gd-teams strong, .adl-swap .gd-teams small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adl-swap-mark { color: #ada594; font-size: 16px; }
+.adl-arm { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 240, 210, 0.18); background: transparent; color: #ada594; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.adl-arm[aria-pressed="true"] { border-color: #d8b66a; background: #d8b66a; color: #1b1406; }
+.adl-arm:disabled { opacity: 0.3; cursor: default; }
+.adl-save { position: sticky; bottom: -20px; display: grid; gap: 6px; margin: 0 -16px; padding: 10px 16px 12px; background: #1a1815; border-top: 1px solid rgba(255, 240, 210, 0.10); }
 .db .vote-sheet { gap: 8px; }
 .db .vote-sheet .ghost { min-height: 38px; padding: 0 12px; font-size: 13px; }
 .db .vote-sheet .list .person { gap: 8px; padding-block: 6px; }

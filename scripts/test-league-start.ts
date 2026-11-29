@@ -24,11 +24,11 @@ export function runLeagueStartChecks() {
   check("Le giornate prima dell'inizio non contano", !inLeagueRange({ from: 13, to: 38 }, 12) && inLeagueRange({ from: 13, to: 38 }, 13));
 
   const hybrid = defaultPhases("hybrid", 13, 38);
-  check("Fasi dalla 13: regular 13-30 e coppa 31-38", same(hybrid.map((p) => [p.kind, p.fromMatchday, p.toMatchday]), [["regular", 13, 30], ["knockout", 31, 38]]));
+  check("Fasi dalla 13: regular 13-35 e coppa 36-38", same(hybrid.map((p) => [p.kind, p.fromMatchday, p.toMatchday]), [["regular", 13, 35], ["knockout", 36, 38]]));
   const late = defaultPhases("hybrid", 35, 38);
   check("Fasi con poche giornate: nessun buco e nessuna fase rovesciata", late.every((p) => p.fromMatchday <= p.toMatchday) && late[0].fromMatchday === 35 && late.at(-1)?.toMatchday === 38 && late[1]?.fromMatchday === late[0].toMatchday + 1);
   check("Una sola giornata: una sola fase", defaultPhases("hybrid", 38, 38).length === 1);
-  check("Senza giornate indicate restano 1-38", same(defaultPhases("hybrid").map((p) => [p.fromMatchday, p.toMatchday]), [[1, 30], [31, 38]]));
+  check("Senza giornate indicate restano 1-38", same(defaultPhases("hybrid").map((p) => [p.fromMatchday, p.toMatchday]), [[1, 35], [36, 38]]));
 
   const chosen = parseLeagueRules({
     ...DEFAULT_LEAGUE_RULES,
@@ -59,7 +59,7 @@ export function runLeagueStartChecks() {
   const unasked = Object.keys(DEFAULT_LEAGUE_RULES)
     .filter((key) => !automatic.includes(key) && !new RegExp(String.raw`change\(\{[^}]*\b${key}\b`).test(form));
   check("Creando una lega si chiede ogni opzione", unasked.length === 0, unasked.join(", "));
-  check("Creando una lega si scelgono nome, giornate e fasi", /setName\(/.test(form) && /changeRange\(value, pickedEnd\)/.test(form) && /changeRange\(pickedStart, value\)/.test(form) && /rules: \{ \.\.\.rules, phases \}/.test(form));
+  check("Creando una lega si scelgono nome, giornate e fasi", /setName\(/.test(form) && /changeRange\(value, pickedEnd\)/.test(form) && /changeRange\(pickedStart, value\)/.test(form) && /rules: \{ \.\.\.rules, cup, phases \}/.test(form));
   const onboarding = source("components/home/LeagueOnboarding.tsx");
   check("Dalla Home si crea solo con il modulo completo", onboarding.includes('href="/leghe?nuova=1"') && !/fetch\("\/api\/leagues",/.test(onboarding));
   const custom = parseLeagueRules({
@@ -68,13 +68,13 @@ export function runLeagueStartChecks() {
     bonusEnabled: Object.fromEntries(BONUS_FIELDS.map((field) => [field.key, false])),
     bonusMalus: Object.fromEntries(BONUS_FIELDS.map((field, index) => [field.key, index + 0.5])),
     exclusiveRosters: true, checkpoints: [{ afterMatchday: 20, changes: 2 }], postponement: "no_vote",
-    goalBands: [{ min: 60, goals: 1 }], phases: hybrid,
+    goalBands: [{ min: 60, goals: 1 }], phases: hybrid, cup: { qualifiers: 0, length: "two" },
   });
   const lost = (Object.keys(DEFAULT_LEAGUE_RULES) as (keyof typeof DEFAULT_LEAGUE_RULES)[])
     .filter((key) => !["ranking", "budget", "scoringHistory", "lateEntryKept", "pointAdjustments", "h2h"].includes(key) && same(custom[key], DEFAULT_LEAGUE_RULES[key]));
   check("Nessuna opzione scelta torna al valore di partenza", lost.length === 0, lost.join(", "));
 
-  check("La coppa parte dove scelto", scoringPhase(chosen, 31).kind === "knockout" && scoringPhase(chosen, 13).kind === "regular");
+  check("La coppa parte dove scelto", scoringPhase(chosen, 36).kind === "knockout" && scoringPhase(chosen, 13).kind === "regular");
 
   // Ingresso in corsa: A, B e C dalla giornata 1; D entra alla 3; E non ha mai schierato.
   const weeks = [1, 2, 3].map((number) => ({ id: `g${number}`, number }));

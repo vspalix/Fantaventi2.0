@@ -691,13 +691,14 @@ export async function runScoringEngineTestSuite(options: SuiteOptions = {}): Pro
     const direct = parseLeagueRules({ format: "h2h" });
     const classic = parseLeagueRules({ format: "classic" });
     const passed = weekScoreMode(hybrid, 10) === "sum"
-      && weekScoreMode(hybrid, 35) === "knockout"
+      && weekScoreMode(hybrid, 35) === "sum"
+      && weekScoreMode(hybrid, 36) === "knockout"
       && weekScoreMode(direct, 12) === "head_to_head"
       && weekScoreMode(classic, 12) === "sum";
     return {
       passed,
-      expected: "giornata 10 somma, giornata 35 coppa, h2h e classic invariati",
-      actual: `${weekScoreMode(hybrid, 10)} / ${weekScoreMode(hybrid, 35)}`,
+      expected: "giornate 10 e 35 somma, giornata 36 coppa, h2h e classic invariati",
+      actual: `${weekScoreMode(hybrid, 10)} / ${weekScoreMode(hybrid, 36)}`,
       delta: "0",
     };
   });

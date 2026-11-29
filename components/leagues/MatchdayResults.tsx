@@ -11,7 +11,8 @@ import { readableError } from "@/lib/feedback";
 import { fetchOpponent } from "@/components/leagues/fetch-opponent";
 import { LiveDetails } from "@/components/leagues/LiveDetails";
 import { H2hFixtures } from "@/components/leagues/H2hFixtures";
-import { hasHeadToHead } from "@/lib/league-rules";
+import { CupBracket } from "@/components/leagues/CupBracket";
+import { cupWindow, hasHeadToHead, inLeagueRange, isDirectCup } from "@/lib/league-rules";
 
 /** Quante squadre alla volta: la classifica resta veloce anche con tantissimi iscritti. */
 const PAGE = 50;
@@ -71,7 +72,13 @@ function fromSlots(opponent: OpponentLineup): { starters: CompactPlayer[]; bench
 /** La giornata chiesta da un link e se mostrare subito la propria formazione. */
 export type Arrival = { round: number; openMine: boolean };
 
-export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubData; arrival: Arrival | null; onArrived: () => void }) {
+export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
+  hub: LeagueHubData;
+  arrival: Arrival | null;
+  onArrived: () => void;
+  /** Apre tutto il tabellone della coppa. */
+  onCup: () => void;
+}) {
   const weeks = [...hub.gameweeks].sort((left, right) => left.number - right.number);
   const [week, setWeek] = useState<CalendarWeek | null>(null);
   const [pending, setPending] = useState(false);
@@ -97,6 +104,7 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
   // Nelle leghe grandi le schede degli altri non arrivano: il server dice se mancano i voti.
   const awaiting = week ? week.awaiting : hub.awaiting;
   const waiting = !scored && (awaiting ?? awaitingVotes(opponents.map((team) => team.sheet)));
+  const cup = cupWindow(hub.league.rules, { from: hub.league.startMatchday, to: hub.league.endMatchday });
   /** Formazioni chieste una alla volta, per le leghe grandi. */
   const [lineups, setLineups] = useState<Record<string, OpponentLineup | string>>({});
   // Prima dei voti nessuno ha ancora punti né posizione: gli zeri non sono una classifica.
@@ -117,6 +125,10 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
   const requested = useRef(wanted);
   const hubWeekId = useRef(hub.selectedGameweekId);
   const detailKey = (teamId: string) => `${gameweekId}:${teamId}`;
+  /** I punti provvisori della giornata in corso, per le sfide e la coppa. */
+  const livePoints = current && !scored && !waiting && current.id === hub.home.focusGameweekId && hub.home.phase === "live"
+    ? new Map(partial.flatMap((row) => (row.points == null ? [] : [[row.fantasyTeamId, row.points] as [string, number]])))
+    : null;
 
   async function loadDetail(teamId: string) {
     const key = detailKey(teamId);
@@ -321,13 +333,19 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
             </article>
           ) : null}
 
-          {current && hasHeadToHead(hub.league.rules) ? (
+          {current && cup && inLeagueRange(cup, current.number) ? (
+            <CupBracket
+              key={current.number}
+              leagueId={hub.league.id}
+              matchday={current.number}
+              live={livePoints ? { matchday: current.number, points: livePoints } : null}
+              onOpenAll={onCup}
+            />
+          ) : current && hasHeadToHead(hub.league.rules) ? (
             <H2hFixtures
               leagueId={hub.league.id}
               matchday={current.number}
-              live={!scored && !waiting && current.id === hub.home.focusGameweekId && hub.home.phase === "live"
-                ? new Map(partial.flatMap((row) => (row.points == null ? [] : [[row.fantasyTeamId, row.points] as [string, number]])))
-                : null}
+              live={livePoints}
               onMatchday={(number) => {
                 const target = weeks.find((item) => item.number === number);
                 if (target) void choose(target.id);
@@ -368,7 +386,7 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
             ) : null}
           </article>
           {hub.home.phase === "live" && current && current.id === hub.home.focusGameweekId
-            ? <LiveDetails leagueId={hub.league.id} gameweekId={current.id} />
+            ? <LiveDetails leagueId={hub.league.id} gameweekId={current.id} ranked={!isDirectCup(hub.league.rules)} />
             : null}
         </>
       )}

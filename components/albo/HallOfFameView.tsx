@@ -39,11 +39,20 @@ function who(leader: Leader) {
 }
 
 function League({ league }: { league: LeagueArchive }) {
-  const { bestWeek, roundWins, captain, defense, fairPlay } = league;
+  const { bestWeek, cup, roundWins, captain, defense, fairPlay } = league;
   return (
     <article className="card al-league">
       <h2>{league.leagueName}</h2>
-      {league.podium.length === 0 ? (
+      {cup?.winner ? (
+        <ul className="al-records">
+          <Record icon={<Cup />} label="Vincitore della coppa" who={cup.winner} value="" />
+          {cup.runnerUp ? <Record icon={<Cup />} label="Finalista" who={cup.runnerUp} value="" /> : null}
+        </ul>
+      ) : null}
+      {cup && !cup.direct ? <p className="al-empty">Il podio è quello della regular season.</p> : null}
+      {cup?.direct ? (
+        cup.winner ? null : <p className="al-empty">La coppa non ha avuto un vincitore.</p>
+      ) : league.podium.length === 0 ? (
         <p className="al-empty">Nessun punteggio ufficiale in questa lega.</p>
       ) : (
         // In pagina il primo sta al centro; in lettura l'ordine resta 1, 2, 3.

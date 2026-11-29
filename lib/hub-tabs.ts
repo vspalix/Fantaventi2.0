@@ -1,4 +1,4 @@
-const HUB_TABS = ["home", "live", "bacheca", "squadre", "formazione", "formazioni", "classifica", "risultati", "pagelle", "regolamento", "lega", "gestione"] as const;
+const HUB_TABS = ["home", "live", "bacheca", "squadre", "formazione", "formazioni", "classifica", "coppa", "risultati", "pagelle", "regolamento", "lega", "gestione"] as const;
 
 export type HubTab = (typeof HUB_TABS)[number];
 

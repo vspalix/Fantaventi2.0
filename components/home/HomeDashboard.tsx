@@ -73,11 +73,19 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
             <TeamSettings key={board.teamId} look={{ teamId: board.teamId, name: board.teamName, primary: board.teamPrimary, secondary: board.teamSecondary, logoUrl: board.teamLogoUrl }} />
           ) : null}
         </div>
-        <div className="stat-strip">
-          <div className="stat-cell stat-main"><strong>{place(focus.rank)}</strong><span>Posizione</span></div>
-          <div className="stat-cell"><strong>{points(focus.total)}</strong><span>Punti totali</span></div>
-          <div className="stat-cell"><strong>{focus.played}</strong><span>Giornate giocate</span></div>
-        </div>
+        {focus.knockout ? (
+          <div className="stat-strip">
+            <div className="stat-cell stat-main"><strong>{focus.knockout.status}</strong><span>La tua squadra</span></div>
+            <div className="stat-cell"><strong>{focus.knockout.turn}</strong><span>{focus.knockout.status === "In attesa" ? "Sorteggio" : "Turno"}</span></div>
+            <div className="stat-cell"><strong>{focus.knockout.teams}</strong><span>Squadre</span></div>
+          </div>
+        ) : (
+          <div className="stat-strip">
+            <div className="stat-cell stat-main"><strong>{place(focus.rank)}</strong><span>Posizione</span></div>
+            <div className="stat-cell"><strong>{points(focus.total)}</strong><span>Punti totali</span></div>
+            <div className="stat-cell"><strong>{focus.played}</strong><span>Giornate giocate</span></div>
+          </div>
+        )}
       </article>
 
       <CurrentRound
@@ -85,6 +93,7 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
         leagueId={focus.id}
         teamName={board.teamName}
         rival={focus.nextRival}
+        cup={focus.nextCup}
         liveRound={focus.liveRound}
         nextRound={focus.nextRound}
         deadlineAt={board.deadlineAt}

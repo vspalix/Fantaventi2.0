@@ -1,16 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTapGuard } from "@/components/useTapGuard";
 import {
   BONUS_FIELDS,
-  COMPETITION_FORMATS,
   defaultPhases,
-  type CompetitionFormat,
+  directCupPhases,
+  GAME_MODES,
+  gameModeOf,
+  hybridPhases,
+  isDirectCup,
+  type GameMode,
   type GoalBand,
   type LeaguePhase,
   type LeagueRules,
 } from "@/lib/league-rules";
+import { cupPlanDays, suggestedQualifiers, type CupSettings } from "@/lib/cup";
+import { CupPlanner } from "@/components/leagues/CupPlanner";
 import { scoringHistoryLines } from "@/lib/scoring-history";
 import { BusyLabel } from "@/components/BusyLabel";
 import { useShown } from "@/components/ShowMore";
@@ -46,7 +52,40 @@ export function LeagueAdminPanel({
   const [rules, setRules] = useState<LeagueRules>(league.rules);
   const [confirm, setConfirm] = useState<null | { kind: "remove" | "grant" | "revoke"; id: string; label: string }>(null);
   const taps = useTapGuard();
-  const format = COMPETITION_FORMATS.find((item) => item.id === rules.format) ?? COMPETITION_FORMATS[0];
+  const mode = gameModeOf(rules);
+  const format = GAME_MODES.find((item) => item.id === mode) ?? GAME_MODES[0];
+  const lastMatchday = league.roundCount > 0 ? league.roundCount : 38;
+  const [expected, setExpected] = useState(() => Math.max(2, league.participants.length, league.rules.maxMembers ?? 0));
+  /** A coppa iniziata formato, giornate e tabellone non si toccano. */
+  const [cupLocked, setCupLocked] = useState(false);
+  useEffect(() => {
+    if (league.rules.format !== "hybrid") return;
+    let cancelled = false;
+    // Se non si riesce a chiedere, ci pensa il server a rifiutare le modifiche.
+    void fetch(`/api/leagues/${league.id}/cup`)
+      .then(async (response) => (response.ok ? await response.json() as { locked?: boolean } : null))
+      .then((body) => { if (!cancelled && body?.locked) setCupLocked(true); })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [league.id, league.rules.format]);
+
+  const hybrid = rules.format === "hybrid";
+  const direct = isDirectCup(rules);
+  const seats = rules.enrollment === "closed";
+  /** Le squadre su cui si disegna il tabellone: i posti, oppure quelle previste. */
+  const planned = seats ? rules.maxMembers ?? expected : expected;
+  const regularFormat = rules.phases.find((phase) => phase.kind === "regular")?.format ?? "classic";
+  const knockout = rules.phases.find((phase) => phase.kind === "knockout");
+  /** Le fasi come si vedono e si salvano: la coppa finisce sempre con l'ultima giornata. */
+  const phases = direct
+    ? directCupPhases(rules.cup, startMatchday, planned, lastMatchday)
+    : hybrid
+      ? hybridPhases(regularFormat, startMatchday, endMatchday, knockout ? knockout.toMatchday - knockout.fromMatchday + 1 : cupPlanDays(rules.cup, planned))
+      : rules.phases;
+  /** Nell'eliminazione diretta l'ultima giornata segue il tabellone. */
+  const finish = direct ? (cupLocked ? league.endMatchday : phases[0].toMatchday) : endMatchday;
 
   function ask(kind: "remove" | "grant" | "revoke", id: string, label: string) {
     setConfirm({ kind, id, label });
@@ -61,13 +100,45 @@ export function LeagueAdminPanel({
     if (next.kind === "revoke") void onRevoke(next.id);
   }
 
-  function setFormat(value: CompetitionFormat) {
-    setRules((current) => ({
-      ...current,
-      format: value,
-      ranking: value === "h2h" ? "head_to_head" : "sum",
-      phases: value === current.format ? current.phases : defaultPhases(value, startMatchday, endMatchday),
-    }));
+  function setMode(value: GameMode) {
+    const savedMode = gameModeOf(league.rules);
+    // Lasciando l'eliminazione diretta la lega torna a durare fino in fondo al campionato.
+    const end = direct && value !== "knockout" ? (savedMode === "knockout" ? lastMatchday : league.endMatchday) : endMatchday;
+    if (end !== endMatchday) setEndMatchday(end);
+    setRules((current) => {
+      const wanted = value === "knockout" ? "hybrid" : value;
+      const next = { ...current, format: wanted, ranking: wanted === "h2h" ? "head_to_head" as const : "sum" as const };
+      // Tornando alla modalità salvata tornano le sue fasi.
+      if (value === savedMode) return { ...next, phases: league.rules.phases, cup: league.rules.cup };
+      if (value === "knockout") return { ...next, cup: { ...current.cup, qualifiers: 0 }, phases: directCupPhases(current.cup, startMatchday, planned, lastMatchday) };
+      if (value !== "hybrid") return { ...next, phases: defaultPhases(value, startMatchday, end) };
+      const cup = { ...current.cup, qualifiers: suggestedQualifiers(planned) };
+      return { ...next, cup, phases: hybridPhases(current.format === "h2h" ? "h2h" : "classic", startMatchday, end, cupPlanDays(cup, planned)) };
+    });
+  }
+
+  /** Cambiando il tabellone si riservano le giornate che gli servono. */
+  function setCup(patch: Partial<CupSettings>, teams = planned) {
+    setRules((current) => {
+      const cup = { ...current.cup, ...patch };
+      return {
+        ...current,
+        cup,
+        phases: direct
+          ? directCupPhases(cup, startMatchday, teams, lastMatchday)
+          : hybridPhases(regularFormat, startMatchday, endMatchday, cupPlanDays(cup, teams)),
+      };
+    });
+  }
+
+  function setTeams(teams: number) {
+    setExpected(teams);
+    if (seats) setRules((current) => ({ ...current, maxMembers: teams }));
+    if (!direct && rules.cup.qualifiers === 0) setCup({}, teams);
+  }
+
+  function setRegular(value: LeaguePhase["format"]) {
+    setRules((current) => ({ ...current, phases: phases.map((phase) => (phase.kind === "regular" ? { ...phase, format: value } : phase)) }));
   }
 
   function setEnrollment(enrollment: LeagueRules["enrollment"]) {
@@ -75,13 +146,6 @@ export function LeagueAdminPanel({
       ...current,
       enrollment,
       maxMembers: enrollment === "closed" ? current.maxMembers ?? Math.max(8, league.participants.length) : null,
-    }));
-  }
-
-  function setPhase(index: number, patch: Partial<LeaguePhase>) {
-    setRules((current) => ({
-      ...current,
-      phases: current.phases.map((phase, phaseIndex) => phaseIndex === index ? { ...phase, ...patch } : phase),
     }));
   }
 
@@ -169,7 +233,7 @@ export function LeagueAdminPanel({
         ) : null}
       </section>
 
-      <form id="league-rules-form" className="card stack" data-pending={pending} onSubmit={(event) => { event.preventDefault(); if (taps.locked) return; void onSave({ name, startMatchday, endMatchday, rules }); }}>
+      <form id="league-rules-form" className="card stack" data-pending={pending} onSubmit={(event) => { event.preventDefault(); if (taps.locked) return; void onSave({ name, startMatchday, endMatchday: finish, rules: { ...rules, phases } }); }}>
         <h2>Formato e calcolo</h2>
         <label>
           Nome della lega
@@ -178,22 +242,40 @@ export function LeagueAdminPanel({
         <div className="row">
           <label>
             Dalla giornata
-            <input type="number" min={1} value={startMatchday} onChange={(event) => setStartMatchday(Number(event.target.value))} />
+            <input type="number" min={1} value={startMatchday} disabled={cupLocked} onChange={(event) => setStartMatchday(Number(event.target.value))} />
           </label>
           <label>
             Alla giornata
-            <input type="number" min={1} value={endMatchday} onChange={(event) => setEndMatchday(Number(event.target.value))} />
+            <input type="number" min={1} value={finish} disabled={cupLocked || direct} onChange={(event) => setEndMatchday(Number(event.target.value))} />
           </label>
         </div>
         <label>
           Modalità di gioco
-          <select value={rules.format} onChange={(event) => setFormat(event.target.value as CompetitionFormat)}>
-            {COMPETITION_FORMATS.map((item) => (
+          <select value={mode} disabled={cupLocked} onChange={(event) => setMode(event.target.value as GameMode)}>
+            {GAME_MODES.map((item) => (
               <option key={item.id} value={item.id}>{item.label}</option>
             ))}
           </select>
         </label>
         <p className="small muted">{format.detail}</p>
+        {direct ? <p className="small muted">L&apos;ultima giornata segue la finale: si sposta con il numero di squadre iscritte.</p> : null}
+        {hybrid ? (
+          <div className="stack">
+            <h3>Coppa</h3>
+            {cupLocked ? <p className="banner">La coppa è già iniziata: formato, giornate e tabellone non si cambiano più.</p> : null}
+            <CupPlanner
+              cup={rules.cup}
+              phases={phases}
+              teams={planned}
+              direct={direct}
+              seats={seats}
+              disabled={cupLocked || pending}
+              onCup={setCup}
+              onTeams={setTeams}
+              onRegular={setRegular}
+            />
+          </div>
+        ) : null}
         <label>
           Visibilità
           <select
@@ -210,7 +292,11 @@ export function LeagueAdminPanel({
             value={rules.enrollment}
             onChange={(event) => setEnrollment(event.target.value === "closed" ? "closed" : "open")}
           >
-            <option value="open">Aperte, con ingresso in media</option>
+            <option value="open">
+              {direct
+                ? "Aperte fino alla chiusura delle formazioni della prima giornata"
+                : hybrid ? "Aperte con ingresso in media, fino all'inizio della coppa" : "Aperte, con ingresso in media"}
+            </option>
             <option value="closed">Numero chiuso: si entra solo prima dell&apos;inizio</option>
           </select>
         </label>
@@ -329,45 +415,7 @@ export function LeagueAdminPanel({
             </ul>
           </div>
         ) : null}
-        {rules.format === "hybrid" ? (
-          <div className="stack">
-            <h3>Fasi</h3>
-            <p className="small muted">La regular season entra in classifica. La coppa usa gli scontri diretti e resta fuori da quella classifica.</p>
-            {rules.phases.map((phase, index) => (
-              <div className="row" key={`${phase.kind}-${index}`}>
-                <strong>{phase.kind === "knockout" ? "Coppa" : "Regular season"}</strong>
-                {phase.kind === "regular" ? (
-                  <select
-                    value={phase.format}
-                    onChange={(event) => setPhase(index, { format: event.target.value === "h2h" ? "h2h" : "classic" })}
-                  >
-                    <option value="classic">Tutti contro tutti</option>
-                    <option value="h2h">1 contro 1</option>
-                  </select>
-                ) : <span className="small muted">Eliminazione diretta</span>}
-                <label>
-                  Dalla
-                  <input
-                    type="number"
-                    min={1}
-                    value={phase.fromMatchday}
-                    onChange={(event) => setPhase(index, { fromMatchday: Number(event.target.value) })}
-                  />
-                </label>
-                <label>
-                  Alla
-                  <input
-                    type="number"
-                    min={1}
-                    value={phase.toMatchday}
-                    onChange={(event) => setPhase(index, { toMatchday: Number(event.target.value) })}
-                  />
-                </label>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        {rules.format === "h2h" || rules.format === "hybrid" ? (
+        {rules.format === "h2h" || (hybrid && !direct && regularFormat === "h2h") ? (
           <div className="stack">
             <h3>Soglie gol</h3>
             <p className="small muted">Da questi fantapunti in su, la squadra segna i gol indicati. Sotto la prima soglia il gol è 0.</p>

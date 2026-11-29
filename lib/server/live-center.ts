@@ -226,7 +226,8 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   } : null;
 
   let opponent: LiveCenter["opponent"] = null;
-  if (mode !== "sum" && viewerId) {
+  // In coppa le sfide stanno nel tabellone: qui lo scontro c'è solo nelle giornate a scontri diretti.
+  if (mode === "head_to_head" && viewerId) {
     const pair = headToHeadPairings(teamIds, number, league.rules.h2h).pairs.find((item) => item.home === viewerId || item.away === viewerId);
     if (pair) {
       const other = pair.home === viewerId ? pair.away : pair.home;

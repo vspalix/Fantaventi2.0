@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { entryPolicy, lateEntryOf, presentAverage, weekGain } from "@/lib/late-entry";
-import { fantapuntiToGoals, headToHeadPairings, headToHeadPoints, weekScoreMode, inLeagueRange } from "@/lib/league-rules";
+import { cupWindow, fantapuntiToGoals, headToHeadPairings, headToHeadPoints, isDirectCup, weekScoreMode, inLeagueRange } from "@/lib/league-rules";
+import { buildCupBracket, cupForfeits, drawTeams, type CupSlot } from "@/lib/cup";
 import { calendarTeams } from "@/lib/h2h";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { getCurrentSeason } from "@/lib/server/catalog";
@@ -49,6 +50,10 @@ export type HomeLeagueCard = {
   nextLabel: string | null;
   /** L'avversario della giornata mostrata: quella in corso, altrimenti la prossima. */
   nextRival: string | null;
+  /** La prossima giornata (o quella in corso) è di coppa. */
+  nextCup: boolean;
+  /** Eliminazione diretta: al posto della classifica, a che punto è la coppa. */
+  knockout: { status: string; turn: string; teams: number } | null;
   /** La giornata della lega in corso: la formazione è chiusa e la Dashboard porta al Live. */
   liveRound: number | null;
   /** La prossima giornata della lega, se ha partite in calendario: alla sua deadline diventa in corso. */
@@ -211,6 +216,8 @@ async function leagueCard(
     played: 0,
     nextLabel: null,
     nextRival: null,
+    nextCup: false,
+    knockout: null,
     liveRound: null,
     nextRound: null,
     average: null,
@@ -238,10 +245,12 @@ async function leagueCard(
     // Contano solo le giornate della lega: quelle prima dell'inizio non fanno storia.
     const ownWeeks = calendar.filter((week) => inLeagueRange(settings.range, Number(week.number)));
     const scored = ownWeeks.filter((week) => week.status === "scored" || week.status === "final");
-    const counted = scored.filter((week) => weekScoreMode(settings.rules, Number(week.number)) !== "knockout");
+    // In classifica non entra la coppa; tra le giornate giocate invece compare anche lei.
+    const inRanking = (week: (typeof calendar)[number]) => weekScoreMode(settings.rules, Number(week.number)) !== "knockout";
+    const counted = scored.filter(inRanking);
     const numbered = (week: (typeof calendar)[number]) => ({ id: week.id as string, number: Number(week.number) });
     const [fantasy, entries] = await Promise.all([
-      fantasyPointsForLeague(leagueId, seasonId, calendarTeams(settings.rules.h2h, teamIds), counted.map(numbered)),
+      fantasyPointsForLeague(leagueId, seasonId, [...new Set([...calendarTeams(settings.rules.h2h, teamIds), ...settings.rules.cup.seeds])], scored.map(numbered)),
       leagueEntries(teamIds, ownWeeks.map(numbered)),
     ]);
     // Chi è entrato in corsa riceve la media delle giornate saltate, come nella classifica della lega.
@@ -262,7 +271,9 @@ async function leagueCard(
     const totals = new Map<string, number>();
     for (const teamId of teamIds) totals.set(teamId, 0);
     const trail: { number: number; points: number; average: number; place: number; otherName: string | null; otherPoints: number | null }[] = [];
-    for (const week of counted) {
+    /** Le proprie giornate che contano in classifica: la coppa si vede ma non fa media. */
+    let myRounds = 0;
+    for (const week of scored) {
       const mode = weekScoreMode(settings.rules, Number(week.number));
       const weekPoints = new Map(teamIds.map((teamId) => [teamId, fantasy.get(`${teamId}:${week.id}`) ?? 0]));
       // I punti di classifica della giornata: i fantapunti, oppure quelli dello scontro diretto.
@@ -276,6 +287,7 @@ async function leagueCard(
         ? headToHeadPoints(teamIds, Number(week.number), duelPoints, settings.rules.goalBands, settings.rules.h2h)
         : weekPoints;
       for (const teamId of teamIds) {
+        if (!inRanking(week)) break;
         const gained = weekGain(entryContext, entries.fielded, teamId, numbered(week), (id) => awarded.get(id) ?? 0);
         totals.set(teamId, (totals.get(teamId) ?? 0) + gained);
       }
@@ -285,7 +297,10 @@ async function leagueCard(
         const sum = [...weekPoints.values()].reduce((acc, value) => acc + value, 0);
         const weekAverage = presentAverage(entryContext, Number(week.number), (id) => weekPoints.get(id) ?? 0)
           ?? (teamIds.length ? sum / teamIds.length : 0);
-        myReal += weekGain(entryContext, entries.fielded, myTeamId, numbered(week), (id) => awarded.get(id) ?? 0);
+        if (inRanking(week)) {
+          myReal += weekGain(entryContext, entries.fielded, myTeamId, numbered(week), (id) => awarded.get(id) ?? 0);
+          myRounds += 1;
+        }
         const ordered = [...totals.entries()].sort((left, right) => right[1] - left[1]);
         const spot = ordered.findIndex(([teamId]) => teamId === myTeamId);
         let otherName: string | null = null;
@@ -331,6 +346,54 @@ async function leagueCard(
         nextLabel = `Giornata ${shown.number} contro ${opponent}`;
       }
     }
+    // Il tabellone si conosce quando è fissato; il sorteggio anche prima che il server lo scriva,
+    // perché è sempre lo stesso: basta che le formazioni della prima giornata siano chiuse.
+    let cupSeeds = settings.rules.cup.seeds;
+    const cupStarted = ownWeeks.some((week) => Number(week.number) >= settings.range.from
+      && (week.status === "locked" || week.status === "scored" || week.status === "final" || Date.parse(week.deadline_at) <= Date.now()));
+    if (cupSeeds.length === 0 && cupStarted && teamIds.length >= 2 && isDirectCup(settings.rules)) cupSeeds = drawTeams(leagueId, teamIds);
+    const cupRange = cupSeeds.length > 0 ? cupWindow(settings.rules, settings.range) : null;
+    const settledByNumber = new Map(scored.map((week) => [Number(week.number), week.id]));
+    const bracket = cupRange ? buildCupBracket({
+      seeds: cupSeeds,
+      from: cupRange.from,
+      to: cupRange.to,
+      isSettled: (matchday) => settledByNumber.has(matchday),
+      pointsOf: (teamId, matchday) => {
+        const weekId = settledByNumber.get(matchday);
+        if (!weekId) return null;
+        return fantasy.get(`${teamId}:${weekId}`) ?? settings.rules.cup.gone[teamId]?.[String(matchday)] ?? 0;
+      },
+      forfeits: cupForfeits(new Set(teamIds), settings.rules.cup.out),
+      drawn: isDirectCup(settings.rules),
+    }) : null;
+    const isMine = (slot: CupSlot) => slot !== null && slot !== "tbd" && slot.teamId === myTeamId;
+    if (shown && myTeamId && !inRanking(shown) && bracket) {
+      const round = bracket.rounds.find((item) => item.matchdays.includes(Number(shown.number)));
+      const match = round?.matches.find((item) => isMine(item.home) || isMine(item.away));
+      const other = match ? (isMine(match.home) ? match.away : match.home) : null;
+      if (round && match && other && other !== "tbd") {
+        nextRival = teams.find((item) => item.id === other.teamId)?.name ?? "Avversario";
+        nextLabel = `Coppa, ${round.name.toLowerCase()}: contro ${nextRival}`;
+      } else if (round) {
+        nextLabel = match ? `Coppa, ${round.name.toLowerCase()}: passi il turno senza giocare` : `Giornata ${shown.number}: coppa, non sei in gara`;
+      }
+    }
+    let knockout: HomeLeagueCard["knockout"] = null;
+    if (isDirectCup(settings.rules)) {
+      if (!bracket) {
+        knockout = { status: "In attesa", turn: `G${settings.range.from}`, teams: teamIds.length };
+      } else {
+        const mine = bracket.rounds.flatMap((round) => round.matches.filter((match) => isMine(match.home) || isMine(match.away))).at(-1);
+        const lost = Boolean(mine?.winner && mine.winner.teamId !== myTeamId);
+        const open = bracket.rounds.find((round) => !round.settled);
+        knockout = {
+          status: bracket.champion && bracket.champion.teamId === myTeamId ? "Campione" : !mine ? "Fuori" : lost ? "Eliminata" : "In gara",
+          turn: bracket.champion || !open ? "Finita" : shortRound(open.name),
+          teams: cupSeeds.length,
+        };
+      }
+    }
     const bands = settings.rules.goalBands;
     const goalsOf = (row: { points: number; otherPoints: number | null }) => (
       row.otherPoints === null || bands.length === 0
@@ -348,12 +411,14 @@ async function leagueCard(
       format: settings.rules.format,
       rank,
       total,
-      played: myTeamId ? trail.length : counted.length,
+      played: myTeamId ? myRounds : counted.length,
       nextLabel,
       nextRival,
+      nextCup: Boolean(shown && !inRanking(shown)),
+      knockout,
       liveRound: live ? Number(live.number) : null,
       nextRound: upcoming && matchState.withMatches.has(Number(upcoming.number)) ? Number(upcoming.number) : null,
-      average: total != null && trail.length > 0 ? Math.round((myReal / trail.length) * 100) / 100 : null,
+      average: total != null && myRounds > 0 ? Math.round((myReal / myRounds) * 100) / 100 : null,
       lastRound: last ? { number: last.number, points: last.points, average: last.average, otherName: last.otherName, otherPoints: last.otherPoints, ...goalsOf(last) } : null,
       recent: trail.slice(-5).map((row) => ({
         number: row.number,
@@ -369,6 +434,11 @@ async function leagueCard(
     void reportError("Home: riquadro di una lega", error);
     return empty;
   }
+}
+
+/** Il nome del turno in una casella stretta. */
+function shortRound(name: string) {
+  return name.replace(" di finale", "").replace("Turno preliminare", "Preliminare").replace("Trentaduesimi", "32esimi").replace("Sedicesimi", "16esimi");
 }
 
 function pointsText(value: number) {

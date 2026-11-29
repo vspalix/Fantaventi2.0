@@ -2,6 +2,7 @@ import type { RulesetDefinition } from "@/lib/engine/calculator";
 import { parseScoringHistory, type ScoringChange } from "@/lib/scoring-history";
 import { parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
 import { matchdayPairing, newH2hCalendar, parseH2hCalendar, type H2hCalendar } from "@/lib/h2h";
+import { cupDaysFor, DEFAULT_CUP, parseCup, type CupSettings } from "@/lib/cup";
 
 export const BONUS_FIELDS = [
   { key: "goal", label: "Gol", fallback: 3 },
@@ -27,8 +28,28 @@ export type GoalBand = {
 export const COMPETITION_FORMATS: { id: CompetitionFormat; label: string; detail: string }[] = [
   { id: "classic", label: "Tutti contro tutti", detail: "Classifica a somma: ogni giornata i fantapunti si aggiungono al totale, senza gol." },
   { id: "h2h", label: "1 contro 1", detail: "Scontri diretti: ogni giornata sfidi una squadra. I fantapunti diventano gol, poi 3 punti a chi vince, 1 a testa se pari." },
-  { id: "hybrid", label: "A fasi", detail: "Prima tutti contro tutti o 1 contro 1, poi una coppa a eliminazione che non entra in quella classifica." },
+  { id: "hybrid", label: "A fasi", detail: "Prima la regular season (tutti contro tutti o 1 contro 1), poi la coppa: le meglio classificate si sfidano a eliminazione diretta e passa chi fa più fantapunti." },
 ];
+
+/**
+ * Le scelte di chi crea la lega. L'eliminazione diretta è una lega «A fasi» senza regular season:
+ * nel database resta lo stesso formato.
+ */
+export type GameMode = CompetitionFormat | "knockout";
+
+export const GAME_MODES: { id: GameMode; label: string; detail: string }[] = [
+  ...COMPETITION_FORMATS,
+  { id: "knockout", label: "Eliminazione diretta", detail: "Coppa dalla prima giornata, senza classifica: accoppiamenti a sorteggio, passa chi fa più fantapunti. La lega finisce con la finale." },
+];
+
+export function gameModeOf(rules: Pick<LeagueRules, "format" | "phases">): GameMode {
+  return isDirectCup(rules) ? "knockout" : rules.format;
+}
+
+export function gameModeLabel(rules: Pick<LeagueRules, "format" | "phases">) {
+  const mode = gameModeOf(rules);
+  return GAME_MODES.find((item) => item.id === mode)?.label ?? mode;
+}
 
 export const DEFAULT_GOAL_BANDS: GoalBand[] = [
   { min: 66, goals: 1 },
@@ -81,19 +102,78 @@ export type LeagueRules = {
   pointAdjustments: PointAdjustment[];
   /** Calendario degli scontri diretti (`lib/h2h.ts`). Lo scrive solo il server. */
   h2h: H2hCalendar;
+  /** La coppa delle leghe «A fasi» (`lib/cup.ts`). */
+  cup: CupSettings;
 };
 
 /** `from` e `to` sono le giornate della lega: nelle fasi la coppa prende le ultime. */
 export function defaultPhases(format: CompetitionFormat, from = 1, to = 38): LeaguePhase[] {
   if (format === "h2h") return [{ kind: "regular", format: "h2h", fromMatchday: from, toMatchday: to }];
   if (format === "hybrid" && to > from) {
-    const cut = Math.max(from, to - 8);
-    return [
-      { kind: "regular", format: "classic", fromMatchday: from, toMatchday: cut },
-      { kind: "knockout", format: "h2h", fromMatchday: cut + 1, toMatchday: to },
-    ];
+    return hybridPhases("classic", from, to, cupDaysFor(DEFAULT_CUP.qualifiers, DEFAULT_CUP.length));
   }
   return [{ kind: "regular", format: "classic", fromMatchday: from, toMatchday: to }];
+}
+
+/**
+ * Le due fasi: la regular season e poi la coppa, che occupa le ultime `cupDays` giornate.
+ * Alla regular season resta sempre almeno una giornata.
+ */
+export function hybridPhases(regular: LeaguePhase["format"], from: number, to: number, cupDays: number): LeaguePhase[] {
+  if (to <= from) return [{ kind: "regular", format: regular, fromMatchday: from, toMatchday: to }];
+  const start = Math.min(Math.max(to - cupDays + 1, from + 1), to);
+  return [
+    { kind: "regular", format: regular, fromMatchday: from, toMatchday: start - 1 },
+    { kind: "knockout", format: "h2h", fromMatchday: start, toMatchday: to },
+  ];
+}
+
+/** Una lega «A fasi» che è solo coppa. */
+export function isDirectCup(rules: Pick<LeagueRules, "format" | "phases">) {
+  return rules.format === "hybrid" && rules.phases.length > 0 && rules.phases.every((phase) => phase.kind === "knockout");
+}
+
+export function directPhases(from: number, to: number): LeaguePhase[] {
+  return [{ kind: "knockout", format: "h2h", fromMatchday: from, toMatchday: Math.max(from, to) }];
+}
+
+/**
+ * Eliminazione diretta: la lega dura quanto serve al tabellone di queste squadre, senza
+ * superare l'ultima giornata del campionato.
+ */
+export function directCupPhases(cup: Pick<CupSettings, "length">, from: number, teams: number, lastMatchday: number) {
+  return directPhases(from, Math.min(from + cupDaysFor(Math.max(2, teams), cup.length) - 1, lastMatchday));
+}
+
+/** Cambiando le giornate della lega la coppa tiene la sua durata e continua a chiuderla. */
+export function moveHybridPhases(phases: readonly LeaguePhase[], from: number, to: number): LeaguePhase[] {
+  if (isDirectCup({ format: "hybrid", phases: [...phases] })) return directPhases(from, to);
+  const regular = phases.find((phase) => phase.kind === "regular")?.format ?? "classic";
+  const cup = phases.find((phase) => phase.kind === "knockout");
+  const days = cup ? cup.toMatchday - cup.fromMatchday + 1 : cupDaysFor(DEFAULT_CUP.qualifiers, DEFAULT_CUP.length);
+  return hybridPhases(regular, from, to, days);
+}
+
+/**
+ * Le fasi di una lega «A fasi» adattate alle sue giornate: resta l'inizio della coppa chiesto,
+ * la coppa finisce sempre con la lega e non restano giornate scoperte.
+ */
+export function fitHybridPhases(phases: readonly LeaguePhase[], from: number, to: number): LeaguePhase[] {
+  if (isDirectCup({ format: "hybrid", phases: [...phases] })) return directPhases(from, to);
+  const regular = phases.find((phase) => phase.kind === "regular")?.format ?? "classic";
+  const cup = phases.find((phase) => phase.kind === "knockout");
+  const days = cup ? to - cup.fromMatchday + 1 : cupDaysFor(DEFAULT_CUP.qualifiers, DEFAULT_CUP.length);
+  return hybridPhases(regular, from, to, Math.max(1, days));
+}
+
+/** Il periodo della coppa, se la lega ne ha una. */
+export function cupWindow(rules: Pick<LeagueRules, "format" | "phases">, range?: LeagueRange) {
+  if (rules.format !== "hybrid") return null;
+  const phase = rules.phases.find((item) => item.kind === "knockout");
+  if (!phase) return null;
+  const from = Math.max(phase.fromMatchday, range?.from ?? 1);
+  const to = Math.min(phase.toMatchday, range?.to ?? phase.toMatchday);
+  return to >= from ? { from, to } : null;
 }
 
 export type LeagueRange = { from: number; to: number };
@@ -142,6 +222,7 @@ export const DEFAULT_LEAGUE_RULES: LeagueRules = {
   lateEntryKept: [],
   pointAdjustments: [],
   h2h: parseH2hCalendar(undefined),
+  cup: parseCup(undefined),
 };
 
 function captainMultiplierOf(value: unknown): 1 | 1.5 | 2 {
@@ -230,7 +311,9 @@ function phasesOf(format: CompetitionFormat, value: unknown): LeaguePhase[] {
     if (!kind || !phaseFormat || fromMatchday < 1 || toMatchday < fromMatchday) return [];
     return [{ kind, format: kind === "knockout" ? "h2h" : phaseFormat, fromMatchday, toMatchday }];
   });
-  if (!phases.some((phase) => phase.kind === "regular")) return defaultPhases("hybrid");
+  if (phases.length === 0) return defaultPhases("hybrid");
+  // Senza regular season è un'eliminazione diretta: una coppa sola.
+  if (!phases.some((phase) => phase.kind === "regular")) return phases.slice(0, 1);
   return phases.slice(0, 4);
 }
 
@@ -263,6 +346,8 @@ export function parseLeagueRules(value: unknown, formatOverride?: unknown): Leag
   const maxMembers = enrollment === "closed"
     ? Math.max(2, Math.trunc(numberOr(source.maxMembers, 8)))
     : null;
+  const phases = phasesOf(format, source.phases);
+  const cup = parseCup(source.cup);
   return {
     format,
     ranking: format === "h2h" ? "head_to_head" : "sum",
@@ -284,13 +369,15 @@ export function parseLeagueRules(value: unknown, formatOverride?: unknown): Leag
     // La vecchia «attesa del recupero» non esiste più: vale il 6 politico.
     postponement: source.postponement === "no_vote" ? "no_vote" : "political_six",
     goalBands: goalBandsOf(source.goalBands),
-    phases: phasesOf(format, source.phases),
+    phases,
     scoringHistory: parseScoringHistory(source.scoringHistory),
     lateEntryKept: Array.isArray(source.lateEntryKept)
       ? [...new Set(source.lateEntryKept.filter((item): item is string => typeof item === "string"))]
       : [],
     pointAdjustments: parsePointAdjustments(source.pointAdjustments),
     h2h: parseH2hCalendar(source.h2h),
+    // Nell'eliminazione diretta entrano tutte.
+    cup: isDirectCup({ format, phases }) ? { ...cup, qualifiers: 0 } : cup,
   };
 }
 

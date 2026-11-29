@@ -192,6 +192,8 @@ export function explainScore(input: {
   mode: "official" | "provisional";
   matchFinished: ReadonlySet<string>;
   ranking: LeagueRules["ranking"];
+  /** Giornata di coppa: i punti non entrano in classifica. */
+  cup?: boolean;
   goalBands?: readonly GoalBand[];
   /** Calendario degli scontri diretti della lega. */
   calendar?: LeagueRules["h2h"];
@@ -328,7 +330,9 @@ export function explainScore(input: {
   const correction = input.correction?.points ?? 0;
   const total = correction === 0 ? score.total : round2(score.total + correction);
   const bands = input.ranking === "head_to_head" ? input.goalBands ?? [] : [];
-  const fixture = fixtureFor(input.fantasyTeamId, input.teamName, input.gameweekNumber, input.ranking, input.totals, total, bands, input.calendar);
+  const fixture = input.cup
+    ? cupFixture(total)
+    : fixtureFor(input.fantasyTeamId, input.teamName, input.gameweekNumber, input.ranking, input.totals, total, bands, input.calendar);
 
   return {
     fantasyTeamId: input.fantasyTeamId,
@@ -386,7 +390,9 @@ export function explainScore(input: {
       ranking: input.ranking,
       goalConversion: {
         applied: bands.length > 0,
-        note: bands.length > 0
+        note: input.cup
+          ? "In coppa non ci sono gol: contano i fantapunti del turno."
+          : bands.length > 0
           ? "Lo scontro confronta i gol ricavati dalle soglie della lega: 3 a chi ne ha di più, 1 a testa se sono pari, 3 al riposo."
           : input.ranking === "head_to_head"
             ? "Lo scontro confronta i fantapunti: 3 a chi ne ha di più, 1 a testa se sono pari, 3 al riposo."
@@ -394,6 +400,17 @@ export function explainScore(input: {
       },
       fixture,
     },
+  };
+}
+
+function cupFixture(total: number): ScoreAudit["result"]["fixture"] {
+  return {
+    kind: "sum",
+    opponentId: null,
+    opponentName: null,
+    opponentTotal: null,
+    points: null,
+    note: `Giornata di coppa: contano i ${total} fantapunti. Non entrano nella classifica della regular season.`,
   };
 }
 

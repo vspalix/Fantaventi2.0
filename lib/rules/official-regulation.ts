@@ -1,4 +1,5 @@
-import { BONUS_FIELDS, type LeagueRules } from "@/lib/league-rules";
+import { BONUS_FIELDS, isDirectCup, type LeagueRules } from "@/lib/league-rules";
+import { cupRegulation } from "@/lib/rules/cup-regulation";
 import { scoringHistoryLines } from "@/lib/scoring-history";
 
 function signed(value: number) {
@@ -110,11 +111,20 @@ L'admin della lega può scegliere ${six ? "in alternativa l'**S.V.**" : "in alte
   const duelScore = rules.goalBands.length > 0
     ? "i fantapunti diventano gol con le soglie della lega, poi"
     : "vince chi fa più fantapunti (in questa lega non ci sono soglie gol):";
+  const duels = `1 contro 1 (scontri diretti): ${duelScore} 3 punti alla vittoria, 1 al pareggio e 0 alla sconfitta. Il calendario è all'italiana: si incontrano a turno tutte le squadre, poi si ricomincia; con un numero dispari una riposa e prende 3 punti. Se una squadra entra o esce, le giornate già iniziate non cambiano e le successive si ridistribuiscono.`;
+  const regular = rules.phases.find((phase) => phase.kind === "regular");
+  const cup = rules.phases.find((phase) => phase.kind === "knockout");
   const formatName = rules.format === "h2h"
-    ? `1 contro 1 (scontri diretti): ${duelScore} 3 punti alla vittoria, 1 al pareggio e 0 alla sconfitta. Il calendario è all'italiana: si incontrano a turno tutte le squadre, poi si ricomincia; con un numero dispari una riposa e prende 3 punti. Se una squadra entra o esce, le giornate già iniziate non cambiano e le successive si ridistribuiscono.`
-    : rules.format === "hybrid"
-      ? "A fasi: la regular season segue il formato scelto e la coppa resta fuori da quella classifica."
+    ? duels
+    : isDirectCup(rules)
+      ? `**Eliminazione diretta**: si gioca la coppa dalla giornata **${cup?.fromMatchday}**, senza regular season e senza classifica. In ogni sfida passa chi fa più fantapunti e la lega finisce con la finale (punto 16).`
+      : rules.format === "hybrid"
+      ? `A fasi: prima la **regular season**, poi la **coppa** a eliminazione diretta.
+
+- **Regular season**, giornate ${regular?.fromMatchday}–${regular?.toMatchday}. ${regular?.format === "h2h" ? duels : "Tutti contro tutti (classifica a somma): ogni giornata aggiunge i fantapunti."}
+- **Coppa**, ${cup ? `giornate ${cup.fromMatchday}–${cup.toMatchday}` : "nelle ultime giornate"}: le meglio classificate si sfidano e passa chi fa più fantapunti (punto 16). Queste giornate non entrano nella classifica della regular season.`
       : "Tutti contro tutti (classifica a somma): ogni giornata aggiunge i fantapunti.";
+  const cupChapter = rules.format === "hybrid" ? `\n## 16. La coppa\n\n${cupRegulation(rules)}\n` : "";
   const roseShare = rules.exclusiveRosters
     ? "In questa lega le rose sono esclusive: lo stesso calciatore non può stare in due squadre."
     : "Le rose non sono esclusive: più squadre della stessa lega possono scegliere lo stesso calciatore.";
@@ -123,7 +133,11 @@ L'admin della lega può scegliere ${six ? "in alternativa l'**S.V.**" : "in alte
     : rules.checkpoints
       .map((item) => `- Dopo la giornata **${item.afterMatchday}**: massimo **${item.changes}** cambi, fino alla chiusura della giornata successiva.`)
       .join("\n");
-  const late = rules.enrollment === "closed"
+  // Con la coppa le porte si chiudono quando comincia.
+  const cupDoor = rules.format === "hybrid" && cup ? ` Quando comincia la coppa (giornata ${cup.fromMatchday}) non entra più nessuno.` : "";
+  const late = isDirectCup(rules)
+    ? `Si entra solo prima della chiusura delle formazioni della giornata ${cup?.fromMatchday}${rules.enrollment === "closed" ? ", finché ci sono posti" : ""}: non c'è ingresso in media.`
+    : rules.enrollment === "closed"
     ? rules.lateEntryKept.length > 0
       ? "La lega ha chiuso le iscrizioni dopo l'inizio: non entra più nessuno. Chi era già dentro conserva la media di ingresso delle giornate saltate."
       : "La lega è a numero chiuso: si entra solo prima della giornata di inizio e non c'è ingresso in media."
@@ -230,6 +244,6 @@ Dopo **24 ore** la giornata diventa definitiva e non si ricalcola.
 
 ## 15. Ingresso in corso
 
-${late}
-`;
+${late}${isDirectCup(rules) || rules.enrollment === "closed" ? "" : cupDoor}
+${cupChapter}`;
 }

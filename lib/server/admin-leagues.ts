@@ -24,12 +24,13 @@ import {
 import { randomUUID } from "node:crypto";
 import { alphabeticalOfficeLineup, carryLineup, lineupSaveIssue } from "@/lib/formations";
 import { adjustmentIssue, adjustmentOf, parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
-import { parseLeagueRules } from "@/lib/league-rules";
+import { gameModeOf, parseLeagueRules } from "@/lib/league-rules";
 import { publicHandle } from "@/lib/public-name";
 import { loadAdminLeagues } from "@/lib/server/admin-area";
 import { writeAdminAudit } from "@/lib/server/audit";
 import { getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
 import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
+import { fitDirectCups, keepCupBrackets } from "@/lib/server/cup-freeze";
 import { reportIfTechnical } from "@/lib/server/error-report";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { fantasyPointsForLeague } from "@/lib/server/league-scores";
@@ -333,7 +334,7 @@ export async function loadLeaguePage(leagueId: string): Promise<LeaguePageData |
     name: String(league.name),
     joinCode: String(league.join_code),
     sandbox: Boolean(league.is_sandbox),
-    format: rules.format,
+    format: gameModeOf(rules),
     from,
     to,
     enrollment: rules.enrollment,
@@ -399,8 +400,10 @@ async function restoreTeam(admin: Admin, leagueId: string, fantasyTeamId: string
     throw httpError("La lega è piena: aumenta i posti nelle impostazioni e riprova.", 409);
   }
   await freezeH2hCalendars(admin, [leagueId]);
+  await keepCupBrackets(admin, [leagueId]);
   const inserted = await admin.from("private_league_members").insert({ private_league_id: leagueId, fantasy_team_id: fantasyTeamId });
   if (inserted.error) throw new Error(inserted.error.message);
+  await fitDirectCups(admin, [leagueId]);
   await markLeagueStandingsStale([leagueId]);
 }
 
@@ -446,7 +449,11 @@ async function undoIntervention(adminId: string, leagueId: string, entryId: stri
 
 /** Cambia solo le correzioni: le altre impostazioni della lega restano scritte com'erano. */
 async function writeAdjustments(admin: Admin, league: LeagueRecord, change: (list: PointAdjustment[]) => PointAdjustment[]) {
-  const settings = league.settings && typeof league.settings === "object" ? league.settings as Record<string, unknown> : {};
+  // Una correzione non deve cambiare chi è in coppa; poi si rilegge ciò che è scritto adesso.
+  await keepCupBrackets(admin, [String(league.id)]);
+  const fresh = await admin.from("private_leagues").select("settings").eq("id", String(league.id)).maybeSingle();
+  if (fresh.error) throw new Error(fresh.error.message);
+  const settings = fresh.data?.settings && typeof fresh.data.settings === "object" ? fresh.data.settings as Record<string, unknown> : {};
   const next = change(parsePointAdjustments(settings.pointAdjustments));
   const saved = await admin.from("private_leagues").update({ settings: { ...settings, pointAdjustments: next } }).eq("id", String(league.id));
   if (saved.error) throw new Error(saved.error.message);

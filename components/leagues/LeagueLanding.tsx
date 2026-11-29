@@ -4,14 +4,14 @@ import Link from "next/link";
 import { CopyInviteLink } from "@/components/leagues/CopyInviteLink";
 import type { HubTab } from "@/lib/hub-tabs";
 import type { LeagueDetail } from "@/lib/types";
-
-const FORMAT = { classic: "Tutti contro tutti", h2h: "1 contro 1", hybrid: "A fasi" } as const;
+import { gameModeLabel, isDirectCup } from "@/lib/league-rules";
 
 /** La pagina della lega: il codice per invitare e le sue sezioni. */
 export function LeagueLanding({ league, needsRoster, onOpen }: { league: LeagueDetail; needsRoster: boolean; onOpen: (tab: HubTab) => void }) {
   const role = league.isOwner ? "admin di lega" : league.isManager ? "admin delegato" : null;
   const rows: { tab: HubTab; icon: string; title: string; detail: string }[] = [
     { tab: "squadre", icon: String(league.participants.length), title: "Squadre", detail: "Rose e formazioni di tutti" },
+    ...(league.rules.format === "hybrid" ? [{ tab: "coppa" as const, icon: "♛", title: "Coppa", detail: "Tabellone e risultati" }] : []),
     { tab: "bacheca", icon: "★", title: "Bacheca", detail: "Premi di giornata e messaggi" },
     { tab: "regolamento", icon: "§", title: "Regolamento", detail: "Le regole di questa lega" },
     {
@@ -27,8 +27,11 @@ export function LeagueLanding({ league, needsRoster, onOpen }: { league: LeagueD
         <h1 className="section-title">{league.name}</h1>
         <p className="small muted">
           {[
-            FORMAT[league.rules.format] ?? FORMAT.classic,
-            `giornate ${league.startMatchday}–${league.endMatchday}`,
+            gameModeLabel(league.rules),
+            // Nell'eliminazione diretta l'ultima giornata dipende da quante squadre si iscrivono.
+            isDirectCup(league.rules) && league.rules.cup.seeds.length === 0
+              ? `dalla giornata ${league.startMatchday}`
+              : `giornate ${league.startMatchday}–${league.endMatchday}`,
             league.rules.visibility === "public" ? "pubblica" : "privata",
             role,
           ].filter(Boolean).join(" · ")}

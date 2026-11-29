@@ -18,7 +18,7 @@ import {
   type LeagueTeam,
   type LeagueWeek,
 } from "@/lib/admin-leagues";
-import { COMPETITION_FORMATS } from "@/lib/league-rules";
+import { GAME_MODES } from "@/lib/league-rules";
 import { adjustmentIssue, ADJUSTMENT_LIMIT, REASON_MAX } from "@/lib/point-adjustments";
 import { pushToast } from "@/lib/toast";
 
@@ -448,7 +448,7 @@ export function LeagueDesk({ initial }: { initial: LeaguePageData }) {
   const week = league.week && league.week.number >= league.from && league.week.number <= league.to ? league.week : null;
   const filed = league.teams.filter((team) => team.origin === "user").length;
   const advice = leagueAdvice({ teams: league.teams.length, filed, from: league.from, to: league.to, week: league.week, now });
-  const format = COMPETITION_FORMATS.find((item) => item.id === league.format)?.label ?? league.format;
+  const format = GAME_MODES.find((item) => item.id === league.format)?.label ?? league.format;
   const team = league.teams.find((item) => item.id === picked) ?? null;
 
   const run: Run = (question, action, done) => {

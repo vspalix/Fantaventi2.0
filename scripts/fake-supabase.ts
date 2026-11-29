@@ -38,6 +38,7 @@ const UNIQUE: Record<string, string[][]> = {
   lineups: [["id"], ["fantasy_team_id", "gameweek_id"]],
   team_gameweek_scores: [["fantasy_team_id", "gameweek_id"]],
   engagement_notices: [["dedupe_key"]],
+  live_rank_snapshots: [["league_id", "gameweek_id", "fantasy_team_id"]],
 };
 
 export type Call = { method: string; table: string; query: string };

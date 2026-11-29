@@ -11,6 +11,7 @@ import { claimNotices, readReminderSettings, reminderKey } from "@/lib/server/li
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { inChunks, readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { sendPushToUsers } from "@/lib/server/web-push";
+import { reportError } from "@/lib/server/error-report";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { DEFAULT_NOTIFICATION_TEXTS, type NotificationText } from "@/lib/notification-templates";
 
@@ -303,7 +304,7 @@ async function awardLatestBadges() {
   const admin = createAdminSupabase();
   const weeks = await admin
     .from("gameweeks")
-    .select("id, number, season_id, status")
+    .select("id, season_id")
     .in("status", ["scored", "final"])
     .order("number", { ascending: false })
     .limit(8);
@@ -314,56 +315,54 @@ async function awardLatestBadges() {
     const seasonId = week.season_id as string;
     if (seen.has(seasonId)) continue;
     seen.add(seasonId);
-    const leagues = await readAllRows((from, to) => admin.from("private_leagues").select("id, name, settings").eq("season_id", seasonId).order("id").range(from, to));
-    if (leagues.error) continue;
-    for (const league of leagues.data) {
+    awarded += await awardWeekBadges(week.id as string);
+  }
+  return awarded;
+}
+
+/**
+ * I premi di una giornata calcolata, lega per lega: ognuna premia solo le sue squadre.
+ * Chi li ha già non li riceve di nuovo; una lega che non riesce non ferma le altre.
+ */
+export async function awardWeekBadges(gameweekId: string) {
+  const admin = createAdminSupabase();
+  const week = await admin.from("gameweeks").select("number, status, season_id").eq("id", gameweekId).maybeSingle();
+  if (week.error) throw new Error(week.error.message);
+  if (!week.data || !isSettledGameweek(String(week.data.status))) return 0;
+  const seasonId = week.data.season_id as string;
+  const leagues = await readAllRows((from, to) => admin.from("private_leagues").select("id").eq("season_id", seasonId).order("id").range(from, to));
+  if (leagues.error) throw new Error(leagues.error.message);
+  const stats = await readWeekStats(gameweekId);
+  let awarded = 0;
+  for (const league of leagues.data) {
+    try {
       const existing = await admin
         .from("league_badges")
         .select("id")
         .eq("league_id", league.id as string)
-        .eq("gameweek_id", week.id as string)
+        .eq("gameweek_id", gameweekId)
         .limit(1);
-      if (existing.error || (existing.data ?? []).length > 0) continue;
-      const count = await awardLeagueWeek(league.id as string, week.id as string, Number(week.number));
-      awarded += count;
+      if (existing.error) throw new Error(existing.error.message);
+      if ((existing.data ?? []).length > 0) continue;
+      awarded += await awardLeagueWeek(league.id as string, gameweekId, Number(week.data.number), stats);
+    } catch (error) {
+      await reportError("Premi di giornata di una lega", error);
     }
   }
   return awarded;
 }
 
-async function awardLeagueWeek(leagueId: string, gameweekId: string, gameweekNumber: number) {
+/** I voti ufficiali della giornata: gli stessi per tutte le leghe, si leggono una volta sola. */
+async function readWeekStats(gameweekId: string) {
   const admin = createAdminSupabase();
-  // Niente premi per giornate fuori dalla lega.
-  if (!inLeagueRange((await readLeagueSettings(admin, leagueId)).range, gameweekNumber)) return 0;
-  const teamIds = await leagueTeamIds(admin, leagueId);
-  if (teamIds.length === 0) return 0;
-  const teams = await readAllChunks(teamIds, (ids, from, to) => admin.from("fantasy_teams").select("id, name").in("id", ids).order("id").range(from, to));
-  const teamName = new Map(teams.data.map((row) => [row.id as string, row.name as string]));
-  const lineups = await readAllChunks(teamIds, (ids, from, to) => admin
-    .from("lineups")
-    .select("id, fantasy_team_id")
-    .eq("gameweek_id", gameweekId)
-    .in("fantasy_team_id", ids)
-    .order("id")
-    .range(from, to));
-  if (lineups.error || lineups.data.length === 0) return 0;
-  const lineupIds = lineups.data.map((row) => row.id as string);
-  const slots = await readAllChunks(lineupIds, (ids, from, to) => admin
-    .from("lineup_slots")
-    .select("lineup_id, player_id, is_starter")
-    .in("lineup_id", ids)
-    .order("lineup_id")
-    .order("player_id")
-    .range(from, to));
-  if (slots.error) return 0;
   const stats = await readAllRows((from, to) => admin
     .from("player_gameweek_stats")
     .select("player_id, voto, goals, assists, yellow_cards, red_cards, penalties_scored, penalties_missed, penalties_saved, own_goals")
     .eq("gameweek_id", gameweekId)
     .order("id")
     .range(from, to));
-  if (stats.error) return 0;
-  const statOf = new Map(stats.data.map((row) => [row.player_id as string, {
+  if (stats.error) throw new Error(stats.error.message);
+  return new Map(stats.data.map((row) => [row.player_id as string, {
     playerId: row.player_id as string,
     role: "MID" as const,
     voto: row.voto == null ? null : Number(row.voto),
@@ -376,6 +375,40 @@ async function awardLeagueWeek(leagueId: string, gameweekId: string, gameweekNum
     penaltiesSaved: Number(row.penalties_saved ?? 0),
     ownGoals: Number(row.own_goals ?? 0),
   }]));
+}
+
+async function awardLeagueWeek(
+  leagueId: string,
+  gameweekId: string,
+  gameweekNumber: number,
+  statOf: Awaited<ReturnType<typeof readWeekStats>>,
+) {
+  const admin = createAdminSupabase();
+  // Niente premi per giornate fuori dalla lega.
+  if (!inLeagueRange((await readLeagueSettings(admin, leagueId)).range, gameweekNumber)) return 0;
+  const teamIds = await leagueTeamIds(admin, leagueId);
+  if (teamIds.length === 0) return 0;
+  const teams = await readAllChunks(teamIds, (ids, from, to) => admin.from("fantasy_teams").select("id, name").in("id", ids).order("id").range(from, to));
+  if (teams.error) throw new Error(teams.error.message);
+  const teamName = new Map(teams.data.map((row) => [row.id as string, row.name as string]));
+  const lineups = await readAllChunks(teamIds, (ids, from, to) => admin
+    .from("lineups")
+    .select("id, fantasy_team_id")
+    .eq("gameweek_id", gameweekId)
+    .in("fantasy_team_id", ids)
+    .order("id")
+    .range(from, to));
+  if (lineups.error) throw new Error(lineups.error.message);
+  if (lineups.data.length === 0) return 0;
+  const lineupIds = lineups.data.map((row) => row.id as string);
+  const slots = await readAllChunks(lineupIds, (ids, from, to) => admin
+    .from("lineup_slots")
+    .select("lineup_id, player_id, is_starter")
+    .in("lineup_id", ids)
+    .order("lineup_id")
+    .order("player_id")
+    .range(from, to));
+  if (slots.error) throw new Error(slots.error.message);
   const slotsByLineup = new Map<string, { playerId: string; starter: boolean }[]>();
   for (const slot of slots.data) {
     const list = slotsByLineup.get(slot.lineup_id as string) ?? [];
@@ -415,7 +448,7 @@ async function awardLeagueWeek(leagueId: string, gameweekId: string, gameweekNum
     title: award.title,
     detail: award.detail,
   })), { onConflict: "league_id,gameweek_id,kind" });
-  if (saved.error) return 0;
+  if (saved.error) throw new Error(saved.error.message);
   const bars = rows
     .map((row) => ({ name: row.teamName, points: row.bonus }))
     .sort((left, right) => right.points - left.points);
@@ -457,9 +490,10 @@ export async function rebuildWeekBoard(gameweekId: string) {
   const seasonId = week.data.season_id as string;
   const leagues = await readAllRows((from, to) => admin.from("private_leagues").select("id").eq("season_id", seasonId).order("id").range(from, to));
   if (leagues.error) return 0;
+  const stats = await readWeekStats(gameweekId);
   let rebuilt = 0;
   for (const league of leagues.data) {
-    rebuilt += await awardLeagueWeek(league.id as string, gameweekId, Number(week.data.number));
+    rebuilt += await awardLeagueWeek(league.id as string, gameweekId, Number(week.data.number), stats);
   }
   return rebuilt;
 }

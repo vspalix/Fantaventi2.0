@@ -4,7 +4,7 @@ import { schemaHint, scoreOfficialGameweek, refreshProvisionalScores } from "@/l
 import { saveProvisionalVotes, type ProvisionalVote } from "@/lib/server/provisional-votes";
 import { refreshSerieAKickoffs } from "@/lib/server/kickoff-refresh";
 import { reportError } from "@/lib/server/error-report";
-import { sendMatchAlerts } from "@/lib/server/engagement-tick";
+import { awardWeekBadges, sendMatchAlerts } from "@/lib/server/engagement-tick";
 import { readSystemSettings } from "@/lib/server/system-settings";
 import { sendTelegramMessage } from "@/lib/server/telegram-alert";
 import { assertRealJobs, logSkippedJob, realJobsAllowed } from "@/lib/outbound";
@@ -382,6 +382,14 @@ function clockDeps(): ClockDeps {
     reportVotes: (report) => sendVoteReport(admin, report),
     async reportScored(gameweek, rewrite) {
       await voteMessage(`Giornata ${gameweek} ${rewrite ? "ricalcolata" : "calcolata"}.`);
+    },
+    // La giornata è già calcolata: se i premi non riescono, si segnala e basta.
+    async awardPrizes(week) {
+      try {
+        await awardWeekBadges(week.id);
+      } catch (error) {
+        await reportError("Premi di giornata", error);
+      }
     },
     // Le notifiche non fermano mai i voti: se non riescono, si segnala e basta.
     async alertPlayers(week, votes) {

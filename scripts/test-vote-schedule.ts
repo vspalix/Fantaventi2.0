@@ -95,6 +95,7 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
     official: [] as { match: string; at: number }[],
     projections: 0,
     alerted: [] as { at: number; clubs: string[] }[],
+    prizes: [] as { week: number; status: string }[],
     calculations: [] as { at: number; rewrite: boolean }[],
     notes: [] as string[],
     inserted: [] as VoteReport[],
@@ -145,6 +146,7 @@ function harness(week: ClockWeek, options: { source?: Source; halftime?: boolean
     async notify(message) { state.notes.push(message); },
     async reportVotes(report) { state.inserted.push(structuredClone(report)); },
     async reportScored(gameweek, rewrite) { state.scored.push({ gameweek, rewrite }); },
+    async awardPrizes(target) { state.prizes.push({ week: target.number, status: target.status }); },
     async alertPlayers(_week, votes) {
       state.alerted.push({ at: state.now, clubs: [...new Set(votes.map((vote) => vote.teamSlug))] });
     },
@@ -206,6 +208,8 @@ export async function runVoteScheduleChecks() {
     normal.state.alerted.every((row) => row.at < at("2026-12-01", "08:00")), normal.state.alerted.map((row) => clock(row.at)).join(", "));
   const lunch = normal.state.alerted.find((row) => row.at === at("2026-11-29", "13:20") + 2000);
   add("Avvisi ai giocatori: solo le partite giocate da poco", lunch?.clubs.length === 2, lunch?.clubs.join(", ") ?? "nessun avviso");
+  add("Premi in bacheca: una volta, dopo il calcolo della giornata",
+    normal.state.prizes.length === 1 && normal.state.prizes[0].status === "scored", JSON.stringify(normal.state.prizes));
   add("Un solo annuncio di giornata calcolata", normal.state.scored.length === 1 && !normal.state.scored[0].rewrite, `${normal.state.scored.length}`);
 
   // Cosa arriva su Telegram, supponendo nel listone tutti i calciatori letti.
@@ -384,6 +388,11 @@ export async function runVoteScheduleChecks() {
   refused.state.now = at("2026-12-01", "09:00");
   await runManualRead(refused.deps, refused.state.now);
   add("Forza sync con voti incompleti non calcola", refused.state.calculations.length === 0, `${refused.state.calculations.length}`);
+  add("Premi in bacheca anche con il calcolo da «Forza sync», mai senza calcolo",
+    manual.state.prizes.length === 1 && refused.state.prizes.length === 0, `${manual.state.prizes.length} e ${refused.state.prizes.length}`);
+  const calcDown = harness(weekOf(ROUND), { failCalc: true });
+  await calcDown.ring(DAYS);
+  add("Calcolo fallito: nessun premio", calcDown.state.prizes.length === 0, `${calcDown.state.prizes.length}`);
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { passed: cases.length - failures.length, total: cases.length, failures };

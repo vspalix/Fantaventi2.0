@@ -230,8 +230,13 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     const pair = headToHeadPairings(teamIds, number, league.rules.h2h).pairs.find((item) => item.home === viewerId || item.away === viewerId);
     if (pair) {
       const other = pair.home === viewerId ? pair.away : pair.home;
-      const mineGoals = fantapuntiToGoals(livePoints.get(viewerId) ?? 0, league.rules.goalBands);
-      const otherGoals = fantapuntiToGoals(livePoints.get(other) ?? 0, league.rules.goalBands);
+      // Senza soglie gol il risultato dello scontro sono i fantapunti.
+      const shown = (teamId: string) => {
+        const points = livePoints.get(teamId) ?? 0;
+        return league.rules.goalBands.length > 0 ? fantapuntiToGoals(points, league.rules.goalBands) : round2(points);
+      };
+      const mineGoals = shown(viewerId);
+      const otherGoals = shown(other);
       opponent = {
         teamName: names.get(other) ?? "Avversario",
         total: round2(livePoints.get(other) ?? 0),

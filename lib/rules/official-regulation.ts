@@ -107,8 +107,11 @@ ${heldDefense} Nella proiezione questo modificatore vale zero.`;
 - Vale solo per le partite rinviate o sospese. In una partita giocata, chi non riceve il voto è senza voto e segue le sostituzioni.
 
 L'admin della lega può scegliere ${six ? "in alternativa l'**S.V.**" : "in alternativa il **6 politico**"}. La scelta vale per tutte le giornate della lega, anche per quelle già giocate.`;
+  const duelScore = rules.goalBands.length > 0
+    ? "i fantapunti diventano gol con le soglie della lega, poi"
+    : "vince chi fa più fantapunti (in questa lega non ci sono soglie gol):";
   const formatName = rules.format === "h2h"
-    ? "1 contro 1 (scontri diretti): i fantapunti diventano gol con le soglie della lega, poi 3 punti alla vittoria, 1 al pareggio e 0 alla sconfitta. Il calendario è all'italiana: si incontrano a turno tutte le squadre, poi si ricomincia; con un numero dispari una riposa e prende 3 punti. Se una squadra entra o esce, le giornate già iniziate non cambiano e le successive si ridistribuiscono."
+    ? `1 contro 1 (scontri diretti): ${duelScore} 3 punti alla vittoria, 1 al pareggio e 0 alla sconfitta. Il calendario è all'italiana: si incontrano a turno tutte le squadre, poi si ricomincia; con un numero dispari una riposa e prende 3 punti. Se una squadra entra o esce, le giornate già iniziate non cambiano e le successive si ridistribuiscono.`
     : rules.format === "hybrid"
       ? "A fasi: la regular season segue il formato scelto e la coppa resta fuori da quella classifica."
       : "Tutti contro tutti (classifica a somma): ogni giornata aggiunge i fantapunti.";

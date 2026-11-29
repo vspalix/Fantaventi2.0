@@ -9,7 +9,8 @@ import {
   roundRobin,
   ROUND_ROBIN_FROM,
 } from "../lib/h2h";
-import { headToHeadPoints } from "../lib/league-rules";
+import { headToHeadPoints, parseLeagueRules } from "../lib/league-rules";
+import { buildOfficialRegulation } from "../lib/rules/official-regulation";
 
 const SEASON = "00000091-0000-4000-8000-000000000000";
 const LEAGUE = "00000002-0000-4000-8000-000000000000";
@@ -116,6 +117,12 @@ export async function runH2hChecks() {
   const erased = { ...freezeCalendar(newH2hCalendar(), ["A", "B"], 1, 1)!, gone: { B: { "1": 80 } } };
   const awarded = headToHeadPoints(["A"], 1, new Map([["A", 70]]), undefined, erased);
   check("Contro una squadra cancellata il risultato resta quello", awarded.get("A") === 0, JSON.stringify([...awarded]));
+
+  const withBands = buildOfficialRegulation("Prova", parseLeagueRules({ format: "h2h" }));
+  const withoutBands = buildOfficialRegulation("Prova", parseLeagueRules({ format: "h2h", goalBands: [] }));
+  check("Regolamento: con le soglie parla di gol, senza dice che vince chi fa più fantapunti", withBands.includes("diventano gol con le soglie") && !withBands.includes("vince chi fa più fantapunti") && withoutBands.includes("vince chi fa più fantapunti") && !withoutBands.includes("diventano gol"));
+  const plain = headToHeadPoints(["A", "B"], 1, new Map([["A", 70.5], ["B", 70]]), []);
+  check("Senza soglie basta mezzo punto per vincere", plain.get("A") === 3 && plain.get("B") === 0, JSON.stringify([...plain]));
 
   // --- Sul finto database, con le funzioni vere di ingresso e uscita
   const fake = new FakeSupabase(seed());

@@ -47,7 +47,7 @@ export function LiveDetails({ leagueId, gameweekId }: { leagueId: string; gamewe
       {live.opponent && live.mine ? (
         <article className="card live-duel">
           <h2>Scontro diretto</h2>
-          <p className="scoreline">{live.opponent.goalsFor} – {live.opponent.goalsAgainst}</p>
+          <p className="scoreline">{live.opponent.goalsFor.toLocaleString("it-IT")} – {live.opponent.goalsAgainst.toLocaleString("it-IT")}</p>
           <p className="small muted">
             {live.mine.teamName} contro {live.opponent.teamName}: fantapunti {live.mine.total.toLocaleString("it-IT")} a {live.opponent.total.toLocaleString("it-IT")}.
           </p>

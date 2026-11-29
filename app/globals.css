@@ -400,6 +400,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 600;
 }
 .tabbar a svg, .tabbar button svg { width: 20px; height: 20px; }
+@media (max-width: 380px) {
+  .tabbar { left: 8px; right: 8px; gap: 2px; padding: 5px; }
+  .tabbar a, .tabbar button { padding-left: 0; padding-right: 0; font-size: 11px; }
+}
+@media (max-width: 340px) {
+  .tabbar a, .tabbar button { font-size: 10px; }
+}
 .tabbar a[data-active="true"], .tabbar button[data-active="true"] { background: var(--accent); color: var(--accent-ink); }
 .more-backdrop { position: fixed; inset: 0; z-index: 29; padding: 0; border: 0; background: rgba(0, 0, 0, 0.6); cursor: default; }
 .more-sheet {
@@ -883,9 +890,10 @@ label.check-line { display: flex; align-items: center; gap: 10px; color: var(--t
 .club-tile[data-covered="true"] .club-tile-code,
 .club-tile[data-covered="true"] strong { color: var(--muted-dim); }
 .club-tile[data-covered="true"] .club-tile-player { color: var(--text); font-weight: 650; }
-/* «Togli» sotto il nome: così il cognome sta su una riga. */
-.club-tile { flex-direction: column; align-items: stretch; }
-.club-tile .togli { align-self: flex-start; }
+/* «Togli» in alto a destra: il cognome ha tutta la larghezza. */
+.club-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+.club-tile { position: relative; flex-direction: column; align-items: stretch; padding: 12px; }
+.club-tile .togli { position: absolute; top: 6px; right: 6px; min-height: 30px; padding: 0 8px; }
 .club-tile-player { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .club-tile-player .role-chip { min-width: 22px; height: 20px; padding: 0 4px; }
 .role-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
@@ -2109,8 +2117,6 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   .card { padding: 18px; }
 }
 @media (max-width: 360px) {
-  .hero-top { grid-template-columns: auto minmax(0, 1fr); }
-  .hero-top .hero-settings { grid-column: 1 / -1; width: 100%; }
   .stat-strip strong { font-size: 21px; }
   .recent-row { gap: 4px; }
   .recent-dot { flex-basis: 50px; }

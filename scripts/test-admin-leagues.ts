@@ -245,6 +245,16 @@ export async function runAdminLeagueChecks() {
     );
 
     // --- Correzione del punteggio
+    const marked: string[] = [];
+    fake.rpc.mark_league_standings_stale = (args) => {
+      marked.push(...((args as { p_league_ids: string[] }).p_league_ids));
+      return null;
+    };
+    /** Quante volte la lega è stata segnata «da ricalcolare» da quando si è guardato l'ultima volta. */
+    const marks = () => {
+      const found = marked.splice(0);
+      return found.every((id) => id === "league-bar") ? found.length : -1;
+    };
     const { loadScoreAudit, loadCompactSheets } = await import("../lib/server/score-audit");
     const { updateLeague } = await import("../lib/server/leagues");
     const totalOf = async (teamId: string) => (await loadLeagueWeekPoints("league-bar", "gw-1")).scores.find((score) => score.fantasyTeamId === teamId);
@@ -257,6 +267,7 @@ export async function runAdminLeagueChecks() {
     await refused("Correzione: serve il motivo", give("team-anna", "gw-1", 1, ""), /motivo/);
     await refused("Correzione: serve un punteggio da correggere", give("team-carla-2", "gw-1", 1), /non ha un punteggio/);
     await give("team-anna", "gw-1", 1.5);
+    check("Classifiche salvate: la correzione segna solo questa lega da ricalcolare", marks() === 1);
     const fixed = await totalOf("team-anna");
     check("Correzione: classifica e punteggi della lega la contano", fixed?.total === 68.5 && fixed.correction === 1.5, JSON.stringify(fixed));
     check("Correzione: le altre impostazioni restano come erano", settings().defenseEnabled === false && settings().captainEnabled === false && Object.keys(settings()).sort().join() === "captainEnabled,defenseEnabled,pointAdjustments", Object.keys(settings()).join());
@@ -272,6 +283,7 @@ export async function runAdminLeagueChecks() {
     check("Correzione: nello storico, annullabile", correction.label === "Longobarda: +1,5 punti, G1 · Assist non conteggiato" && correction.undoable, correction.label);
     await runLeagueAction(BOSS, "league-bar", { type: "undo", entryId: correction.id });
     check("Annulla: il punteggio torna quello calcolato", (await totalOf("team-anna"))?.total === 67);
+    marks();
 
     // --- Formazione inserita dall'admin
     const lineupOf = (teamId: string, gameweekId: string) => fake.tables.lineups.find((item) => item.fantasy_team_id === teamId && item.gameweek_id === gameweekId);
@@ -286,6 +298,7 @@ export async function runAdminLeagueChecks() {
     check("Formazione: senza precedenti parte da una proposta completa", draft.source === "auto" && draft.pick.playerIds.length === 11 && draft.pick.benchIds.length === 9, JSON.stringify([draft.source, draft.pick.playerIds.length, draft.pick.benchIds.length]));
     await refused("Formazione: stesse regole del giocatore", file("team-bruno", "gw-1", { pick: { ...draft.pick, playerIds: draft.pick.playerIds.slice(1), benchIds: [...draft.pick.benchIds, draft.pick.playerIds[0]] } }), /11 titolari|capitano/);
     await file("team-bruno", "gw-1", draft);
+    check("Classifiche salvate: anche una formazione inserita", marks() === 1);
     check("Formazione: salvata come consegnata, venti calciatori", lineupOf("team-bruno", "gw-1")?.origin === "user" && slotsOf("team-bruno", "gw-1").length === 20, String(slotsOf("team-bruno", "gw-1").length));
     check("Formazione: a giornata calcolata il punteggio salvato si rifà, solo per quella squadra", Boolean(stored("team-bruno", "gw-1")) && fake.tables.team_gameweek_scores.length === 1, String(fake.tables.team_gameweek_scores.length));
     check("Formazione: conta in classifica", ((await totalOf("team-bruno"))?.total ?? 0) > 0);
@@ -300,6 +313,7 @@ export async function runAdminLeagueChecks() {
     check("Formazione: a giornata non calcolata niente punteggi salvati", Boolean(lineupOf("team-bruno", "gw-2")) && !stored("team-bruno", "gw-2"));
 
     await runLeagueAction(BOSS, "league-bar", { type: "undo", entryId: entered.id });
+    check("Classifiche salvate: anche annullandola", marks() >= 1);
     check("Annulla: senza formazione torna quella d'ufficio, come se non avesse consegnato", lineupOf("team-bruno", "gw-1")?.origin === "office", String(lineupOf("team-bruno", "gw-1")?.origin));
 
     // Sostituire una formazione esistente e tornare indietro.

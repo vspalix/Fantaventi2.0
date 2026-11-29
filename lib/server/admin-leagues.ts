@@ -429,7 +429,7 @@ async function undoIntervention(adminId: string, leagueId: string, entryId: stri
   } else if (entry.action === LEAGUE_ACTIONS.points) {
     await writeAdjustments(admin, current.league, (list) => list.filter((item) => item.id !== detail.adjustmentId));
   } else if (entry.action === LEAGUE_ACTIONS.lineup) {
-    await restoreLineup(admin, detail.fantasyTeamId as string, detail.gameweekId as string, detail.before ?? null);
+    await restoreLineup(admin, leagueId, detail.fantasyTeamId as string, detail.gameweekId as string, detail.before ?? null);
   } else {
     await restoreTeam(admin, leagueId, detail.fantasyTeamId as string);
     if (detail.wasAdmin && detail.userId) await updateLeague(adminId, leagueId, { grantDelegateUserId: detail.userId });
@@ -448,6 +448,7 @@ async function writeAdjustments(admin: Admin, league: LeagueRecord, change: (lis
   const next = change(parsePointAdjustments(settings.pointAdjustments));
   const saved = await admin.from("private_leagues").update({ settings: { ...settings, pointAdjustments: next } }).eq("id", String(league.id));
   if (saved.error) throw new Error(saved.error.message);
+  await markLeagueStandingsStale([String(league.id)]);
 }
 
 /** La squadra e la giornata su cui si interviene: tutte e due di questa lega. */
@@ -588,7 +589,7 @@ async function rescoreTeam(admin: Admin, teamId: string, gameweekId: string) {
   await scoreOfficialGameweek(gameweekId, { allowRewrite: true, teamIds: [teamId] });
 }
 
-async function restoreLineup(admin: Admin, teamId: string, gameweekId: string, before: LineupSnapshot | null) {
+async function restoreLineup(admin: Admin, leagueId: string, teamId: string, gameweekId: string, before: LineupSnapshot | null) {
   if (before) await writeLineup(admin, teamId, gameweekId, before);
   else {
     const current = await readLineup(admin, teamId, gameweekId);
@@ -602,6 +603,7 @@ async function restoreLineup(admin: Admin, teamId: string, gameweekId: string, b
       if (cleared.error) throw new Error(cleared.error.message);
     }
   }
+  await markLeagueStandingsStale([leagueId]);
   await rescoreTeam(admin, teamId, gameweekId);
 }
 
@@ -684,6 +686,7 @@ export async function runLeagueAction(adminId: string, leagueId: string, action:
         order: index < playerIds.length ? index + 1 : index - playerIds.length + 1,
       })),
     });
+    await markLeagueStandingsStale([leagueId]);
     // L'intervento si scrive prima del ricalcolo: se questo non riesce, resta comunque annullabile.
     await record(LEAGUE_ACTIONS.lineup, {
       fantasyTeamId: team.id,

@@ -1,6 +1,10 @@
 # Proposta: classifiche salvate
 
-Stato: **proposta**, 29/11/2026. Niente di quanto segue è stato fatto: nessuna tabella creata, nessun codice scritto, sito invariato.
+Stato al 29/11/2026, dopo il sì dell'utente:
+
+- **Passo 1 fatto** sul ramo `feat/classifiche-salvate-passo-1`, non ancora pubblicato.
+- **Passo 2:** il file SQL è pronto (`supabase/migrations/20261129090000_classifiche_salvate.sql`), **da eseguire a mano**. Non è stato eseguito sul database vero.
+- Passi 3-6 non iniziati. Si riparte dal passo 3 quando il file è stato eseguito.
 
 ## In breve
 
@@ -8,7 +12,19 @@ Oggi la classifica di una lega si ricalcola da zero **a ogni visita**. La propos
 
 È come tenere il saldo scritto, invece di risommare tutti gli scontrini ogni volta che lo si vuole sapere.
 
-## Perché
+## Dopo il passo 1
+
+Stessa prova, solo con codice nuovo (database invariato):
+
+| Pagina di una lega | Prima | Dopo il passo 1 |
+|---|---|---|
+| 1.000 squadre: richieste, tempo | circa 830, 4,6 s | circa 200, 1,2 s |
+| 3.000 squadre: richieste, tempo | circa 2.370, 9–12 s | circa 480, 3,6–4 s |
+| 3.000 squadre: dati dal database | circa 266 MB | circa 195 MB |
+
+Le righe delle formazioni ora arrivano insieme alla formazione. I dati scaricati restano tanti: li riducono solo le classifiche salvate.
+
+## Perché (prima del passo 1)
 
 Prova con dati inventati sul PC, lega unica con 20 giornate calcolate e una in corso:
 
@@ -33,57 +49,22 @@ La classifica deve essere salvata **per lega** perché ogni lega ha le sue regol
 
 ## Cosa cambia nel database
 
-Tre tabelle nuove. Nessuna tabella esistente viene modificata e nessun dato cancellato.
+Tre tabelle nuove e quattro funzioni. Nessuna tabella esistente viene modificata e nessun dato cancellato. Il testo completo è in `supabase/migrations/20261129090000_classifiche_salvate.sql`.
 
 | Tabella | Contenuto | Una riga per |
 |---|---|---|
-| `league_week_scores` | punti di giornata, capitano, difesa, fair play, formazione schierata sì o no | lega, giornata, squadra |
+| `league_week_scores` | punti di giornata, capitano, difesa, fair play, formazione schierata o d'ufficio | lega, giornata, squadra |
 | `league_standings` | posizione, punti, giornate giocate, media, miglior punteggio, punti di ingresso | lega, squadra |
 | `league_standings_state` | se la classifica salvata è aggiornata, e fino a quale giornata | lega |
 
-Bozza da rivedere. **Non va eseguita**: il file definitivo, in `supabase/migrations/`, si prepara solo dopo il sì.
+| Funzione | A cosa serve |
+|---|---|
+| `mark_league_standings_stale` | segna le leghe «da ricalcolare» |
+| `claim_stale_league_standings` | un giro prende alcune leghe, senza che un altro le rifaccia insieme |
+| `save_league_week_scores` | sostituisce in un colpo solo i punti di una giornata |
+| `save_league_standings` | sostituisce in un colpo solo la classifica; un calcolo vecchio non copre il nuovo |
 
-```sql
-create table public.league_week_scores (
-  private_league_id uuid not null references public.private_leagues(id) on delete cascade,
-  gameweek_id       uuid not null references public.gameweeks(id) on delete cascade,
-  fantasy_team_id   uuid not null references public.fantasy_teams(id) on delete cascade,
-  points            numeric(8,2) not null,
-  captain_points    numeric(6,2) not null default 0,
-  defense_points    numeric(6,2) not null default 0,
-  fair_play         numeric(6,2) not null default 0,
-  fielded           boolean not null,
-  computed_at       timestamptz not null default now(),
-  primary key (private_league_id, gameweek_id, fantasy_team_id)
-);
-
-create table public.league_standings (
-  private_league_id uuid not null references public.private_leagues(id) on delete cascade,
-  fantasy_team_id   uuid not null references public.fantasy_teams(id) on delete cascade,
-  rank              integer not null,
-  points            numeric(10,2) not null,
-  real_points       numeric(10,2) not null,
-  entry_points      numeric(10,2) not null,
-  played            integer not null,
-  skipped           integer not null,
-  average           numeric(8,2),
-  best              numeric(8,2),
-  primary key (private_league_id, fantasy_team_id)
-);
-create index league_standings_rank_idx on public.league_standings (private_league_id, rank);
-
-create table public.league_standings_state (
-  private_league_id uuid primary key references public.private_leagues(id) on delete cascade,
-  status            text not null check (status in ('ready', 'stale', 'computing')),
-  through_matchday  integer,
-  computed_at       timestamptz
-);
-
--- Come il resto dell'app: legge e scrive solo il server.
-alter table public.league_week_scores enable row level security;
-alter table public.league_standings enable row level security;
-alter table public.league_standings_state enable row level security;
-```
+Provato su un database vuoto in locale (due esecuzioni, funzioni, cancellazioni a cascata, accessi vietati a chi non è il server).
 
 ## Il punto delicato: quando ricalcolare
 

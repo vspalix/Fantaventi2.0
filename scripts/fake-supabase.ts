@@ -6,6 +6,8 @@ import type { AddressInfo } from "node:net";
 
 export type Row = Record<string, unknown>;
 export type Tables = Record<string, Row[]>;
+/** Una funzione del database imitata dalla prova: riceve gli argomenti e le tabelle. */
+export type Rpc = (args: Record<string, unknown>, tables: Tables) => unknown;
 
 /** Tabelle collegate usate dalle select con `tabella(colonne)`. */
 type Relation = { table: string; kind: "many" | "one"; local: string; foreign: string };
@@ -119,6 +121,8 @@ export class FakeSupabase {
   /** Byte di risposta mandati: quanto traffico farebbe il database vero. */
   sent = 0;
   private server: Server | null = null;
+  /** Le funzioni disponibili: quelle assenti rispondono come un database che non le ha. */
+  readonly rpc: Record<string, Rpc> = {};
   private readonly indexed: boolean;
   /** Per le prove di carico: righe raggruppate per valore, così non si scorre ogni volta tutta la tabella. */
   private readonly groups = new Map<string, Map<string, Row[]>>();
@@ -149,6 +153,10 @@ export class FakeSupabase {
     for (const name of [...this.groups.keys()]) {
       if (name.startsWith(`${table}.`)) this.groups.delete(name);
     }
+  }
+
+  private forgetAll() {
+    this.groups.clear();
   }
 
   async start() {
@@ -231,11 +239,25 @@ export class FakeSupabase {
 
   private async handle(request: IncomingMessage): Promise<{ status: number; body?: unknown; count?: number }> {
     const url = new URL(request.url ?? "/", "http://fake");
-    const [, rest, , table] = url.pathname.split("/");
+    const [, rest, , table, name] = url.pathname.split("/");
     const method = request.method ?? "GET";
-    this.calls.push({ method, table: table ?? "", query: url.search });
+    this.calls.push({ method, table: (table === "rpc" ? `rpc/${name}` : table) ?? "", query: url.search });
     if (rest !== "rest" || !table) return { status: 404, body: { message: "Servizio non previsto", code: "PGRST000" } };
     if ((request.url ?? "").length > MAX_URL) return { status: 414, body: { message: "URI too long", code: "PGRST000" } };
+    if (table === "rpc") {
+      const run = this.rpc[name];
+      if (!run) return { status: 404, body: { message: `Could not find the function public.${name} in the schema cache`, code: "PGRST202" } };
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(part as Buffer);
+      const args = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}") as Record<string, unknown>;
+      try {
+        const result = run(args, this.tables);
+        this.forgetAll();
+        return { status: 200, body: result ?? null };
+      } catch (error) {
+        return { status: 400, body: { code: "P0001", message: error instanceof Error ? error.message : String(error) } };
+      }
+    }
     if (!(table in this.tables)) {
       return { status: 404, body: { message: `Could not find the table 'public.${table}' in the schema cache`, code: "PGRST205" } };
     }

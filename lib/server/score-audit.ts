@@ -7,6 +7,7 @@ import { loadProvisionalVotes, withProvisionalVotes } from "@/lib/server/provisi
 import type { PlayerRole } from "@/lib/types";
 import { getLeagueDetail } from "@/lib/server/leagues";
 import { definitionForLeague } from "@/lib/server/league-settings";
+import { BASIC_SLOT_COLUMNS, MISSING_BENCH, SLOT_COLUMNS, slotsInOrder, type EmbeddedSlots } from "@/lib/server/lineup-rows";
 import { holdPlayers } from "@/lib/server/held-lineup";
 import { heldClubsByWeek } from "@/lib/server/league-scores";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
@@ -17,15 +18,6 @@ function httpError(message: string, status: number) {
   error.status = status;
   return error;
 }
-
-type SlotRow = {
-  lineup_id?: string;
-  player_id: string;
-  is_captain: boolean;
-  is_vice_captain: boolean;
-  is_starter?: boolean;
-  slot_order?: number;
-};
 
 function one<T>(value: T | T[] | null): T | null {
   if (Array.isArray(value)) return value[0] ?? null;
@@ -69,35 +61,22 @@ async function openWeekAudit(
   const { rules, definition } = await definitionForLeague(admin, leagueId, (ruleset?.definition ?? {}) as RulesetDefinition, gameweekNumber);
 
   const teamIds = [...namesByTeam.keys()];
-  const { data: lineupRows, error: lineupError } = await readAllChunks(teamIds, (ids, from, to) => admin
+  type LineupRecord = { id: string; fantasy_team_id: string; lineup_slots: EmbeddedSlots };
+  const lineupsWith = (slotColumns: string) => readAllChunks<LineupRecord>(teamIds, (ids, from, to) => admin
     .from("lineups")
-    .select("id, fantasy_team_id")
+    .select(`id, fantasy_team_id, lineup_slots(${slotColumns})`)
     .eq("gameweek_id", gameweekId)
     .in("fantasy_team_id", ids)
     .order("id")
-    .range(from, to));
-  if (lineupError) throw new Error(lineupError.message);
-  const lineupIds = lineupRows.map((row) => row.id as string);
-  const slotsWith = (columns: string) => readAllChunks<SlotRow>(lineupIds, (ids, from, to) => admin
-    .from("lineup_slots")
-    .select(columns)
-    .in("lineup_id", ids)
-    .order("lineup_id")
-    .order("player_id")
     .range(from, to)
-    .returns<SlotRow[]>());
-  const extended = await slotsWith("lineup_id, player_id, is_captain, is_vice_captain, is_starter, slot_order");
-  const slotsQuery = extended.error && /is_starter|slot_order/i.test(extended.error.message)
-    ? await slotsWith("lineup_id, player_id, is_captain, is_vice_captain")
+    .returns<LineupRecord[]>());
+  const extended = await lineupsWith(SLOT_COLUMNS);
+  const lineupQuery = extended.error && MISSING_BENCH.test(extended.error.message)
+    ? await lineupsWith(BASIC_SLOT_COLUMNS)
     : extended;
-  if (slotsQuery.error) throw new Error(slotsQuery.error.message);
-
-  const slotsByLineup = new Map<string, SlotRow[]>();
-  for (const slot of slotsQuery.data) {
-    const list = slotsByLineup.get(slot.lineup_id ?? "") ?? [];
-    list.push(slot);
-    slotsByLineup.set(slot.lineup_id ?? "", list);
-  }
+  if (lineupQuery.error) throw new Error(lineupQuery.error.message);
+  const lineupRows = lineupQuery.data;
+  const slotsByLineup = new Map(lineupRows.map((row) => [row.id, slotsInOrder(row.lineup_slots)]));
 
   const { data: registrations, error: registrationError } = await readAllRows((from, to) => admin
     .from("player_registrations")

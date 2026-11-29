@@ -46,7 +46,7 @@ function seed(setups: Setup[]): Tables {
     rulesets: [{ id: "ruleset-1", definition: { lineup_size: 1, bonus_malus: {}, captain_modifier: [{ min_inclusive: 0, points: 0 }], double_captain_malus: false } }],
     seasons: [], gameweeks: [], private_leagues: [], private_league_members: [], fantasy_teams: [], profiles: [],
     players: [], player_registrations: [], roster_stints: [], lineups: [], lineup_slots: [], player_gameweek_stats: [],
-    real_matches: [], team_gameweek_scores: [], lineup_player_scores: [], season_clubs: [], clubs: [], club_translations: [],
+    real_matches: [], team_gameweek_scores: [], lineup_player_scores: [], season_clubs: [], clubs: [], club_translations: [], vote_imports: [],
   };
   for (const setup of setups) {
     tables.seasons.push({ id: seasonId(setup), code: `stagione-${setup.key}`, status: "open", ruleset_id: "ruleset-1" });
@@ -251,6 +251,27 @@ export async function runLargeLeagueChecks() {
       const short = squads.filter((squad) => squad.players.length !== 2);
       return squads.length === 1099 && short.length === 0 ? "" : `${squads.length} rose, ${short.length} incomplete`;
     });
+    await attempt("Righe delle formazioni lette insieme: nessuna richiesta a parte", async () => {
+      const before = fake.calls.length;
+      await standings(CROWD);
+      await loadCalendarWeek(owner, leagueId(CROWD), weekId(CROWD, 2));
+      const separate = fake.calls.slice(before).filter((call) => call.table === "lineup_slots").length;
+      return separate === 0 ? "" : `${separate} richieste a lineup_slots`;
+    });
+    // La giornata 2 torna aperta: la pagina di una lega grande deve sapere se i voti ci sono, senza le formazioni.
+    const second = fake.tables.gameweeks.find((week) => week.id === weekId(CROWD, 2))!;
+    second.status = "locked";
+    await attempt("Lega grande: «in attesa dei voti» finché non arriva il primo", async () => {
+      const votes = fake.tables.player_gameweek_stats;
+      fake.tables.player_gameweek_stats = votes.filter((row) => row.gameweek_id !== weekId(CROWD, 2));
+      const before = await loadCalendarWeek(owner, leagueId(CROWD), weekId(CROWD, 2));
+      fake.tables.player_gameweek_stats = votes;
+      const after = await loadCalendarWeek(owner, leagueId(CROWD), weekId(CROWD, 2));
+      const live = after.partial.filter((row) => row.points !== null && row.points > 0).length;
+      return before.awaiting === true && after.awaiting === false && live === 600
+        ? "" : `prima ${before.awaiting}, dopo ${after.awaiting}, ${live} con punti`;
+    });
+    second.status = "scored";
     check("Nessuna scrittura nel database", fake.writes().length === 0, fake.writes().map((call) => `${call.method} ${call.table}`).slice(0, 3).join());
   } finally {
     await fake.stop();

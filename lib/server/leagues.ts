@@ -13,6 +13,7 @@ import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { rosterAppliesFrom } from "@/lib/server/gameweek-cycle";
 import { missingSandboxColumn } from "@/lib/server/sandbox-flag";
+import { markLeagueStandingsStale } from "@/lib/server/standings-stale";
 
 type LeagueRow = {
   id: string;
@@ -241,6 +242,7 @@ export async function ensureLeagueTeam(userId: string, leagueId: string, preferr
   });
   if (error && error.code !== "23505") throw new Error(error.message);
   if (setAside && options?.carry !== false) await carryRoster(admin, leagueId, seasonId, team.id, setAside.id);
+  await markLeagueStandingsStale([leagueId]);
   return team;
 }
 
@@ -550,7 +552,10 @@ export async function joinLeague(
     if (importFromLeagueId) imported = await rosterToImport(admin, userId, league.id as string, importFromLeagueId);
   }
   const squad = already ?? await ensureLeagueTeam(userId, league.id as string, undefined, { carry: !imported });
-  if (imported) await copyOpenRoster(admin, squad.id, league.season_id as string, imported);
+  if (imported) {
+    await copyOpenRoster(admin, squad.id, league.season_id as string, imported);
+    await markLeagueStandingsStale([league.id as string]);
+  }
 
   return {
     id: league.id as string,
@@ -767,7 +772,10 @@ export async function joinPublicLeague(
   if (error) throw new Error(error.message);
   if (!league) throw httpError("Lega non trovata.", 404);
   const squad = already ?? await ensureLeagueTeam(userId, leagueId, undefined, { carry: !imported });
-  if (imported) await copyOpenRoster(admin, squad.id, season.id, imported);
+  if (imported) {
+    await copyOpenRoster(admin, squad.id, season.id, imported);
+    await markLeagueStandingsStale([leagueId]);
+  }
   return {
     id: league.id as string,
     name: league.name as string,
@@ -919,6 +927,7 @@ export async function updateLeague(
     error = (await admin.from("private_leagues").update({ ...patch, settings: rules }).eq("id", leagueId)).error;
   }
   if (error) throw new Error(error.message);
+  if (rules || hasRange) await markLeagueStandingsStale([leagueId]);
   return getLeagueDetail(userId, leagueId);
 }
 
@@ -933,5 +942,6 @@ export async function removeParticipant(userId: string, leagueId: string, fantas
     .eq("private_league_id", leagueId)
     .eq("fantasy_team_id", fantasyTeamId);
   if (error) throw new Error(error.message);
+  await markLeagueStandingsStale([leagueId]);
   return getLeagueDetail(userId, leagueId);
 }

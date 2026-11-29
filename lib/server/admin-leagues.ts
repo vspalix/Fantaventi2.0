@@ -35,6 +35,7 @@ import { fantasyPointsForLeague } from "@/lib/server/league-scores";
 import { scoreOfficialGameweek } from "@/lib/server/live-score";
 import { removeParticipant, updateLeague } from "@/lib/server/leagues";
 import { readAllChunks } from "@/lib/server/read-all";
+import { markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 type Admin = ReturnType<typeof createAdminSupabase>;
@@ -398,6 +399,7 @@ async function restoreTeam(admin: Admin, leagueId: string, fantasyTeamId: string
   }
   const inserted = await admin.from("private_league_members").insert({ private_league_id: leagueId, fantasy_team_id: fantasyTeamId });
   if (inserted.error) throw new Error(inserted.error.message);
+  await markLeagueStandingsStale([leagueId]);
 }
 
 async function undoIntervention(adminId: string, leagueId: string, entryId: string) {

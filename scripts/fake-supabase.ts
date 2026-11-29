@@ -38,6 +38,8 @@ const MAX_URL = 16 * 1024;
 
 /** Vincoli di unicità come nel database vero. */
 const UNIQUE: Record<string, string[][]> = {
+  profiles: [["id"]],
+  private_league_members: [["private_league_id", "fantasy_team_id"]],
   lineups: [["id"], ["fantasy_team_id", "gameweek_id"]],
   team_gameweek_scores: [["fantasy_team_id", "gameweek_id"]],
   engagement_notices: [["dedupe_key"]],

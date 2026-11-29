@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { entryPolicy, lateEntryOf, presentAverage, weekGain } from "@/lib/late-entry";
-import { headToHeadPairings, headToHeadPoints, weekScoreMode, inLeagueRange } from "@/lib/league-rules";
+import { fantapuntiToGoals, headToHeadPairings, headToHeadPoints, weekScoreMode, inLeagueRange } from "@/lib/league-rules";
+import { calendarTeams } from "@/lib/h2h";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { readLeagueSettings } from "@/lib/server/league-settings";
@@ -28,6 +29,8 @@ export type HomeRoundDot = {
   average: number;
   tone: "up" | "mid" | "down";
   otherPoints: number | null;
+  goals: number | null;
+  otherGoals: number | null;
 };
 
 export type HomeInsight = {
@@ -51,7 +54,16 @@ export type HomeLeagueCard = {
   /** La prossima giornata della lega, se ha partite in calendario: alla sua deadline diventa in corso. */
   nextRound: number | null;
   average: number | null;
-  lastRound: { number: number; points: number; average: number; otherName: string | null; otherPoints: number | null } | null;
+  lastRound: {
+    number: number;
+    points: number;
+    average: number;
+    otherName: string | null;
+    otherPoints: number | null;
+    /** I gol dello scontro diretto, quando la lega ha le soglie. */
+    goals: number | null;
+    otherGoals: number | null;
+  } | null;
   recent: HomeRoundDot[];
   insights: HomeInsight[];
 };
@@ -229,7 +241,7 @@ async function leagueCard(
     const counted = scored.filter((week) => weekScoreMode(settings.rules, Number(week.number)) !== "knockout");
     const numbered = (week: (typeof calendar)[number]) => ({ id: week.id as string, number: Number(week.number) });
     const [fantasy, entries] = await Promise.all([
-      fantasyPointsForLeague(leagueId, seasonId, teamIds, counted.map(numbered)),
+      fantasyPointsForLeague(leagueId, seasonId, calendarTeams(settings.rules.h2h, teamIds), counted.map(numbered)),
       leagueEntries(teamIds, ownWeeks.map(numbered)),
     ]);
     // Chi è entrato in corsa riceve la media delle giornate saltate, come nella classifica della lega.
@@ -254,8 +266,14 @@ async function leagueCard(
       const mode = weekScoreMode(settings.rules, Number(week.number));
       const weekPoints = new Map(teamIds.map((teamId) => [teamId, fantasy.get(`${teamId}:${week.id}`) ?? 0]));
       // I punti di classifica della giornata: i fantapunti, oppure quelli dello scontro diretto.
+      // Negli scontri contano anche i punti di chi nel frattempo è uscito.
+      const duelPoints = new Map(weekPoints);
+      for (const teamId of calendarTeams(settings.rules.h2h, [])) {
+        const known = fantasy.get(`${teamId}:${week.id}`);
+        if (known !== undefined) duelPoints.set(teamId, known);
+      }
       const awarded = mode === "head_to_head"
-        ? headToHeadPoints(teamIds, Number(week.number), weekPoints, settings.rules.goalBands)
+        ? headToHeadPoints(teamIds, Number(week.number), duelPoints, settings.rules.goalBands, settings.rules.h2h)
         : weekPoints;
       for (const teamId of teamIds) {
         const gained = weekGain(entryContext, entries.fielded, teamId, numbered(week), (id) => awarded.get(id) ?? 0);
@@ -273,13 +291,13 @@ async function leagueCard(
         let otherName: string | null = null;
         let otherPoints: number | null = null;
         if (mode === "head_to_head") {
-          const { pairs, bye } = headToHeadPairings(teamIds, Number(week.number));
+          const { pairs, bye } = headToHeadPairings(teamIds, Number(week.number), settings.rules.h2h);
           if (bye === myTeamId) otherName = "Riposo";
           const pair = pairs.find((item) => item.home === myTeamId || item.away === myTeamId);
           if (pair) {
             const otherId = pair.home === myTeamId ? pair.away : pair.home;
             otherName = teams.find((item) => item.id === otherId)?.name ?? "Avversario";
-            otherPoints = Math.round((weekPoints.get(otherId) ?? 0) * 100) / 100;
+            otherPoints = Math.round((duelPoints.get(otherId) ?? settings.rules.h2h.gone[otherId]?.[String(week.number)] ?? 0) * 100) / 100;
           }
         }
         trail.push({
@@ -300,7 +318,7 @@ async function leagueCard(
     let nextLabel: string | null = upcoming ? `Prossima: giornata ${upcoming.number}` : null;
     let nextRival: string | null = null;
     if (shown && myTeamId && weekScoreMode(settings.rules, Number(shown.number)) === "head_to_head") {
-      const { pairs, bye } = headToHeadPairings(teamIds, Number(shown.number));
+      const { pairs, bye } = headToHeadPairings(teamIds, Number(shown.number), settings.rules.h2h);
       if (bye === myTeamId) {
         nextRival = "Riposo";
         nextLabel = `Giornata ${shown.number}: riposo`;
@@ -313,6 +331,12 @@ async function leagueCard(
         nextLabel = `Giornata ${shown.number} contro ${opponent}`;
       }
     }
+    const bands = settings.rules.goalBands;
+    const goalsOf = (row: { points: number; otherPoints: number | null }) => (
+      row.otherPoints === null || bands.length === 0
+        ? { goals: null, otherGoals: null }
+        : { goals: fantapuntiToGoals(row.points, bands), otherGoals: fantapuntiToGoals(row.otherPoints, bands) }
+    );
     const total = place >= 0 ? Math.round((totals.get(myTeamId as string) ?? 0) * 100) / 100 : null;
     const rank = place >= 0 ? place + 1 : null;
     const last = trail.at(-1) ?? null;
@@ -330,13 +354,14 @@ async function leagueCard(
       liveRound: live ? Number(live.number) : null,
       nextRound: upcoming && matchState.withMatches.has(Number(upcoming.number)) ? Number(upcoming.number) : null,
       average: total != null && trail.length > 0 ? Math.round((myReal / trail.length) * 100) / 100 : null,
-      lastRound: last ? { number: last.number, points: last.points, average: last.average, otherName: last.otherName, otherPoints: last.otherPoints } : null,
+      lastRound: last ? { number: last.number, points: last.points, average: last.average, otherName: last.otherName, otherPoints: last.otherPoints, ...goalsOf(last) } : null,
       recent: trail.slice(-5).map((row) => ({
         number: row.number,
         points: row.points,
         average: row.average,
         tone: roundTone(row.points, row.average),
         otherPoints: row.otherPoints,
+        ...goalsOf(row),
       })),
       insights,
     };

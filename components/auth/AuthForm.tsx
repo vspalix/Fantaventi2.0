@@ -25,6 +25,9 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
   const [username, setUsername] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [emailConfirm, setEmailConfirm] = useState("");
+  /** L'email scritta risulta già registrata: si offre di andare all'accesso. */
+  const [taken, setTaken] = useState(false);
   const [password, setPassword] = useState("");
   const [acceptRules, setAcceptRules] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +43,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
 
   function switchMode(next: "sign-in" | "sign-up" | "recover") {
     setMode(next);
+    setTaken(false);
     setError(null);
     setNotice(null);
   }
@@ -65,17 +69,23 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
 
   async function signUp(event: FormEvent) {
     event.preventDefault();
-    setPending(true);
     setError(null);
+    setTaken(false);
+    if (email.trim().toLowerCase() !== emailConfirm.trim().toLowerCase()) {
+      setError("Le due email non coincidono. Controlla e riprova.");
+      return;
+    }
+    setPending(true);
     try {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firstName, lastName, username, phone, email, password, acceptRules }),
+        body: JSON.stringify({ firstName, lastName, username, phone, email, emailConfirm, password, acceptRules }),
       });
       const body = (await response.json()) as { error?: string; email?: string };
       if (!response.ok) {
         setError(body.error ?? "Registrazione non riuscita.");
+        setTaken(response.status === 409 && /email è già registrata/i.test(body.error ?? ""));
         return;
       }
       const supabase = createBrowserSupabase();
@@ -156,7 +166,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
   return (
     <form className="stack" onSubmit={(event) => void signUp(event)}>
       <h1 className="section-title">Crea l&apos;account</h1>
-      <p className="lede">Bastano tre cose. Lo username è il nome che vedono gli altri.</p>
+      <p className="lede">Bastano username, email e password. Lo username è il nome che vedono gli altri.</p>
       <label>
         Username
         <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="nickname" autoCapitalize="none" minLength={3} maxLength={20} pattern="[A-Za-z0-9_.\-]{3,20}" title="Da 3 a 20 lettere, numeri, punti, trattini o underscore" required />
@@ -164,6 +174,10 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
       <label>
         Email
         <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
+      </label>
+      <label>
+        Ripeti l&apos;email
+        <input type="email" value={emailConfirm} onChange={(event) => setEmailConfirm(event.target.value)} autoComplete="email" required />
       </label>
       <label>
         Password (almeno 8 caratteri)
@@ -194,7 +208,8 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
         <input type="checkbox" checked={acceptRules} onChange={(event) => setAcceptRules(event.target.checked)} required />
         <span>Accetto i <Link href="/termini">termini</Link>, l&apos;<Link href="/privacy">informativa privacy</Link> e il <Link href="/regolamento">regolamento</Link>.</span>
       </label>
-      {error ? <p className="banner">{error}</p> : null}
+      {error ? <p className="banner" role="alert">{error}</p> : null}
+      {taken ? <button className="ghost" type="button" onClick={() => switchMode("sign-in")}>Accedi con questa email</button> : null}
       <button className="primary" type="submit" disabled={pending || !acceptRules}>Crea account</button>
       <p>Hai già un account? <button className="text-button" type="button" onClick={() => switchMode("sign-in")}>Accedi</button></p>
       <LegalLinks />

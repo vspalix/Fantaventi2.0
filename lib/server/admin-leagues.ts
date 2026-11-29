@@ -29,6 +29,7 @@ import { publicHandle } from "@/lib/public-name";
 import { loadAdminLeagues } from "@/lib/server/admin-area";
 import { writeAdminAudit } from "@/lib/server/audit";
 import { getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
+import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
 import { reportIfTechnical } from "@/lib/server/error-report";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { fantasyPointsForLeague } from "@/lib/server/league-scores";
@@ -397,6 +398,7 @@ async function restoreTeam(admin: Admin, leagueId: string, fantasyTeamId: string
   if (rules.enrollment === "closed" && rules.maxMembers !== null && teams.length >= rules.maxMembers) {
     throw httpError("La lega è piena: aumenta i posti nelle impostazioni e riprova.", 409);
   }
+  await freezeH2hCalendars(admin, [leagueId]);
   const inserted = await admin.from("private_league_members").insert({ private_league_id: leagueId, fantasy_team_id: fantasyTeamId });
   if (inserted.error) throw new Error(inserted.error.message);
   await markLeagueStandingsStale([leagueId]);

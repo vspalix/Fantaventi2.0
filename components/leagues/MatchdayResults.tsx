@@ -10,6 +10,8 @@ import type { LeagueHubData, OpponentLineup } from "@/lib/types";
 import { readableError } from "@/lib/feedback";
 import { fetchOpponent } from "@/components/leagues/fetch-opponent";
 import { LiveDetails } from "@/components/leagues/LiveDetails";
+import { H2hFixtures } from "@/components/leagues/H2hFixtures";
+import { hasHeadToHead } from "@/lib/league-rules";
 
 /** Quante squadre alla volta: la classifica resta veloce anche con tantissimi iscritti. */
 const PAGE = 50;
@@ -317,6 +319,20 @@ export function MatchdayResults({ hub, arrival, onArrived }: { hub: LeagueHubDat
               </button>
               {openId === "mine" ? detailFor(mine) : null}
             </article>
+          ) : null}
+
+          {current && hasHeadToHead(hub.league.rules) ? (
+            <H2hFixtures
+              leagueId={hub.league.id}
+              matchday={current.number}
+              live={!scored && !waiting && current.id === hub.home.focusGameweekId && hub.home.phase === "live"
+                ? new Map(partial.flatMap((row) => (row.points == null ? [] : [[row.fantasyTeamId, row.points] as [string, number]])))
+                : null}
+              onMatchday={(number) => {
+                const target = weeks.find((item) => item.number === number);
+                if (target) void choose(target.id);
+              }}
+            />
           ) : null}
 
           <article className="card gd-ranking">

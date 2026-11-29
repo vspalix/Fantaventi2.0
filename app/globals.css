@@ -1933,6 +1933,54 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .optional-fields summary::before { content: "+"; }
 .optional-fields[open] summary::before { content: "−"; }
 .optional-fields summary::-webkit-details-marker { display: none; }
+/* Scontri diretti: le sfide della giornata e il proprio calendario */
+.h2h { display: grid; gap: 10px; }
+.h2h h2 { margin: 0; }
+.h2h p { margin: 0; }
+.h2h-live { color: var(--accent); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.h2h-list, .h2h-mine ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.h2h-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.h2h-list li[data-mine="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.h2h-side { display: grid; gap: 2px; min-width: 0; }
+.h2h-side[data-away="true"] { text-align: right; }
+.h2h-side strong { overflow-wrap: break-word; font-weight: 500; font-size: var(--fs-sm); line-height: 1.25; }
+.h2h-side small { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.h2h-score { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.h2h-mine summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-weight: 600; }
+.h2h-mine summary::-webkit-details-marker { display: none; }
+.h2h-mine summary::after { content: "›"; margin-left: auto; font-size: 22px; }
+.h2h-mine[open] summary::after { transform: rotate(90deg); }
+.h2h-mine button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+}
+.h2h-mine button[aria-current="true"] { border-color: var(--accent); }
+.h2h-week { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.h2h-opponent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.h2h-result { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); white-space: nowrap; }
+.h2h-result b { display: inline-block; min-width: 1.4em; text-align: right; }
+.h2h-result[data-result="V"] b { color: var(--ok); }
+.h2h-result[data-result="P"] b { color: var(--danger); }
+.versus .side .duel-points { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
 .how-steps strong { display: block; }
 .how-steps span { color: var(--muted); font-size: 14px; line-height: 1.45; }
 

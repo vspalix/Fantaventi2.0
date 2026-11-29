@@ -1,5 +1,5 @@
 // I controlli del modulo di registrazione. Senza database: li usano il server e le verifiche.
-// Servono solo username, email e password; nome, cognome e telefono sono facoltativi.
+// Servono username, email (scritta due volte) e password; nome, cognome e telefono sono facoltativi.
 import { moderateText } from "@/lib/moderation";
 import { isPublicHandle } from "@/lib/public-name";
 
@@ -9,9 +9,10 @@ export type RegistrationInput = {
   username?: string;
   phone?: string;
   email?: string;
-  /** Il modulo non le chiede più; se arrivano, devono coincidere. */
+  /** La stessa email scritta di nuovo: un errore di battitura si ferma qui. */
   emailConfirm?: string;
   password?: string;
+  /** Il modulo non la chiede; se arriva, deve coincidere. */
   passwordConfirm?: string;
   acceptRules?: boolean;
 };
@@ -24,6 +25,9 @@ export type CleanRegistration = {
   password: string;
   username: string;
 };
+
+/** Il messaggio di chi prova a iscriversi con un'email già usata. */
+export const EMAIL_TAKEN = "Questa email è già registrata. Accedi con la password.";
 
 function fail(message: string) {
   const error = new Error(message);
@@ -65,7 +69,8 @@ export function cleanRegistration(input: RegistrationInput): CleanRegistration {
   const rejected = moderateText(username);
   if (rejected) throw fail(rejected);
   const email = cleanEmail(input.email);
-  if (input.emailConfirm !== undefined && cleanEmail(input.emailConfirm) !== email) throw fail("Le due email non coincidono.");
+  if (!input.emailConfirm?.trim()) throw fail("Ripeti l'email nel secondo campo.");
+  if (input.emailConfirm.trim().toLowerCase() !== email) throw fail("Le due email non coincidono.");
   const password = input.password ?? "";
   if (password.length < 8 || password.length > 72) throw fail("La password deve avere almeno 8 caratteri.");
   if (input.passwordConfirm !== undefined && input.passwordConfirm !== password) throw fail("Le due password non coincidono.");

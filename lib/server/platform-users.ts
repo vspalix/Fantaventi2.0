@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAllRows } from "@/lib/server/read-all";
 import { leaguesOfTeams, markLeagueStandingsStale } from "@/lib/server/standings-stale";
+import { reportError } from "@/lib/server/error-report";
+import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type PlatformUserRow = {
@@ -172,6 +174,15 @@ async function releaseOwnedLeagues(admin: SupabaseClient, userId: string, ownTea
   }
 }
 
+/** La cancellazione di un account va sempre a buon fine, anche se i vecchi scontri non si salvano. */
+async function keepPlayedDuels(admin: SupabaseClient, leagueIds: string[], teamIds: string[]) {
+  try {
+    await freezeH2hCalendars(admin, leagueIds, teamIds);
+  } catch (error) {
+    void reportError("Cancellazione account: calendario degli scontri", error);
+  }
+}
+
 async function deleteTeam(admin: SupabaseClient, teamId: string) {
   const lineups = await admin.from("lineups").select("id").eq("fantasy_team_id", teamId);
   const lineupIds = (lineups.data ?? []).map((row) => row.id as string);
@@ -189,6 +200,7 @@ export async function deletePlatformUser(userId: string) {
   const admin = createAdminSupabase();
   const teamIds = await teamIdsOf(admin, userId);
   const touched = await leaguesOfTeams(teamIds);
+  await keepPlayedDuels(admin, touched, teamIds);
   await releaseOwnedLeagues(admin, userId, new Set(teamIds));
   for (const teamId of teamIds) {
     const memberships = await admin.from("private_league_members").delete().eq("fantasy_team_id", teamId);
@@ -242,6 +254,7 @@ export async function deleteOwnAccount(userId: string) {
 
   const teamIds = await teamIdsOf(admin, userId);
   const touched = await leaguesOfTeams(teamIds);
+  await keepPlayedDuels(admin, touched, teamIds);
   for (const teamId of teamIds) await deleteTeam(admin, teamId);
   await markLeagueStandingsStale(touched);
   await quietDelete(admin, "user_notices", "user_id", userId);

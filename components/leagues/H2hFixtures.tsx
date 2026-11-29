@@ -1,0 +1,148 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { readableError } from "@/lib/feedback";
+import { fantapuntiToGoals, type GoalBand } from "@/lib/league-rules";
+import type { H2hFixtures as Fixtures, H2hSide } from "@/lib/server/h2h-fixtures";
+
+/** Quante sfide alla volta nelle leghe grandi. */
+const PAGE = 20;
+
+function decimal(value: number) {
+  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+}
+
+/** Il numero grande della sfida: i gol, oppure i fantapunti se la lega non ha soglie. */
+function scoreOf(points: number, bands: readonly GoalBand[]) {
+  return bands.length > 0 ? String(fantapuntiToGoals(points, bands)) : decimal(points);
+}
+
+function verdict(points: number, other: number, bands: readonly GoalBand[]) {
+  const mine = bands.length > 0 ? fantapuntiToGoals(points, bands) : points;
+  const theirs = bands.length > 0 ? fantapuntiToGoals(other, bands) : other;
+  return mine === theirs ? "N" : mine > theirs ? "V" : "P";
+}
+
+const VERDICT_LABEL = { V: "Vittoria", N: "Pareggio", P: "Sconfitta" } as const;
+
+/** Chi gioca contro chi nella giornata scelta, con i gol, e il calendario della propria squadra. */
+export function H2hFixtures({
+  leagueId,
+  matchday,
+  live,
+  onMatchday,
+}: {
+  leagueId: string;
+  matchday: number;
+  /** I punti provvisori della giornata in corso, per squadra; `null` se non è in corso. */
+  live: ReadonlyMap<string, number> | null;
+  onMatchday: (matchday: number) => void;
+}) {
+  const [loaded, setLoaded] = useState<Fixtures | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [visible, setVisible] = useState(PAGE);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    setVisible(PAGE);
+    void fetch(`/api/leagues/${leagueId}/fixtures?matchday=${matchday}`)
+      .then(async (response) => {
+        const body = await response.json() as Fixtures & { error?: string };
+        if (!response.ok) throw new Error(body.error ?? "Sfide non disponibili.");
+        if (!cancelled) setLoaded(body);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(readableError(reason, "Sfide non disponibili."));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [leagueId, matchday, attempt]);
+
+  if (error) {
+    return (
+      <article className="card h2h">
+        <p className="banner">{error}</p>
+        <button className="ghost" type="button" onClick={() => setAttempt((current) => current + 1)}>Riprova</button>
+      </article>
+    );
+  }
+  // Mentre arriva la giornata scelta non si lascia a video quella di prima.
+  if (!loaded || loaded.matchday !== matchday) {
+    return <div className="skeleton skeleton-card" role="status" aria-label="Carico le sfide" />;
+  }
+  const bands = loaded.goalBands;
+  const withLive = (side: H2hSide) => side.points ?? live?.get(side.id) ?? null;
+  const ordered = [...loaded.matches].sort((left, right) => (
+    Number(right.home.id === loaded.myTeamId || right.away.id === loaded.myTeamId)
+    - Number(left.home.id === loaded.myTeamId || left.away.id === loaded.myTeamId)
+  ));
+
+  return (
+    <article className="card h2h">
+      <div className="gd-title">
+        <h2>Sfide</h2>
+        {live && loaded.duel ? <span className="h2h-live">in corso</span> : null}
+      </div>
+      {!loaded.duel ? <p className="small muted">In questa giornata non ci sono scontri diretti.</p> : (
+        <>
+          <ul className="h2h-list">
+            {ordered.slice(0, visible).map(({ home, away }) => {
+              const left = withLive(home);
+              const right = withLive(away);
+              const mine = home.id === loaded.myTeamId || away.id === loaded.myTeamId;
+              const played = left !== null && right !== null;
+              return (
+                <li key={`${home.id}-${away.id}`} data-mine={mine}>
+                  <span className="h2h-side">
+                    <strong>{home.name}</strong>
+                    {left !== null ? <small>{decimal(left)}</small> : null}
+                  </span>
+                  <span className="h2h-score" aria-label={played ? `${scoreOf(left, bands)} a ${scoreOf(right, bands)}` : "da giocare"}>
+                    {played ? `${scoreOf(left, bands)} – ${scoreOf(right, bands)}` : "–"}
+                  </span>
+                  <span className="h2h-side" data-away="true">
+                    <strong>{away.name}</strong>
+                    {right !== null ? <small>{decimal(right)}</small> : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {loaded.bye ? <p className="small muted">Riposa {loaded.bye.name}: prende 3 punti.</p> : null}
+          {ordered.length > visible ? (
+            <button className="ghost" type="button" onClick={() => setVisible(visible + PAGE)}>
+              Mostra altre {Math.min(PAGE, ordered.length - visible)}
+            </button>
+          ) : null}
+        </>
+      )}
+      {loaded.mine.length > 0 ? (
+        <details className="h2h-mine">
+          <summary>Il tuo calendario</summary>
+          <ul>
+            {loaded.mine.map((week) => {
+              const done = week.points !== null && week.opponentPoints !== null;
+              const result = done ? verdict(week.points as number, week.opponentPoints as number, bands) : null;
+              return (
+                <li key={week.number}>
+                  <button type="button" aria-current={week.number === matchday} onClick={() => onMatchday(week.number)}>
+                    <span className="h2h-week">G{week.number}</span>
+                    <span className="h2h-opponent">{week.opponent ?? "Riposo"}</span>
+                    {done && week.opponent && result ? (
+                      <span className="h2h-result" data-result={result} aria-label={VERDICT_LABEL[result]}>
+                        {scoreOf(week.points as number, bands)} – {scoreOf(week.opponentPoints as number, bands)} <b>{result}</b>
+                      </span>
+                    ) : <span className="h2h-result" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ) : null}
+    </article>
+  );
+}

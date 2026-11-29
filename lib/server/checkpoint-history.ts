@@ -1,5 +1,6 @@
 import { entryCredit, entryPolicy } from "@/lib/late-entry";
 import { headToHeadPoints, weekScoreMode, type LeagueRules, type MarketCheckpoint } from "@/lib/league-rules";
+import { calendarTeams } from "@/lib/h2h";
 import { fantasyPointsForLeague, leagueEntries } from "@/lib/server/league-scores";
 import { reportError } from "@/lib/server/error-report";
 import { getLeagueDetail } from "@/lib/server/leagues";
@@ -75,7 +76,7 @@ export async function loadCheckpointHistory(input: {
     weekPoints = input.knownPoints;
   } else {
     try {
-      weekPoints = await fantasyPointsForLeague(input.leagueId, input.seasonId, teamIds, weeks);
+      weekPoints = await fantasyPointsForLeague(input.leagueId, input.seasonId, calendarTeams(input.rules.h2h, teamIds), weeks);
     } catch (error) {
       void reportError("Lega: storico dei checkpoint", error);
       weekPoints = null;
@@ -143,11 +144,16 @@ export async function loadCheckpointHistory(input: {
       for (const week of base) {
         if (modeOf(week.number) !== "head_to_head") continue;
         const fantasy = new Map(input.participants.map((person) => [person.fantasyTeamId, fantasyOf(person.fantasyTeamId, week.id)]));
+        for (const teamId of calendarTeams(input.rules.h2h, [])) {
+          const known = weekPoints?.get(`${teamId}:${week.id}`);
+          if (known !== undefined && !fantasy.has(teamId)) fantasy.set(teamId, known);
+        }
         const awarded = headToHeadPoints(
           input.participants.map((person) => person.fantasyTeamId),
           week.number,
           fantasy,
           input.rules.goalBands,
+          input.rules.h2h,
         );
         for (const [teamId, points] of awarded) matchPoints.set(`${teamId}:${week.id}`, points);
       }

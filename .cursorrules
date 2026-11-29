@@ -51,8 +51,10 @@ App fantasy football gratuita. Testi UI in italiano. Tema scuro in `app/globals.
 - Non lanciare sync di scrittura (Forza sync, `force: true`) mentre una giornata di Serie A è in corso.
 
 - Scelta dei calciatori (`lib/player-form.ts`, `lib/server/player-form.ts`, `/api/players/form`, solo con accesso): media voto, fantamedia con i bonus di stagione, ultimi 5 voti, prossima partita e indisponibili. Solo voti ufficiali delle giornate calcolate; le medie restano in memoria 10 minuti. Non vanno nel listone. «Schiera per me» (`suggestLineup`) non toglie chi è già in campo e non salva da solo. Prove: `scripts/test-launch.ts`.
-- Registrazione (`lib/registration.ts`): servono solo username, email e password; nome, cognome e telefono sono facoltativi e possono essere vuoti nel database. Un invito aperto senza accesso mostra solo nome della lega e numero di squadre (`lib/server/invite-preview.ts`).
+- Registrazione (`lib/registration.ts`): servono username, email scritta due volte (richiesta dell'utente, non toglierla) e password; nome, cognome e telefono sono facoltativi e possono essere vuoti nel database. Un'email già usata mostra «già registrata» e il passaggio all'accesso. Un invito aperto senza accesso mostra solo nome della lega e numero di squadre (`lib/server/invite-preview.ts`).
 - Anteprima dei link: `public/og.png`, rigenerata con `npx tsx scripts/make-og-image.tsx`; l'indirizzo del sito è in `lib/social.ts`.
+
+- Scontri diretti (`lib/h2h.ts`): calendario all'italiana (in N-1 giornate, N se dispari, ognuno incontra tutti). Le giornate già iniziate si congelano in `settings.h2h.frozen` **prima** di ogni ingresso o uscita: chi aggiunge un modo nuovo di entrare o togliere squadre chiama `freezeH2hCalendars` (`lib/server/h2h-calendar.ts`) prima della modifica. Le leghe nate prima del 29/11/2026 (senza `h2h` salvato) tengono il vecchio abbinamento fino alla giornata 13 (`ROUND_ROBIN_FROM`). Chi calcola passa sempre il calendario a `headToHeadPoints` e include in `fantasyPointsForLeague` le squadre uscite (`calendarTeams`). Di un account cancellato restano in `gone` solo i fantapunti, mai il nome. Sfide e calendario in «Risultati» (`/api/leagues/[leagueId]/fixtures`). Prove: `scripts/test-h2h.ts`.
 
 ## Chiamate verso l'esterno
 

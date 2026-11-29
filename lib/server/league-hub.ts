@@ -7,6 +7,7 @@ import { carryLineup, lineupSaveIssue } from "@/lib/formations";
 import { captainDoubleLines, eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines } from "@/lib/lineups/compact-sheet";
 import { headToHeadPoints, weekScoreMode, type LeaguePhase, type LeagueRules } from "@/lib/league-rules";
+import { calendarTeams } from "@/lib/h2h";
 import { teamWeekPoints } from "@/lib/office-lineup";
 import { entryCredit, entryPolicy } from "@/lib/late-entry";
 import { fantasyPointsForLeague, leagueEntries, waitingEntries, type ScoreParts } from "@/lib/server/league-scores";
@@ -1026,6 +1027,7 @@ type StandingOptions = {
   lateEntry: ReturnType<typeof entryPolicy>;
   phases: LeaguePhase[];
   goalBands: LeagueRules["goalBands"] | null;
+  calendar: LeagueRules["h2h"];
   weekPoints: Map<string, number> | null;
 };
 
@@ -1052,7 +1054,8 @@ export async function standingsFor(
       weekPoints = await fantasyPointsForLeague(
         league.id,
         league.seasonId,
-        participants.map((participant) => participant.fantasyTeamId),
+        // Negli scontri servono anche i punti di chi nel frattempo è uscito.
+        calendarTeams(settings.rules.h2h, participants.map((participant) => participant.fantasyTeamId)),
         closed.map((gameweek) => ({ id: gameweek.id, number: gameweek.number })),
         parts,
         filed,
@@ -1066,6 +1069,7 @@ export async function standingsFor(
     lateEntry: entryPolicy(settings.rules),
     phases: settings.rules.phases,
     goalBands: settings.rules.goalBands,
+    calendar: settings.rules.h2h,
     weekPoints,
   });
   return { rows, weekPoints };
@@ -1235,11 +1239,17 @@ async function standingsInApp(
         participant.fantasyTeamId,
         fantasyOf(participant.fantasyTeamId, gameweek.id),
       ]));
+      // Chi è uscito resta l'avversario delle giornate già giocate.
+      for (const teamId of calendarTeams(options.calendar, [])) {
+        const known = options.weekPoints?.get(`${teamId}:${gameweek.id}`);
+        if (known !== undefined && !fantasy.has(teamId)) fantasy.set(teamId, known);
+      }
       const awarded = headToHeadPoints(
         participants.map((participant) => participant.fantasyTeamId),
         gameweek.number,
         fantasy,
         options.goalBands ?? undefined,
+        options.calendar,
       );
       for (const [teamId, points] of awarded) matchPoints.set(`${teamId}:${gameweek.id}`, points);
     }

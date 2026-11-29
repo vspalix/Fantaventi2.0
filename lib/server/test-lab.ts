@@ -11,6 +11,7 @@ import {
 } from "@/lib/admin-types";
 import { evaluateRoster } from "@/lib/constraints";
 import { FORMATIONS, autoLineup, formationIssue } from "@/lib/formations";
+import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
 import { ensureProfile, getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
 import { activateSeasonGameweek } from "@/lib/server/gameweek-cycle";
 import { loadLeagueHub } from "@/lib/server/league-hub";
@@ -422,6 +423,7 @@ export async function generateTestTeams(userId: string, leagueId: string): Promi
 
     const { picked, report } = buildRoster(catalog.players, catalog.clubs, catalog.rules, number);
     await replaceRoster(admin, teamId, picked.map((player) => player.id), league.startMatchday);
+    await freezeH2hCalendars(admin, [leagueId]);
     const { error: memberError } = await admin.from("private_league_members").upsert(
       { private_league_id: leagueId, fantasy_team_id: teamId },
       { onConflict: "private_league_id,fantasy_team_id", ignoreDuplicates: true },
@@ -714,6 +716,7 @@ export async function lateJoinTest(
 
   const { picked } = buildRoster(catalog.players, catalog.clubs, catalog.rules, 5);
   await replaceRoster(admin, teamId, picked.map((player) => player.id), entryMatchday);
+  await freezeH2hCalendars(admin, [leagueId]);
   const { error: memberError } = await admin.from("private_league_members").upsert(
     { private_league_id: leagueId, fantasy_team_id: teamId },
     { onConflict: "private_league_id,fantasy_team_id", ignoreDuplicates: true },

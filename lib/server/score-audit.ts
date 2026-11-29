@@ -242,6 +242,7 @@ async function openWeekAudit(
       matchFinished,
       ranking,
       goalBands,
+      calendar: rules.h2h,
       totals,
       storedTotal: storedByTeam.get(teamId) ?? null,
       correction: correctionOf(teamId),

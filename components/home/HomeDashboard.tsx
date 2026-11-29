@@ -110,13 +110,15 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
             <div className="side">
               <Mark letter={initial} />
               <small>{board.teamName}</small>
-              <strong>{points(last.points)}</strong>
+              <strong>{last.goals ?? points(last.points)}</strong>
+              {last.goals === null ? null : <span className="duel-points">{points(last.points)} fantapunti</span>}
             </div>
             <span className="mid">G{last.number}</span>
             <div className="side">
               <Mark letter={last.otherName ?? "A"} />
               <small>{last.otherName}</small>
-              <strong>{points(last.otherPoints)}</strong>
+              <strong>{last.otherGoals ?? points(last.otherPoints)}</strong>
+              {last.otherGoals === null ? null : <span className="duel-points">{points(last.otherPoints)} fantapunti</span>}
             </div>
           </div>
         ) : last ? (
@@ -130,7 +132,9 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
             <p className="recent-label">Andamento <span>Tocca per la classifica</span></p>
             <div className="recent-row">
               {focus.recent.map((dot) => {
-                const score = dot.otherPoints != null ? `${points(dot.points)}–${points(dot.otherPoints)}` : points(dot.points);
+                const score = dot.goals !== null && dot.otherGoals !== null
+                  ? `${dot.goals}–${dot.otherGoals}`
+                  : dot.otherPoints != null ? `${points(dot.points)}–${points(dot.otherPoints)}` : points(dot.points);
                 return (
                   <Link
                     key={dot.number}
@@ -138,7 +142,7 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
                     data-tone={dot.tone}
                     data-current={dot.number === last?.number}
                     href={`/leghe/${focus.id}?tab=risultati&giornata=${dot.number}&formazione=mia`}
-                    aria-label={`Giornata ${dot.number}, ${score} punti: apri la giornata con la tua formazione`}
+                    aria-label={`Giornata ${dot.number}, ${score}${dot.goals === null ? " punti" : " gol"}: apri la giornata con la tua formazione`}
                   >
                     <span className="recent-mark">{dot.number}</span>
                     <strong>{score}</strong>

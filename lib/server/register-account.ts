@@ -1,4 +1,4 @@
-import { cleanRegistration, type RegistrationInput } from "@/lib/registration";
+import { cleanRegistration, EMAIL_TAKEN, type RegistrationInput } from "@/lib/registration";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type { RegistrationInput } from "@/lib/registration";
@@ -26,9 +26,10 @@ export async function registerAccount(input: RegistrationInput) {
   if (takenName.error && !missingProfileColumns(takenName.error.message)) throw new Error(takenName.error.message);
   if (takenName.data) throw fail("Questo username è già in uso.", 409);
 
-  const existing = await admin.from("profiles").select("id").ilike("email", email).maybeSingle();
+  // «_» e «%» in un'email sono caratteri veri, non jolly: senza protezione un'email diversa risulterebbe già presa.
+  const existing = await admin.from("profiles").select("id").ilike("email", email.replace(/[%_\\]/g, "\\$&")).maybeSingle();
   if (existing.error && !missingProfileColumns(existing.error.message)) throw new Error(existing.error.message);
-  if (existing.data) throw fail("Questa email è già registrata. Accedi con la password.", 409);
+  if (existing.data) throw fail(EMAIL_TAKEN, 409);
 
   const created = await admin.auth.admin.createUser({
     email,
@@ -41,7 +42,7 @@ export async function registerAccount(input: RegistrationInput) {
   });
   if (created.error || !created.data.user) {
     const message = created.error?.message ?? "Registrazione non riuscita.";
-    if (alreadyRegistered(message)) throw fail("Questa email è già registrata. Accedi con la password.", 409);
+    if (alreadyRegistered(message)) throw fail(EMAIL_TAKEN, 409);
     throw new Error(message);
   }
 

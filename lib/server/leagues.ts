@@ -14,6 +14,8 @@ import { leagueTeamIds } from "@/lib/server/league-members";
 import { rosterAppliesFrom } from "@/lib/server/gameweek-cycle";
 import { missingSandboxColumn } from "@/lib/server/sandbox-flag";
 import { markLeagueStandingsStale } from "@/lib/server/standings-stale";
+import { freezeH2hCalendars } from "@/lib/server/h2h-calendar";
+import { newH2hCalendar } from "@/lib/h2h";
 
 type LeagueRow = {
   id: string;
@@ -236,6 +238,8 @@ export async function ensureLeagueTeam(userId: string, leagueId: string, preferr
     if (error) throw new Error(error.message);
     team.name = name;
   }
+  // Chi entra non cambia le sfide già giocate.
+  await freezeH2hCalendars(admin, [leagueId]);
   const { error } = await admin.from("private_league_members").insert({
     private_league_id: leagueId,
     fantasy_team_id: team.id,
@@ -329,7 +333,7 @@ export async function createLeague(
     throw new Error("Il nome della lega deve avere tra 2 e 40 caratteri.");
   }
   // Una lega nuova non ha giornate passate con regole diverse, né medie da conservare.
-  const rules = { ...parseLeagueRules(rulesInput), scoringHistory: [], lateEntryKept: [], pointAdjustments: [] };
+  const rules = { ...parseLeagueRules(rulesInput), scoringHistory: [], lateEntryKept: [], pointAdjustments: [], h2h: newH2hCalendar() };
 
   const admin = createAdminSupabase();
   await ensureProfile(admin, userId, email);
@@ -866,6 +870,7 @@ export async function updateLeague(
     rules.scoringHistory = current.scoringHistory;
     rules.lateEntryKept = current.lateEntryKept;
     rules.pointAdjustments = current.pointAdjustments;
+    rules.h2h = current.h2h;
     if (rules.enrollment === "closed" && detail.participants.length > (rules.maxMembers ?? 0)) {
       throw httpError(`Nella lega ci sono già ${detail.participants.length} squadre: i posti non possono essere di meno.`, 409);
     }
@@ -936,6 +941,7 @@ export async function removeParticipant(userId: string, leagueId: string, fantas
   if (!detail.isManager) throw httpError("Solo l'admin della lega può rimuovere un partecipante.", 403);
 
   const admin = createAdminSupabase();
+  await freezeH2hCalendars(admin, [leagueId]);
   const { error } = await admin
     .from("private_league_members")
     .delete()

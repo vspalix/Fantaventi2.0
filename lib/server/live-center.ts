@@ -2,6 +2,7 @@ import { isPolitical, projectLiveScore, type LineupSlotInput, type PlayerStat } 
 import { captainDoubleLines, eventLines } from "@/lib/engine/score-audit";
 import { eventsFromLines, type CompactPlayer } from "@/lib/lineups/compact-sheet";
 import { entryPolicy, weekGain } from "@/lib/late-entry";
+import { calendarTeams } from "@/lib/h2h";
 import { fantapuntiToGoals, headToHeadPairings, headToHeadPoints, inLeagueRange, weekScoreMode } from "@/lib/league-rules";
 import { pitchEvents } from "@/lib/engagement/live-board";
 import { teamWeekPoints } from "@/lib/office-lineup";
@@ -73,9 +74,11 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   const mode = weekScoreMode(league.rules, number);
   const phase = liveWeek.status === "scheduled" ? "countdown" : "live";
   const teamIds = league.participants.map((participant) => participant.fantasyTeamId);
+  // Le squadre della lega più quelle uscite che restano avversarie nelle giornate già iniziate.
+  const duelists = calendarTeams(league.rules.h2h, teamIds);
   let preview: Awaited<ReturnType<typeof previewProvisional>> | null = null;
   try {
-    preview = await previewProvisional(liveWeek.id as string, now, teamIds);
+    preview = await previewProvisional(liveWeek.id as string, now, duelists);
   } catch (error) {
     void reportError("Lega: centro partite, punteggi in diretta", error);
     preview = null;
@@ -88,7 +91,7 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   if (closed.length > 0) {
     try {
       const [points, entries] = await Promise.all([
-        fantasyPointsForLeague(league.id, league.seasonId, teamIds, closed),
+        fantasyPointsForLeague(league.id, league.seasonId, duelists, closed),
         leagueEntries(teamIds, rows.map((row) => ({ id: row.id as string, number: Number(row.number) }))),
       ]);
       // Stessi punti della classifica di lega: media per chi è entrato in corsa, punti partita negli scontri.
@@ -107,8 +110,12 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
       };
       for (const week of closed) {
         const fantasy = new Map(teamIds.map((teamId) => [teamId, points.get(`${teamId}:${week.id}`) ?? 0]));
+        for (const teamId of duelists) {
+          const known = points.get(`${teamId}:${week.id}`);
+          if (known !== undefined) fantasy.set(teamId, known);
+        }
         const awarded = weekScoreMode(league.rules, week.number) === "head_to_head"
-          ? headToHeadPoints(teamIds, week.number, fantasy, league.rules.goalBands)
+          ? headToHeadPoints(teamIds, week.number, fantasy, league.rules.goalBands, league.rules.h2h)
           : fantasy;
         for (const teamId of teamIds) {
           const gained = weekGain(entryContext, entries.fielded, teamId, week, (id) => awarded.get(id) ?? 0);
@@ -125,8 +132,9 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   }
   const stats = preview.stats;
   const { definition, rules } = await definitionForLeague(admin, league.id, preview.definition, preview.gameweekNumber);
-  const leagueLineups = preview.lineups.filter((lineup) => teamIds.includes(lineup.fantasyTeamId));
-  const scores = new Map(leagueLineups.map((lineup) => [
+  const playing = preview.lineups.filter((lineup) => duelists.includes(lineup.fantasyTeamId));
+  const leagueLineups = playing.filter((lineup) => teamIds.includes(lineup.fantasyTeamId));
+  const scores = new Map(playing.map((lineup) => [
     lineup.fantasyTeamId,
     projectLiveScore(lineup.fantasyTeamId, liveWeek.id as string, lineup.slots, stats, definition),
   ]));
@@ -140,11 +148,15 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
     const counted = deadlinePassed ? teamWeekPoints(rules, { points, office: office.has(teamId) }) : points;
     if (counted !== null) livePoints.set(teamId, counted);
   }
+  for (const teamId of duelists) {
+    const points = scores.get(teamId)?.total;
+    if (!teamIds.includes(teamId) && points !== undefined) livePoints.set(teamId, points);
+  }
   const weekPoints = new Map<string, number>();
   if (mode === "sum") {
     for (const teamId of teamIds) weekPoints.set(teamId, livePoints.get(teamId) ?? 0);
   } else if (mode === "head_to_head") {
-    const { pairs, bye } = headToHeadPairings(teamIds, number);
+    const { pairs, bye } = headToHeadPairings(teamIds, number, league.rules.h2h);
     const goals = (teamId: string) => {
       const points = livePoints.get(teamId) ?? 0;
       return league.rules.goalBands.length > 0 ? fantapuntiToGoals(points, league.rules.goalBands) : points;
@@ -215,7 +227,7 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
 
   let opponent: LiveCenter["opponent"] = null;
   if (mode !== "sum" && viewerId) {
-    const pair = headToHeadPairings(teamIds, number).pairs.find((item) => item.home === viewerId || item.away === viewerId);
+    const pair = headToHeadPairings(teamIds, number, league.rules.h2h).pairs.find((item) => item.home === viewerId || item.away === viewerId);
     if (pair) {
       const other = pair.home === viewerId ? pair.away : pair.home;
       const mineGoals = fantapuntiToGoals(livePoints.get(viewerId) ?? 0, league.rules.goalBands);

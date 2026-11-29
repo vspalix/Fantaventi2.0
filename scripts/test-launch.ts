@@ -26,7 +26,7 @@ export function runLaunchChecks() {
     }
   };
 
-  const basic = { username: "Mister_7", email: " Nuovo@Prova.test ", password: "password-lunga", acceptRules: true };
+  const basic = { username: "Mister_7", email: " Nuovo@Prova.test ", emailConfirm: "nuovo@prova.test", password: "password-lunga", acceptRules: true };
   const clean = cleanRegistration(basic);
   check("Bastano username, email e password", clean.email === "nuovo@prova.test" && clean.firstName === null && clean.lastName === null && clean.phone === null, JSON.stringify(clean));
   const full = cleanRegistration({ ...basic, firstName: " Anna  Maria ", lastName: "D'Amico", phone: "+39 333 123 4567" });
@@ -35,7 +35,8 @@ export function runLaunchChecks() {
   check("Password corta rifiutata", refused({ ...basic, password: "corta" }, /8 caratteri/));
   check("Senza accettare le regole non ci si iscrive", refused({ ...basic, acceptRules: false }, /accetta/));
   check("Username non valido rifiutato", refused({ ...basic, username: "a b" }, /username/));
-  check("Se arriva una seconda email deve coincidere", refused({ ...basic, emailConfirm: "altra@prova.test" }, /email non coincidono/));
+  check("Le due email devono coincidere", refused({ ...basic, emailConfirm: "altra@prova.test" }, /email non coincidono/));
+  check("Senza la seconda email non ci si iscrive", refused({ ...basic, emailConfirm: "" }, /Ripeti l'email/));
 
   // Rosa di prova: 2 portieri, 6 difensori, 7 centrocampisti, 5 attaccanti.
   const shape: [PlayerRole, number][] = [["GK", 2], ["DEF", 6], ["MID", 7], ["FWD", 5]];

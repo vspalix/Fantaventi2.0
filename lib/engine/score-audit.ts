@@ -193,6 +193,8 @@ export function explainScore(input: {
   matchFinished: ReadonlySet<string>;
   ranking: LeagueRules["ranking"];
   goalBands?: readonly GoalBand[];
+  /** Calendario degli scontri diretti della lega. */
+  calendar?: LeagueRules["h2h"];
   /** Totali di tutte le squadre della lega, correzioni comprese. */
   totals: Totals[];
   storedTotal: number | null;
@@ -326,7 +328,7 @@ export function explainScore(input: {
   const correction = input.correction?.points ?? 0;
   const total = correction === 0 ? score.total : round2(score.total + correction);
   const bands = input.ranking === "head_to_head" ? input.goalBands ?? [] : [];
-  const fixture = fixtureFor(input.fantasyTeamId, input.teamName, input.gameweekNumber, input.ranking, input.totals, total, bands);
+  const fixture = fixtureFor(input.fantasyTeamId, input.teamName, input.gameweekNumber, input.ranking, input.totals, total, bands, input.calendar);
 
   return {
     fantasyTeamId: input.fantasyTeamId,
@@ -403,6 +405,7 @@ function fixtureFor(
   totals: Totals[],
   total: number,
   goalBands: readonly GoalBand[] = [],
+  calendar?: LeagueRules["h2h"],
 ): ScoreAudit["result"]["fixture"] {
   if (ranking === "sum") {
     return {
@@ -414,7 +417,7 @@ function fixtureFor(
       note: `${teamName} porta ${total} fantapunti in classifica. Il punteggio di giornata è questa somma.`,
     };
   }
-  const { pairs, bye } = headToHeadPairings(totals.map((item) => item.fantasyTeamId), weekNumber);
+  const { pairs, bye } = headToHeadPairings(totals.map((item) => item.fantasyTeamId), weekNumber, calendar);
   if (bye === fantasyTeamId) {
     return {
       kind: "bye",
@@ -438,7 +441,19 @@ function fixtureFor(
   }
   const opponentId = pair.home === fantasyTeamId ? pair.away : pair.home;
   const opponent = totals.find((item) => item.fantasyTeamId === opponentId);
-  const opponentTotal = opponent?.total ?? 0;
+  // Un avversario uscito dalla lega: i suoi fantapunti sono quelli rimasti nel calendario.
+  const kept = calendar?.gone[opponentId]?.[String(weekNumber)];
+  if (!opponent && kept === undefined) {
+    return {
+      kind: "match",
+      opponentId,
+      opponentName: null,
+      opponentTotal: null,
+      points: null,
+      note: "L'avversario di quella giornata non è più nella lega: il risultato è quello che conta in classifica.",
+    };
+  }
+  const opponentTotal = opponent?.total ?? kept ?? 0;
   const opponentName = opponent?.teamName ?? "Avversario";
   const mine = goalBands.length > 0 ? fantapuntiToGoals(total, goalBands) : total;
   const theirs = goalBands.length > 0 ? fantapuntiToGoals(opponentTotal, goalBands) : opponentTotal;

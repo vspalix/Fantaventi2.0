@@ -1,6 +1,7 @@
 import type { RulesetDefinition } from "@/lib/engine/calculator";
 import { parseScoringHistory, type ScoringChange } from "@/lib/scoring-history";
 import { parsePointAdjustments, type PointAdjustment } from "@/lib/point-adjustments";
+import { matchdayPairing, newH2hCalendar, parseH2hCalendar, type H2hCalendar } from "@/lib/h2h";
 
 export const BONUS_FIELDS = [
   { key: "goal", label: "Gol", fallback: 3 },
@@ -78,6 +79,8 @@ export type LeagueRules = {
   lateEntryKept: string[];
   /** Punteggi corretti dall'admin (`lib/point-adjustments.ts`). Li scrive solo il server. */
   pointAdjustments: PointAdjustment[];
+  /** Calendario degli scontri diretti (`lib/h2h.ts`). Lo scrive solo il server. */
+  h2h: H2hCalendar;
 };
 
 /** `from` e `to` sono le giornate della lega: nelle fasi la coppa prende le ultime. */
@@ -138,6 +141,7 @@ export const DEFAULT_LEAGUE_RULES: LeagueRules = {
   scoringHistory: [],
   lateEntryKept: [],
   pointAdjustments: [],
+  h2h: parseH2hCalendar(undefined),
 };
 
 function captainMultiplierOf(value: unknown): 1 | 1.5 | 2 {
@@ -286,7 +290,13 @@ export function parseLeagueRules(value: unknown, formatOverride?: unknown): Leag
       ? [...new Set(source.lateEntryKept.filter((item): item is string => typeof item === "string"))]
       : [],
     pointAdjustments: parsePointAdjustments(source.pointAdjustments),
+    h2h: parseH2hCalendar(source.h2h),
   };
+}
+
+/** La lega ha giornate a scontri diretti. */
+export function hasHeadToHead(rules: Pick<LeagueRules, "phases">) {
+  return rules.phases.some((phase) => phase.kind === "regular" && phase.format === "h2h");
 }
 
 export function fantapuntiToGoals(points: number, bands: readonly GoalBand[]) {
@@ -324,30 +334,26 @@ export function applyLeagueRules(definition: RulesetDefinition, rules: LeagueRul
   };
 }
 
-export function headToHeadPairings(teamIds: string[], weekNumber: number) {
-  const ids = [...teamIds].sort();
-  if (ids.length === 0) return { pairs: [] as { home: string; away: string }[], bye: null as string | null };
-  const shift = (Math.max(1, weekNumber) - 1) % ids.length;
-  const rotated = ids.slice(shift).concat(ids.slice(0, shift));
-  const pairs: { home: string; away: string }[] = [];
-  const pairCount = Math.floor(rotated.length / 2);
-  for (let index = 0; index < pairCount; index += 1) {
-    pairs.push({ home: rotated[index * 2], away: rotated[index * 2 + 1] });
-  }
-  const bye = rotated.length % 2 === 1 ? rotated[rotated.length - 1] : null;
-  return { pairs, bye };
+/** Chi incontra chi in una giornata. Senza calendario vale quello di una lega nuova. */
+export function headToHeadPairings(teamIds: string[], weekNumber: number, calendar: H2hCalendar = newH2hCalendar()) {
+  return matchdayPairing(calendar, teamIds, weekNumber);
 }
 
+/**
+ * I punti di classifica di una giornata di scontri. `fantasyPoints` può contenere anche squadre
+ * uscite dalla lega; di quelle cancellate valgono i fantapunti rimasti nel calendario.
+ */
 export function headToHeadPoints(
   teamIds: string[],
   weekNumber: number,
   fantasyPoints: Map<string, number>,
   goalBands?: readonly GoalBand[],
+  calendar: H2hCalendar = newH2hCalendar(),
 ) {
   const awarded = new Map<string, number>();
-  const { pairs, bye } = headToHeadPairings(teamIds, weekNumber);
+  const { pairs, bye } = headToHeadPairings(teamIds, weekNumber, calendar);
   const scoreOf = (teamId: string) => {
-    const points = fantasyPoints.get(teamId) ?? 0;
+    const points = fantasyPoints.get(teamId) ?? calendar.gone[teamId]?.[String(weekNumber)] ?? 0;
     return goalBands && goalBands.length > 0 ? fantapuntiToGoals(points, goalBands) : points;
   };
   for (const pair of pairs) {

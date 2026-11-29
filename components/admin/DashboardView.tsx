@@ -1,17 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { dashboardWhen, PLAYING_DAYS } from "@/lib/admin-dashboard";
+import { weekStatusLabel } from "@/lib/admin-matchday";
 import type { DashboardData } from "@/lib/server/admin-dashboard";
 
 const LEAGUES_SHOWN = 5;
-
-const WEEK_STATUS: Record<string, string> = {
-  scheduled: "Programmata",
-  open: "Formazioni aperte",
-  locked: "In corso",
-  scored: "Calcolata",
-  final: "Chiusa",
-};
 
 const READ_OUTCOME: Record<string, string> = {
   ok: "riuscita",
@@ -135,7 +128,7 @@ function Matchday({ week }: { week: DashboardData["week"] }) {
       </Panel>
     );
   }
-  const status = week.status === "open" && week.locked ? "In corso" : WEEK_STATUS[week.status] ?? week.status;
+  const status = weekStatusLabel(week.status, week.locked);
   return (
     <Panel
       title={`Giornata ${week.number}`}

@@ -2,6 +2,7 @@
 import { pathToFileURL } from "node:url";
 import { activeAdminTab, ADMIN_TABS, LEAGUE_PAGES } from "../lib/admin-area";
 import { findProblems, matchProgress, summarizePeople, type DashboardRead, type ProblemInput } from "../lib/admin-dashboard";
+import { matchBadge, matchState, nextStep, officialVotesFrom, pickCurrentWeek, voteState, weekStatusLabel, type MatchHold } from "../lib/admin-matchday";
 
 type Case = { name: string; pass: boolean; detail: string };
 
@@ -82,6 +83,44 @@ export function runAdminDashboardChecks() {
   add("Gli account di prova non sono persone", people.users === 3 && people.testUsers === 1, JSON.stringify(people));
   add("Nuovi della settimana e per settimana", people.newThisWeek === 1 && people.weekly.join() === "0,0,0,0,0,0,1,1", people.weekly.join());
   add("Ogni persona conta una volta", people.playing === 1 && people.withPush === 2 && people.withoutLeague === 1, JSON.stringify(people));
+
+  const weeks = [{ number: 11, status: "final" }, { number: 12, status: "scored" }, { number: 13, status: "locked" }, { number: 14, status: "open" }];
+  add("Giornata: si apre quella dopo l'ultima calcolata", pickCurrentWeek(weeks)?.number === 13 && pickCurrentWeek(weeks.slice(0, 2))?.number === 12 && pickCurrentWeek([]) === null);
+  add("Giornata: dopo la scadenza è in corso", weekStatusLabel("open", true) === "In corso" && weekStatusLabel("open", false) === "Formazioni aperte" && weekStatusLabel("scored", true) === "Calcolata");
+  const states = [
+    matchState({ status: "scheduled", kickoffAt: ahead(2), hold: "none" }, NOW),
+    matchState({ status: "locked", kickoffAt: ago(1), hold: "none" }, NOW),
+    matchState({ status: "locked", kickoffAt: ago(5), hold: "none" }, NOW),
+    matchState({ status: "finished", kickoffAt: ago(5), hold: "none" }, NOW),
+    matchState({ status: "scheduled", kickoffAt: ago(5), hold: "postponed" }, NOW),
+  ].join();
+  add("Partite: stato dall'orario, dall'esito e dal rinvio", states === "upcoming,live,played,finished,postponed", states);
+
+  const game = (hours: number, status = "scheduled", loaded = false, hold: MatchHold = "none") => ({ status, kickoffAt: ago(hours), hold, votes: loaded ? "official" as const : "none" as const });
+  const counts = (homeVotes: number, awayVotes: number, homeProvisional = 0, awayProvisional = 0) => ({ homeVotes, awayVotes, homeProvisional, awayProvisional });
+  const kinds = [voteState(counts(16, 15, 16, 15)), voteState(counts(16, 4)), voteState(counts(0, 0, 14, 0)), voteState(counts(0, 0)), voteState(undefined)].join();
+  add("Voti di una partita: ufficiali, incompleti, provvisori, assenti", kinds === "official,partial,provisional,none,none", kinds);
+  const labels = [matchBadge("played", "official"), matchBadge("live", "provisional"), matchBadge("played", "none"), matchBadge("postponed", "official")].map((badge) => badge.label).join("|");
+  add("Etichetta della partita: rinvio, poi voti, poi orario", labels === "Voti caricati ✓|Voti provvisori|Giocata, senza voti|Rinviata", labels);
+  const advice = (status: string, deadline: string, matches: ReturnType<typeof game>[]) => {
+    const step = nextStep({ week: { status, deadlineAt: deadline }, matches, now: NOW });
+    return `${step.tone}:${step.action ?? "-"}:${step.title}`;
+  };
+  const wanted = (name: string, got: string, start: string) => add(name, got.startsWith(start), got);
+  add(
+    "Voti ufficiali: le 08:00 di Roma del giorno dopo",
+    new Date(officialVotesFrom(["2026-11-27T19:45:00.000Z", "2026-11-30T19:45:00.000Z"])).toISOString() === "2026-12-01T07:00:00.000Z",
+  );
+  wanted("Adesso: formazioni aperte", advice("open", ahead(5), [game(-6)]), "calm:lineups:Formazioni aperte");
+  wanted("Adesso: partite da giocare, niente da fare", advice("locked", ago(20), [game(15), game(-20)]), "calm:-:Non devi fare niente");
+  wanted("Adesso: giocate ma prima delle 08:00 si aspetta", advice("locked", ago(20), [game(5, "locked")]), "calm:-:Aspetta i voti ufficiali");
+  wanted("Adesso: voti mancanti dopo il turno", advice("locked", ago(60), [game(40, "finished", true), game(40, "locked")]), "bad:votes:Mancano i voti di 1 partita");
+  wanted("Adesso: tutto letto, si calcola", advice("locked", ago(60), [game(40, "finished", true), game(40, "scheduled", false, "postponed")]), "warn:calculate:Pronta da calcolare");
+  wanted("Adesso: voti da file ma partite aperte", advice("locked", ago(60), [game(40, "locked", true)]), "warn:votes:Voti caricati, partite da chiudere");
+  wanted("Adesso: calcolata", advice("scored", ago(60), [game(40, "finished", true)]), "ok:-:Giornata calcolata");
+  wanted("Adesso: calcolata, la sospesa non si aspetta", advice("scored", ago(60), [game(40, "finished", true), game(40, "scheduled", false, "suspended")]), "ok:-:Giornata calcolata");
+  wanted("Adesso: tutte rinviate", advice("locked", ago(60), [game(40, "scheduled", false, "postponed")]), "warn:-:Tutte le partite sono rinviate");
+  wanted("Adesso: calendario vuoto", advice("open", ahead(5), []), "warn:-:Nessuna partita");
 
   add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Notifiche,Menu");
   add(

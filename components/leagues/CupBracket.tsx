@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 import type { CupPlace, CupSide, CupView, CupViewMatch, CupViewRound } from "@/lib/server/cup-view";
+import { formatNumber } from "@/lib/format-points";
 
 /** Quante sfide alla volta nelle coppe grandi. */
 const PAGE = 20;
 
 function decimal(value: number) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function days(matchdays: readonly number[]) {

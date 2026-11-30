@@ -1,12 +1,13 @@
 import { CompactLineup, compactFromAudit } from "@/components/lineups/CompactLineup";
 import type { ScoreAudit } from "@/lib/engine/score-audit";
 import type { PlayerRole } from "@/lib/types";
+import { formatNumber } from "@/lib/format-points";
 
 const ROLE: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
 
 function points(value: number | null) {
   if (value == null) return "S.V.";
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function signed(value: number) {

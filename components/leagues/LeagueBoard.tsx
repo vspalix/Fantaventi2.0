@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
+import { formatNumber } from "@/lib/format-points";
 
 type FeedItem = {
   id: string;
@@ -87,7 +88,7 @@ export function LeagueBoard({ leagueId }: { leagueId: string }) {
                     <div className="bar-row" key={bar.name}>
                       <span>{bar.name}</span>
                       <span className="bar"><span style={{ width: `${Math.max(8, (bar.points / max) * 100)}%` }} /></span>
-                      <strong>{bar.points}</strong>
+                      <strong>{formatNumber(bar.points)}</strong>
                     </div>
                   ))}
                 </div>

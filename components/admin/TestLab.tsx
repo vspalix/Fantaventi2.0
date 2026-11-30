@@ -16,6 +16,7 @@ import { ScoreAuditDialog } from "@/components/admin/ScoreAuditDialog";
 import { SystemHealthPanel } from "@/components/admin/SystemHealthPanel";
 import { TestEnginePanel } from "@/components/admin/TestEnginePanel";
 import { ROLE_LABEL } from "@/lib/types";
+import { formatNumber } from "@/lib/format-points";
 
 const STATUS_HINT: Record<GameweekStatus, string> = {
   scheduled: "in programma",
@@ -206,7 +207,7 @@ function openingGameweek(gameweeks: TestLabSnapshot["gameweeks"]) {
 }
 
 function points(value: number) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function signed(value: number) {

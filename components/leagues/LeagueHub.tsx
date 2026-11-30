@@ -55,6 +55,7 @@ import { triggerHaptic } from "@/lib/native/bridge";
 import { readAction, readableError } from "@/lib/feedback";
 import { awaitsStart } from "@/lib/league-rules";
 import { firstCountedMatchday } from "@/lib/screen-notes";
+import { formatNumber } from "@/lib/format-points";
 
 const BENCH_ROLES: PlayerRole[] = ["GK", "DEF", "MID", "FWD"];
 const ROLE_LETTER: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
@@ -87,15 +88,7 @@ function closingTime(deadlineAt: string) {
 
 function formatPoints(value: number | null) {
   if (value === null) return "—";
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-/**
- * I numeri della classifica: negli scontri diretti i punti sono interi («24»), nella classifica
- * a somma si legge sempre il decimale, come in Dashboard («931,0»).
- */
-function boardPoints(value: number, whole: boolean) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: whole ? 0 : 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 /** Ciò che il pannello dell'admin manda a salvare. */
@@ -1291,7 +1284,7 @@ function StandingBoard({
   const extraDiff = duels || undefined;
   return (
     <>
-      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={boardPoints(mine.points, duels)} /> : null}
+      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={formatPoints(mine.points)} /> : null}
       <div className="board-scroll">
         <table className="standings board" data-all={all || undefined}>
           <thead>
@@ -1316,14 +1309,14 @@ function StandingBoard({
                   <strong>{row.teamName}</strong>
                   <span>{row.displayName}</span>
                 </td>
-                <td className="board-pt">{boardPoints(row.points, duels)}</td>
-                {duels ? <td>{boardPoints(row.fantasy ?? 0, false)}</td> : null}
+                <td className="board-pt">{formatPoints(row.points)}</td>
+                {duels ? <td>{formatPoints(row.fantasy ?? 0)}</td> : null}
                 <td data-extra>{row.played}</td>
-                <td data-extra>{row.played > 0 ? boardPoints(row.points / row.played, duels) : "—"}</td>
-                <td data-extra>{row.best == null ? "—" : boardPoints(row.best, duels)}</td>
-                <td data-extra={extraDiff}>{boardPoints(row.points - leader, duels)}</td>
-                <td data-extra>{boardPoints(row.realPoints, duels)}</td>
-                {showEntry ? <td data-extra>{boardPoints(row.entryPoints, duels)}</td> : null}
+                <td data-extra>{row.played > 0 ? formatPoints(row.points / row.played) : "—"}</td>
+                <td data-extra>{row.best == null ? "—" : formatPoints(row.best)}</td>
+                <td data-extra={extraDiff}>{formatPoints(row.points - leader)}</td>
+                <td data-extra>{formatPoints(row.realPoints)}</td>
+                {showEntry ? <td data-extra>{formatPoints(row.entryPoints)}</td> : null}
               </tr>
             ))}
           </tbody>
@@ -1342,11 +1335,10 @@ function StandingBoard({
 
 function LiveTable({ rows, source, mineId }: { rows: LeagueHubData["liveStandings"]; source: LeagueHubData["liveStandings"]; mineId: string | null }) {
   const mine = source.find((row) => row.fantasyTeamId === mineId) ?? null;
-  const duels = source.some((row) => row.fantasy !== null);
   const { shown, more } = useShown(rows, 100);
   return (
     <>
-      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={boardPoints(mine.points, duels)} /> : null}
+      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={formatPoints(mine.points)} /> : null}
       <div className="board-scroll">
         <table className="standings board">
           <thead>
@@ -1366,7 +1358,7 @@ function LiveTable({ rows, source, mineId }: { rows: LeagueHubData["liveStanding
                   <strong>{row.teamName}</strong>
                   <span>{row.ratedPlayers !== null ? `${row.ratedPlayers}/11 con voto` : row.displayName}</span>
                 </td>
-                <td className="board-pt">{boardPoints(row.points, duels)}</td>
+                <td className="board-pt">{formatPoints(row.points)}</td>
               </tr>
             ))}
           </tbody>

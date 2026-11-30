@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LoadedVoteFile, LoadedVoteMatch, LoadedVoteRow } from "@/lib/server/loaded-votes";
 import type { PlayerRole } from "@/lib/types";
+import { formatNumber } from "@/lib/format-points";
 
 type Sheet = {
   gameweekNumber: number;
@@ -234,7 +235,7 @@ export function LoadedVotes({ gameweekId, reloadToken = 0, embedded = false }: {
                         {vote.playerName}
                         {vote.postponed ? <span className="small muted"> · rinviato</span> : null}
                       </td>
-                      <td>{vote.voto === null ? "—" : vote.voto.toFixed(1)}</td>
+                      <td>{vote.voto === null ? "—" : formatNumber(vote.voto)}</td>
                       <td>{cell(vote.goals)}</td>
                       <td>{cell(vote.assists)}</td>
                       <td>{cell(vote.yellowCards)}</td>

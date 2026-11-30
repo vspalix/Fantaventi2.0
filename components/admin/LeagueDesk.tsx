@@ -21,6 +21,7 @@ import {
 import { GAME_MODES } from "@/lib/league-rules";
 import { adjustmentIssue, ADJUSTMENT_LIMIT, REASON_MAX } from "@/lib/point-adjustments";
 import { pushToast } from "@/lib/toast";
+import { formatNumber } from "@/lib/format-points";
 
 const TABS = [
   { id: "squadre", label: "Squadre" },
@@ -42,7 +43,7 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 function points(value: number) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function Teams({ league, week, now, onPick }: { league: LeaguePageData; week: LeagueWeek | null; now: number; onPick: (team: LeagueTeam) => void }) {

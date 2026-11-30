@@ -11,6 +11,7 @@ import { matchBadge, matchState, nextStep, officialVotesFrom, pickCurrentWeek, v
 import type { AdminFiledLineup, TestLabSnapshot } from "@/lib/admin-types";
 import type { LoadedVoteMatch } from "@/lib/server/loaded-votes";
 import { pushToast } from "@/lib/toast";
+import { formatNumber } from "@/lib/format-points";
 
 type MatchRow = {
   id: string;
@@ -88,7 +89,7 @@ function useLoaded<T>(url: string | null, stamp: number, pick: (body: never) => 
 }
 
 function points(value: number) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function holdOf(match: MatchRow): MatchHold {

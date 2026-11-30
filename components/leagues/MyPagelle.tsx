@@ -6,6 +6,7 @@ import { CompactLineup, compactFromAudit } from "@/components/lineups/CompactLin
 import type { ScoreAudit } from "@/lib/engine/score-audit";
 import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
+import { formatNumber } from "@/lib/format-points";
 
 export function MyPagelle({
   leagueId,
@@ -65,7 +66,7 @@ export function MyPagelle({
               correction: audit.sum.correction,
             } : null}
           />
-          <p className="small muted">Fantapunti {audit?.sum.total.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}</p>
+          <p className="small muted">Fantapunti {audit ? formatNumber(audit.sum.total) : null}</p>
         </article>
       ) : error ? null : <p className="small muted">Carico i voti…</p>}
     </section>

@@ -3,9 +3,10 @@
 import { EmptyState } from "@/components/EmptyState";
 import { InfoTip } from "@/components/InfoTip";
 import type { LeagueHubData } from "@/lib/types";
+import { formatNumber } from "@/lib/format-points";
 
 function formatPoints(value: number) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function signedPoints(value: number) {

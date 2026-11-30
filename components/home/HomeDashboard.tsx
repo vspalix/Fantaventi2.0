@@ -5,10 +5,11 @@ import { LeagueOnboarding } from "@/components/home/LeagueOnboarding";
 import { Mark } from "@/components/home/Mark";
 import { TeamSettings } from "@/components/home/TeamSettings";
 import type { HomeBoard } from "@/lib/server/home-board";
+import { formatNumber } from "@/lib/format-points";
 
 function points(value: number | null) {
   if (value == null) return "—";
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return formatNumber(value, 1);
 }
 
 function place(rank: number | null) {

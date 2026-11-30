@@ -6,12 +6,13 @@ import { readableError } from "@/lib/feedback";
 import { AVERAGE_RIVAL } from "@/lib/h2h";
 import { fantapuntiToGoals, type GoalBand } from "@/lib/league-rules";
 import type { H2hFixtures as Fixtures, H2hSide } from "@/lib/server/h2h-fixtures";
+import { formatNumber } from "@/lib/format-points";
 
 /** Quante sfide alla volta nelle leghe grandi. */
 const PAGE = 20;
 
 function decimal(value: number) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 /** Il numero grande della sfida: i gol, oppure i fantapunti se la lega non ha soglie. */

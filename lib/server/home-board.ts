@@ -17,6 +17,7 @@ import { withReadMemo } from "@/lib/server/read-memo";
 import { early } from "@/lib/server/early";
 import { readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { formatNumber } from "@/lib/format-points";
 
 export type HomeFixture = {
   id: string;
@@ -504,7 +505,7 @@ function shortRound(name: string) {
 }
 
 function pointsText(value: number) {
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function roundTone(points: number, average: number): "up" | "mid" | "down" {

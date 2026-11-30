@@ -15,6 +15,7 @@ import { H2hFixtures } from "@/components/leagues/H2hFixtures";
 import { CupBracket } from "@/components/leagues/CupBracket";
 import { cupWindow, hasHeadToHead, inLeagueRange, isDirectCup } from "@/lib/league-rules";
 import { roundNote } from "@/lib/screen-notes";
+import { formatNumber } from "@/lib/format-points";
 
 /** Quante squadre alla volta: la classifica resta veloce anche con tantissimi iscritti. */
 const PAGE = 50;
@@ -38,7 +39,7 @@ type Standing = LeagueHubData["partial"][number];
 
 function points(value: number | null) {
   if (value == null) return "—";
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function fromSlots(opponent: OpponentLineup): { starters: CompactPlayer[]; bench: CompactPlayer[] } {

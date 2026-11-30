@@ -5,6 +5,7 @@ import { LegendBox } from "@/components/scores/LegendBox";
 import { ScoreIcon } from "@/components/scores/ScoreIcons";
 import { type CompactPlayer, type LineBonuses, type LineEvent, type LineMark } from "@/lib/lineups/compact-sheet";
 import type { PlayerRole } from "@/lib/types";
+import { formatNumber } from "@/lib/format-points";
 
 export type { CompactPlayer, LineBonuses, LineEvent } from "@/lib/lineups/compact-sheet";
 export { compactFromAudit, eventsFromAudit } from "@/lib/lineups/compact-sheet";
@@ -35,11 +36,11 @@ const EVENT_LABEL: Record<LineEvent, string> = {
 /** Come nel dettaglio dei Risultati: «6», «6,5». */
 function voteText(value: number | null, empty: string) {
   if (value == null) return empty;
-  return value.toLocaleString("it-IT", { maximumFractionDigits: 2 });
+  return formatNumber(value);
 }
 
 function signed(value: number) {
-  const text = value.toLocaleString("it-IT", { maximumFractionDigits: 2 });
+  const text = formatNumber(value);
   return value > 0 ? `+${text}` : text;
 }
 

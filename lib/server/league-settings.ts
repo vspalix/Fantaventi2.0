@@ -55,8 +55,10 @@ export async function leagueDefinitions(
   admin: SupabaseClient,
   leagueId: string,
   seasonDefinition: RulesetDefinition,
+  /** Le impostazioni della lega, se chi chiama le ha già lette. */
+  known?: Awaited<ReturnType<typeof readLeagueSettings>>,
 ) {
-  const { rules } = await readLeagueSettings(admin, leagueId);
+  const { rules } = known ?? await readLeagueSettings(admin, leagueId);
   const at = (matchday: number | null) => applyLeagueRules(seasonDefinition, matchday === null ? rules : rulesAt(rules, matchday));
   return { rules, at };
 }

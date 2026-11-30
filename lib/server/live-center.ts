@@ -10,6 +10,7 @@ import { fantasyPointsForLeague, leagueEntries, waitingEntries } from "@/lib/ser
 import { definitionForLeague } from "@/lib/server/league-settings";
 import { previewProvisional } from "@/lib/server/live-score";
 import { reportError } from "@/lib/server/error-report";
+import { withReadMemo } from "@/lib/server/read-memo";
 import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { LeagueDetail } from "@/lib/types";
@@ -46,7 +47,11 @@ export type LiveCenter = {
   events: { playerName: string; teamName: string; label: string }[];
 };
 
-export async function loadLiveCenter(league: LeagueDetail, userId: string, now = new Date()): Promise<LiveCenter> {
+export function loadLiveCenter(league: LeagueDetail, userId: string, now = new Date()): Promise<LiveCenter> {
+  return withReadMemo(() => buildLiveCenter(league, userId, now));
+}
+
+async function buildLiveCenter(league: LeagueDetail, userId: string, now: Date): Promise<LiveCenter> {
   const empty: LiveCenter = {
     phase: "none",
     gameweekNumber: null,
@@ -77,13 +82,14 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   const teamIds = league.participants.map((participant) => participant.fantasyTeamId);
   // Le squadre della lega più quelle uscite che restano avversarie nelle giornate già iniziate.
   const duelists = calendarTeams(league.rules.h2h, teamIds);
-  let preview: Awaited<ReturnType<typeof previewProvisional>> | null = null;
-  try {
-    preview = await previewProvisional(liveWeek.id as string, now, duelists);
-  } catch (error) {
-    void reportError("Lega: centro partite, punteggi in diretta", error);
-    preview = null;
-  }
+  const readPreview = async () => {
+    try {
+      return await previewProvisional(liveWeek.id as string, now, duelists);
+    } catch (error) {
+      void reportError("Lega: centro partite, punteggi in diretta", error);
+      return null;
+    }
+  };
   const names = new Map(league.participants.map((participant) => [participant.fantasyTeamId, participant.teamName]));
   const closed = rows
     .filter((row) => (row.status === "scored" || row.status === "final") && Number(row.number) < number && weekScoreMode(league.rules, Number(row.number)) !== "knockout")
@@ -92,11 +98,22 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
   // Negli scontri, a parità di punti passa davanti chi ha più fantapunti.
   const scoredFantasy = new Map<string, number>();
   const duelLeague = hasHeadToHead(league.rules);
-  if (closed.length > 0) {
+  const addClosedWeeks = async () => {
+    if (closed.length === 0) return;
     try {
       const [points, entries] = await Promise.all([
         fantasyPointsForLeague(league.id, league.seasonId, duelists, closed),
-        leagueEntries(teamIds, rows.map((row) => ({ id: row.id as string, number: Number(row.number) }))),
+        // Chi aspetta di schierare si sa solo dopo aver letto chi ha già schierato.
+        leagueEntries(teamIds, rows.map((row) => ({ id: row.id as string, number: Number(row.number) }))).then(async (found) => ({
+          ...found,
+          waiting: await waitingEntries(
+            teamIds,
+            found.entryByTeam,
+            rows.map((row) => ({ number: Number(row.number), deadlineAt: row.deadline_at as string })),
+            league.startMatchday,
+            now.getTime(),
+          ),
+        })),
       ]);
       // Stessi punti della classifica di lega: media per chi è entrato in corsa, punti partita negli scontri.
       const entryContext = {
@@ -104,13 +121,7 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
         entryByTeam: entries.entryByTeam,
         startMatchday: league.startMatchday,
         ...entryPolicy(league.rules),
-        waiting: await waitingEntries(
-          teamIds,
-          entries.entryByTeam,
-          rows.map((row) => ({ number: Number(row.number), deadlineAt: row.deadline_at as string })),
-          league.startMatchday,
-          now.getTime(),
-        ),
+        waiting: entries.waiting,
       };
       for (const week of closed) {
         const fantasy = new Map(teamIds.map((teamId) => [teamId, points.get(`${teamId}:${week.id}`) ?? 0]));
@@ -134,7 +145,9 @@ export async function loadLiveCenter(league: LeagueDetail, userId: string, now =
       void reportError("Lega: centro partite, classifica", error);
       // La classifica live resta sulla giornata in corso.
     }
-  }
+  };
+  // Voti della giornata e punti delle giornate chiuse si leggono insieme.
+  const [preview] = await Promise.all([readPreview(), addClosedWeeks()]);
   if (!preview) {
     return { ...empty, phase, gameweekNumber: number, gameweekId: liveWeek.id as string, mode };
   }

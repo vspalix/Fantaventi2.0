@@ -273,10 +273,14 @@ export async function listSeasonTeams(admin: SupabaseClient, userId: string, sea
   return (plain.data ?? []) as FantasyTeamRef[];
 }
 
-export async function teamInLeague(admin: SupabaseClient, userId: string, leagueId: string) {
-  const league = await admin.from("private_leagues").select("season_id").eq("id", leagueId).maybeSingle();
-  if (league.error) throw new Error(league.error.message);
-  const seasonId = league.data?.season_id as string | undefined;
+/** `knownSeasonId`: la stagione della lega, se chi chiama l'ha già letta. */
+export async function teamInLeague(admin: SupabaseClient, userId: string, leagueId: string, knownSeasonId?: string) {
+  let seasonId = knownSeasonId;
+  if (!seasonId) {
+    const league = await admin.from("private_leagues").select("season_id").eq("id", leagueId).maybeSingle();
+    if (league.error) throw new Error(league.error.message);
+    seasonId = league.data?.season_id as string | undefined;
+  }
   if (!seasonId) return null;
   const teams = await listSeasonTeams(admin, userId, seasonId);
   if (teams.length === 0) return null;

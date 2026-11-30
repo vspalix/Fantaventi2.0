@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 import { AVERAGE_RIVAL } from "@/lib/h2h";
 import { fantapuntiToGoals, type GoalBand } from "@/lib/league-rules";
@@ -39,7 +40,8 @@ export function H2hFixtures({
   live: ReadonlyMap<string, number> | null;
   onMatchday: (matchday: number) => void;
 }) {
-  const [loaded, setLoaded] = useState<Fixtures | null>(null);
+  const address = `/api/leagues/${leagueId}/fixtures?matchday=${matchday}`;
+  const [loaded, setLoaded] = useState<Fixtures | null>(() => recall<Fixtures>(address));
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE);
   const [attempt, setAttempt] = useState(0);
@@ -48,10 +50,13 @@ export function H2hFixtures({
     let cancelled = false;
     setError(null);
     setVisible(PAGE);
-    void fetch(`/api/leagues/${leagueId}/fixtures?matchday=${matchday}`)
+    const kept = recall<Fixtures>(address);
+    if (kept) setLoaded(kept);
+    void fetch(address)
       .then(async (response) => {
         const body = await response.json() as Fixtures & { error?: string };
         if (!response.ok) throw new Error(body.error ?? "Sfide non disponibili.");
+        remember(address, body);
         if (!cancelled) setLoaded(body);
       })
       .catch((reason: unknown) => {
@@ -60,7 +65,7 @@ export function H2hFixtures({
     return () => {
       cancelled = true;
     };
-  }, [leagueId, matchday, attempt]);
+  }, [address, attempt]);
 
   if (error) {
     return (

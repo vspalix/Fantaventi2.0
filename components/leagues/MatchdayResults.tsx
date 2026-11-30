@@ -7,6 +7,7 @@ import { awaitingVotes, compactFromLive, LIVE_NOTE } from "@/lib/lineups/compact
 import { TeamDetail } from "@/components/scores/TeamDetail";
 import type { ScoreAudit } from "@/lib/engine/score-audit";
 import type { LeagueHubData, OpponentLineup } from "@/lib/types";
+import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 import { fetchOpponent } from "@/components/leagues/fetch-opponent";
 import { LiveDetails } from "@/components/leagues/LiveDetails";
@@ -124,6 +125,8 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
   const mineStanding = mine ? pointsById.get(mine.fantasyTeamId) : undefined;
   const best = teams.length > 0 ? pointsById.get(teams[0].fantasyTeamId)?.points ?? null : null;
   const requested = useRef(wanted);
+  /** L'ultima giornata chiesta: una risposta più vecchia non la sostituisce. */
+  const asking = useRef<string | null>(null);
   const hubWeekId = useRef(hub.selectedGameweekId);
   const detailKey = (teamId: string) => `${gameweekId}:${teamId}`;
   /** I punti provvisori della giornata in corso, per le sfide e la coppa. */
@@ -226,6 +229,7 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
   useEffect(() => {
     if (hubWeekId.current === hub.selectedGameweekId) return;
     hubWeekId.current = hub.selectedGameweekId;
+    asking.current = null;
     setWeek(null);
     setOpenId(null);
     setVisible(PAGE);
@@ -233,21 +237,39 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
 
   async function choose(gameweekId: string, open: string | null = null) {
     if (!gameweekId || gameweekId === selectedId || pending) return;
-    setPending(true);
+    const address = `/api/leagues/${hub.league.id}/hub?gameweek=${gameweekId}&view=calendar`;
+    // Una giornata già vista (o quella arrivata con la pagina) compare subito e intanto si aggiorna.
+    const kept = recall<CalendarWeek>(address);
+    const shown = Boolean(kept) || gameweekId === hub.selectedGameweekId;
+    asking.current = gameweekId;
     setError(null);
     setOpenId(null);
-    try {
-      const response = await fetch(`/api/leagues/${hub.league.id}/hub?gameweek=${gameweekId}&view=calendar`);
-      const body = await response.json() as { calendar?: CalendarWeek; error?: string };
-      if (!response.ok || !body.calendar) throw new Error(body.error ?? "Giornata non disponibile.");
-      setWeek(body.calendar);
+    if (shown) {
+      setWeek(kept);
       setVisible(PAGE);
       setOpenId(open);
-    } catch (reason) {
-      setError(readableError(reason, "Giornata non disponibile."));
-    } finally {
       setArriving(null);
-      setPending(false);
+    } else {
+      setPending(true);
+    }
+    try {
+      const response = await fetch(address);
+      const body = await response.json() as { calendar?: CalendarWeek; error?: string };
+      if (!response.ok || !body.calendar) throw new Error(body.error ?? "Giornata non disponibile.");
+      remember(address, body.calendar);
+      if (asking.current !== gameweekId) return;
+      setWeek(body.calendar);
+      if (!shown) {
+        setVisible(PAGE);
+        setOpenId(open);
+      }
+    } catch (reason) {
+      if (asking.current === gameweekId) setError(readableError(reason, "Giornata non disponibile."));
+    } finally {
+      if (!shown) {
+        setArriving(null);
+        setPending(false);
+      }
     }
   }
 

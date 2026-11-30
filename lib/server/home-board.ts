@@ -13,6 +13,8 @@ import { loadHomePromo, type HomePromo } from "@/lib/server/home-promo";
 import { readSponsors } from "@/lib/server/sponsors";
 import { readTeamLook } from "@/lib/server/team-look";
 import { reportError } from "@/lib/server/error-report";
+import { withReadMemo } from "@/lib/server/read-memo";
+import { early } from "@/lib/server/early";
 import { readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -102,14 +104,39 @@ function clubLabel(row: { code?: string; club_translations?: { locale: string; s
 }
 
 /** `wantedId`: la lega da mostrare; senza, quella scelta sul dispositivo. */
-export async function loadHomeBoard(userId: string, wantedId?: string): Promise<HomeBoard> {
+export function loadHomeBoard(userId: string, wantedId?: string): Promise<HomeBoard> {
+  return withReadMemo(() => buildHomeBoard(userId, wantedId));
+}
+
+/** Le squadre di una lega con il loro nome. */
+function leagueMemberRows(admin: ReturnType<typeof createAdminSupabase>, leagueId: string) {
+  return readAllRows((from, to) => admin
+    .from("private_league_members")
+    .select("fantasy_team_id, fantasy_teams(name)")
+    .eq("private_league_id", leagueId)
+    .order("fantasy_team_id")
+    .range(from, to));
+}
+
+const LEAGUE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function buildHomeBoard(userId: string, wantedId?: string): Promise<HomeBoard> {
   const admin = createAdminSupabase();
   const seasonRead = getCurrentSeason(admin);
+  const jarRead = cookies();
+  // La lega scelta è quasi sempre tra le proprie: regole e squadre si chiedono subito e
+  // si usano solo se poi risulta tra le sue leghe.
+  void early(jarRead.then((jar) => {
+    const guess = wantedId ?? jar.get(LEAGUE_FOCUS_COOKIE)?.value;
+    return guess && LEAGUE_ID.test(guess)
+      ? Promise.all([readLeagueSettings(admin, guess), leagueMemberRows(admin, guess)])
+      : null;
+  }));
   const [season, leagues, promo, jar, weeks, matchState] = await Promise.all([
     seasonRead,
     listLeaguesForUser(userId),
     loadHomePromo(),
-    cookies(),
+    jarRead,
     seasonRead.then((current) => admin
       .from("gameweeks")
       .select("id, number, deadline_at, status")
@@ -229,13 +256,10 @@ async function leagueCard(
     insights: [],
   };
   try {
-    const settings = await readLeagueSettings(admin, leagueId);
-    const members = await readAllRows((from, to) => admin
-      .from("private_league_members")
-      .select("fantasy_team_id, fantasy_teams(name)")
-      .eq("private_league_id", leagueId)
-      .order("fantasy_team_id")
-      .range(from, to));
+    const [settings, members] = await Promise.all([
+      readLeagueSettings(admin, leagueId),
+      leagueMemberRows(admin, leagueId),
+    ]);
     if (members.error) return empty;
     const teams = members.data.map((row) => {
       const fantasy = Array.isArray(row.fantasy_teams) ? row.fantasy_teams[0] : row.fantasy_teams;
@@ -270,7 +294,16 @@ async function leagueCard(
     const numbered = (week: (typeof calendar)[number]) => ({ id: week.id as string, number: Number(week.number) });
     const [fantasy, entries] = await Promise.all([
       fantasyPointsForLeague(leagueId, seasonId, [...new Set([...calendarTeams(settings.rules.h2h, teamIds), ...settings.rules.cup.seeds])], scored.map(numbered)),
-      leagueEntries(teamIds, ownWeeks.map(numbered)),
+      // Chi aspetta di schierare si sa solo dopo aver letto chi ha già schierato.
+      leagueEntries(teamIds, ownWeeks.map(numbered)).then(async (found) => ({
+        ...found,
+        waiting: await waitingEntries(
+          teamIds,
+          found.entryByTeam,
+          ownWeeks.map((week) => ({ number: Number(week.number), deadlineAt: week.deadline_at })),
+          settings.range.from,
+        ),
+      })),
     ]);
     // Chi è entrato in corsa riceve la media delle giornate saltate, come nella classifica della lega.
     const entryContext = {
@@ -278,12 +311,7 @@ async function leagueCard(
       entryByTeam: entries.entryByTeam,
       startMatchday: settings.range.from,
       ...entryPolicy(settings.rules),
-      waiting: await waitingEntries(
-        teamIds,
-        entries.entryByTeam,
-        ownWeeks.map((week) => ({ number: Number(week.number), deadlineAt: week.deadline_at })),
-        settings.range.from,
-      ),
+      waiting: entries.waiting,
     };
     const myEntry = myTeamId ? lateEntryOf(entryContext, myTeamId) : null;
     let myReal = 0;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 
 type FeedItem = {
@@ -19,19 +20,23 @@ type BadgeItem = {
   created_at: string;
 };
 
+type Feed = { items?: FeedItem[]; badges?: BadgeItem[]; ready?: boolean; error?: string };
+
 export function LeagueBoard({ leagueId }: { leagueId: string }) {
-  const [items, setItems] = useState<FeedItem[]>([]);
-  const [badges, setBadges] = useState<BadgeItem[]>([]);
-  const [ready, setReady] = useState(true);
+  const address = `/api/leagues/${leagueId}/feed`;
+  const [items, setItems] = useState<FeedItem[]>(() => recall<Feed>(address)?.items ?? []);
+  const [badges, setBadges] = useState<BadgeItem[]>(() => recall<Feed>(address)?.badges ?? []);
+  const [ready, setReady] = useState(() => recall<Feed>(address)?.ready !== false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let stop = false;
     async function load() {
       try {
-        const response = await fetch(`/api/leagues/${leagueId}/feed`);
-        const body = (await response.json()) as { items?: FeedItem[]; badges?: BadgeItem[]; ready?: boolean; error?: string };
+        const response = await fetch(address);
+        const body = (await response.json()) as Feed;
         if (!response.ok) throw new Error(body.error ?? "Bacheca non disponibile.");
+        remember(address, body);
         if (!stop) {
           setItems(body.items ?? []);
           setBadges(body.badges ?? []);
@@ -48,7 +53,7 @@ export function LeagueBoard({ leagueId }: { leagueId: string }) {
       stop = true;
       window.clearInterval(timer);
     };
-  }, [leagueId]);
+  }, [address]);
 
   return (
     <div className="stack">

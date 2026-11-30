@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { RegulationReader } from "@/components/rules/RegulationReader";
 import { parseRegulation } from "@/lib/rules/regulation-blocks";
+import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 
 function Inline({ text }: { text: string }) {
@@ -136,15 +137,17 @@ type LoadedRegulation = {
 };
 
 export function RegulationPanel({ leagueId }: { leagueId: string }) {
-  const [document, setDocument] = useState<LoadedRegulation | null>(null);
+  const address = `/api/leagues/${leagueId}/regulation`;
+  const [document, setDocument] = useState<LoadedRegulation | null>(() => recall<LoadedRegulation>(address));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void fetch(`/api/leagues/${leagueId}/regulation`)
+    void fetch(address)
       .then(async (response) => {
         const payload = (await response.json()) as LoadedRegulation & { error?: string };
         if (!response.ok) throw new Error(payload.error ?? "Regolamento non disponibile.");
+        remember(address, payload);
         if (!cancelled) setDocument(payload);
       })
       .catch((cause: unknown) => {
@@ -153,7 +156,7 @@ export function RegulationPanel({ leagueId }: { leagueId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [leagueId]);
+  }, [address]);
 
   if (error) return <p className="banner">{error}</p>;
   if (!document) {

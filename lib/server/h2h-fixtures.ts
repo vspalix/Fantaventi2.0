@@ -3,6 +3,8 @@ import { AVERAGE_RIVAL, calendarTeams, matchdayPairing, teamsOfMatchday } from "
 import { awaitsStart, averageRival, hasHeadToHead, weekScoreMode, type GoalBand } from "@/lib/league-rules";
 import { fantasyPointsForLeague } from "@/lib/server/league-scores";
 import { getLeagueDetail } from "@/lib/server/leagues";
+import { early } from "@/lib/server/early";
+import { withReadMemo } from "@/lib/server/read-memo";
 import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -46,7 +48,11 @@ export type H2hFixtures = {
   goalBands: GoalBand[];
 };
 
-export async function loadH2hFixtures(userId: string, leagueId: string, matchday: number): Promise<H2hFixtures> {
+export function loadH2hFixtures(userId: string, leagueId: string, matchday: number): Promise<H2hFixtures> {
+  return withReadMemo(() => buildH2hFixtures(userId, leagueId, matchday));
+}
+
+async function buildH2hFixtures(userId: string, leagueId: string, matchday: number): Promise<H2hFixtures> {
   const league = await getLeagueDetail(userId, leagueId);
   const members = league.participants.map((team) => team.fantasyTeamId);
   const myTeamId = league.participants.find((team) => team.userId === userId)?.fantasyTeamId ?? null;
@@ -86,6 +92,17 @@ export async function loadH2hFixtures(userId: string, leagueId: string, matchday
   // Per la media servono i punti di tutte le squadre di quelle giornate.
   const averageWeeks = myPairings.flatMap((item) => (item.versusAverage && item.week.settled ? [item.week] : []));
   const averageTeams = [...new Set(averageWeeks.flatMap((week) => teamsOfMatchday(calendar, members, week.number)))];
+  // I nomi di chi è uscito si leggono intanto che si fanno i conti.
+  const names = new Map(league.participants.map((team) => [team.fantasyTeamId, team.teamName]));
+  const former = calendarTeams(calendar, members).filter((teamId) => !names.has(teamId));
+  const formerRead = former.length > 0
+    ? early(readAllChunks(former, (ids, from, to) => admin
+      .from("fantasy_teams")
+      .select("id, name")
+      .in("id", ids)
+      .order("id")
+      .range(from, to)))
+    : null;
   const [shown, mine, everyone] = await Promise.all([
     selected?.settled
       ? fantasyPointsForLeague(
@@ -119,15 +136,8 @@ export async function loadH2hFixtures(userId: string, leagueId: string, matchday
     return averageRival(teamId, members, week.number, byTeam, calendar);
   };
 
-  const names = new Map(league.participants.map((team) => [team.fantasyTeamId, team.teamName]));
-  const former = calendarTeams(calendar, members).filter((teamId) => !names.has(teamId));
-  if (former.length > 0) {
-    const found = await readAllChunks(former, (ids, from, to) => admin
-      .from("fantasy_teams")
-      .select("id, name")
-      .in("id", ids)
-      .order("id")
-      .range(from, to));
+  if (formerRead) {
+    const found = await formerRead;
     if (found.error) throw new Error(found.error.message);
     for (const row of found.data) names.set(row.id as string, String(row.name));
   }

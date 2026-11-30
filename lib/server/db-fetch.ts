@@ -1,5 +1,6 @@
 import { reportError } from "@/lib/server/error-report";
 import { rememberDatabaseMessage } from "@/lib/server/error-text";
+import { throughReadMemo } from "@/lib/server/read-memo";
 
 // Ogni chiamata a Supabase passa di qui: così un guasto si vede anche dove il codice lo ignora.
 
@@ -41,7 +42,7 @@ async function inspect(input: RequestInfo | URL, response: Response, client: "se
 }
 
 export function reportingFetch(client: "server" | "session") {
-  return async (input: RequestInfo | URL, init?: RequestInit) => {
+  const deliver = async (input: RequestInfo | URL, init?: RequestInit) => {
     let response: Response;
     try {
       response = await fetch(input, init);
@@ -52,4 +53,7 @@ export function reportingFetch(client: "server" | "session") {
     if (!response.ok) await inspect(input, response, client);
     return response;
   };
+  // Solo il client del server: gli accessi non si ricordano mai.
+  if (client !== "server") return deliver;
+  return (input: RequestInfo | URL, init?: RequestInit) => throughReadMemo(input, init, () => deliver(input, init));
 }

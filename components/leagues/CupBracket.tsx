@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 import type { CupPlace, CupSide, CupView, CupViewMatch, CupViewRound } from "@/lib/server/cup-view";
 
@@ -112,7 +113,8 @@ export function CupBracket({
   live?: Live;
   onOpenAll?: () => void;
 }) {
-  const [view, setView] = useState<CupView | null>(null);
+  const address = `/api/leagues/${leagueId}/cup`;
+  const [view, setView] = useState<CupView | null>(() => recall<CupView>(address));
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [visible, setVisible] = useState(PAGE);
@@ -129,10 +131,13 @@ export function CupBracket({
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    void fetch(`/api/leagues/${leagueId}/cup`)
+    const kept = recall<CupView>(address);
+    if (kept) setView(kept);
+    void fetch(address)
       .then(async (response) => {
         const body = await response.json() as CupView & { error?: string };
         if (!response.ok) throw new Error(body.error ?? "Tabellone non disponibile.");
+        remember(address, body);
         if (!cancelled) setView(body);
       })
       .catch((reason: unknown) => {
@@ -141,7 +146,7 @@ export function CupBracket({
     return () => {
       cancelled = true;
     };
-  }, [leagueId, attempt]);
+  }, [address, attempt]);
 
   if (error) {
     return (

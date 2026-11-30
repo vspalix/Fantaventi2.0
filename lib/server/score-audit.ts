@@ -6,6 +6,8 @@ import { projectLiveScore, scoreLineup, type LineupSlotInput, type PlayerStat, t
 import { loadProvisionalVotes, withProvisionalVotes } from "@/lib/server/provisional-votes";
 import type { PlayerRole } from "@/lib/types";
 import { getLeagueDetail } from "@/lib/server/leagues";
+import { early } from "@/lib/server/early";
+import { withReadMemo } from "@/lib/server/read-memo";
 import { definitionForLeague } from "@/lib/server/league-settings";
 import { BASIC_SLOT_COLUMNS, MISSING_BENCH, SLOT_COLUMNS, slotsInOrder, type EmbeddedSlots } from "@/lib/server/lineup-rows";
 import { holdPlayers } from "@/lib/server/held-lineup";
@@ -37,30 +39,19 @@ async function openWeekAudit(
   const namesByTeam = new Map(league.participants.map((team) => [team.fantasyTeamId, team.teamName]));
 
   const admin = createAdminSupabase();
-  const week = await admin
+  const teamIds = [...namesByTeam.keys()];
+  // Tutto ciò che dipende solo da lega e giornata parte subito.
+  const weekRead = early(Promise.resolve(admin
     .from("gameweeks")
     .select("id, number, status, season_id")
     .eq("id", gameweekId)
     .eq("season_id", league.seasonId)
-    .maybeSingle();
-  if (week.error) throw new Error(week.error.message);
-  if (!week.data) throw httpError("Giornata non trovata in questa stagione.", 404);
-  const gameweekNumber = week.data.number as number;
-  const official = week.data.status === "scored" || week.data.status === "final";
-  if (access === "member" && !official) {
-    throw httpError("Il dettaglio si apre quando la giornata è calcolata.", 409);
-  }
-
-  const { data: season, error: seasonError } = await admin
+    .maybeSingle()));
+  const seasonRead = early(Promise.resolve(admin
     .from("seasons")
     .select("rulesets(definition)")
     .eq("id", league.seasonId)
-    .single();
-  if (seasonError) throw new Error(seasonError.message);
-  const ruleset = one(season.rulesets as { definition?: RulesetDefinition } | { definition?: RulesetDefinition }[] | null);
-  const { rules, definition } = await definitionForLeague(admin, leagueId, (ruleset?.definition ?? {}) as RulesetDefinition, gameweekNumber);
-
-  const teamIds = [...namesByTeam.keys()];
+    .single()));
   type LineupRecord = { id: string; fantasy_team_id: string; lineup_slots: EmbeddedSlots };
   const lineupsWith = (slotColumns: string) => readAllChunks<LineupRecord>(teamIds, (ids, from, to) => admin
     .from("lineups")
@@ -70,20 +61,66 @@ async function openWeekAudit(
     .order("id")
     .range(from, to)
     .returns<LineupRecord[]>());
-  const extended = await lineupsWith(SLOT_COLUMNS);
-  const lineupQuery = extended.error && MISSING_BENCH.test(extended.error.message)
-    ? await lineupsWith(BASIC_SLOT_COLUMNS)
-    : extended;
-  if (lineupQuery.error) throw new Error(lineupQuery.error.message);
-  const lineupRows = lineupQuery.data;
-  const slotsByLineup = new Map(lineupRows.map((row) => [row.id, slotsInOrder(row.lineup_slots)]));
-
-  const { data: registrations, error: registrationError } = await readAllRows((from, to) => admin
+  const readLineups = async () => {
+    const extended = await lineupsWith(SLOT_COLUMNS);
+    return extended.error && MISSING_BENCH.test(extended.error.message)
+      ? lineupsWith(BASIC_SLOT_COLUMNS)
+      : extended;
+  };
+  const lineupsRead = early(readLineups());
+  const registrationsRead = early(Promise.resolve(readAllRows((from, to) => admin
     .from("player_registrations")
     .select("player_id, club_id, role, effective_from_gameweek, effective_to_gameweek")
     .eq("season_id", league.seasonId)
     .order("id")
-    .range(from, to));
+    .range(from, to))));
+  const statSelect = "player_id, voto, goals, assists, yellow_cards, red_cards, penalties_scored, penalties_missed, penalties_saved, own_goals, goals_conceded";
+  const statsRead = early(Promise.resolve(readAllRows<Record<string, unknown>>((from, to) => admin
+    .from("player_gameweek_stats")
+    .select(statSelect)
+    .eq("gameweek_id", gameweekId)
+    .order("id")
+    .range(from, to)
+    .returns<Record<string, unknown>[]>())));
+  const matchesRead = early(Promise.resolve(admin.from("real_matches").select("home_club_id, away_club_id, status").eq("gameweek_id", gameweekId)));
+  const heldRead = early(heldClubsByWeek([gameweekId]));
+  const storedWith = (columns: string) => readAllChunks<Record<string, unknown>>(teamIds, (ids, from, to) => admin
+    .from("team_gameweek_scores")
+    .select(columns)
+    .eq("gameweek_id", gameweekId)
+    .in("fantasy_team_id", ids)
+    .order("fantasy_team_id")
+    .range(from, to)
+    .returns<Record<string, unknown>[]>());
+  const readStored = async () => {
+    const stored = await storedWith("fantasy_team_id, total, provisional_total, is_live");
+    return stored.error && /provisional_total|is_live/i.test(stored.error.message)
+      ? storedWith("fantasy_team_id, total")
+      : stored;
+  };
+  const storedRead = early(readStored());
+
+  const week = await weekRead;
+  if (week.error) throw new Error(week.error.message);
+  if (!week.data) throw httpError("Giornata non trovata in questa stagione.", 404);
+  const gameweekNumber = week.data.number as number;
+  const official = week.data.status === "scored" || week.data.status === "final";
+  if (access === "member" && !official) {
+    throw httpError("Il dettaglio si apre quando la giornata è calcolata.", 409);
+  }
+  const provisionalRead = official ? null : early(loadProvisionalVotes(gameweekId));
+
+  const { data: season, error: seasonError } = await seasonRead;
+  if (seasonError) throw new Error(seasonError.message);
+  const ruleset = one(season.rulesets as { definition?: RulesetDefinition } | { definition?: RulesetDefinition }[] | null);
+  const { rules, definition } = await definitionForLeague(admin, leagueId, (ruleset?.definition ?? {}) as RulesetDefinition, gameweekNumber);
+
+  const lineupQuery = await lineupsRead;
+  if (lineupQuery.error) throw new Error(lineupQuery.error.message);
+  const lineupRows = lineupQuery.data;
+  const slotsByLineup = new Map(lineupRows.map((row) => [row.id, slotsInOrder(row.lineup_slots)]));
+
+  const { data: registrations, error: registrationError } = await registrationsRead;
   if (registrationError) throw new Error(registrationError.message);
   const roles = new Map<string, PlayerRole>();
   const clubs = new Map<string, string>();
@@ -95,14 +132,7 @@ async function openWeekAudit(
     clubs.set(row.player_id as string, row.club_id as string);
   }
 
-  const statSelect = "player_id, voto, goals, assists, yellow_cards, red_cards, penalties_scored, penalties_missed, penalties_saved, own_goals, goals_conceded";
-  const plainStats = await readAllRows<Record<string, unknown>>((from, to) => admin
-    .from("player_gameweek_stats")
-    .select(statSelect)
-    .eq("gameweek_id", gameweekId)
-    .order("id")
-    .range(from, to)
-    .returns<Record<string, unknown>[]>());
+  const plainStats = await statsRead;
   if (plainStats.error) throw new Error(plainStats.error.message);
 
   type StatRow = {
@@ -137,7 +167,7 @@ async function openWeekAudit(
     });
   }
 
-  const matches = await admin.from("real_matches").select("home_club_id, away_club_id, status").eq("gameweek_id", gameweekId);
+  const matches = await matchesRead;
   const finishedClubs = new Set<string>();
   if (!matches.error) {
     for (const match of matches.data ?? []) {
@@ -151,9 +181,9 @@ async function openWeekAudit(
     if (finishedClubs.has(clubId)) matchFinished.add(playerId);
   }
 
-  const auditStats = official
+  const auditStats = !provisionalRead
     ? stats
-    : withProvisionalVotes(stats, await loadProvisionalVotes(gameweekId), matchFinished, roles);
+    : withProvisionalVotes(stats, await provisionalRead, matchFinished, roles);
 
   const slotsOf = (lineupId: string): LineupSlotInput[] => (slotsByLineup.get(lineupId) ?? []).map((slot) => ({
     playerId: slot.player_id,
@@ -166,7 +196,7 @@ async function openWeekAudit(
   const lineupByTeam = new Map(lineupRows.map((row) => [row.fantasy_team_id as string, row.id as string]));
   const mode = official ? "official" as const : "provisional" as const;
   // Partite rinviate o sospese: gli stessi calciatori fermi che usa la classifica.
-  const held = (await heldClubsByWeek([gameweekId])).get(gameweekId);
+  const held = (await heldRead).get(gameweekId);
   holdPlayers(auditStats, [...lineupByTeam.values()].flatMap(slotsOf), clubs, held);
   // Le correzioni valgono solo sul calcolo ufficiale.
   const correctionOf = (teamId: string) => (official ? adjustmentOf(rules.pointAdjustments, teamId, gameweekNumber) : { points: 0, reason: "" });
@@ -185,38 +215,27 @@ async function openWeekAudit(
     total: totalOf(teamId),
   }));
   const playerIds = [...new Set([...slotsByLineup.values()].flatMap((slots) => slots.map((slot) => slot.player_id)))];
-  const listed = await readAllChunks(playerIds, (ids, from, to) => admin
-    .from("players")
-    .select("id, full_name")
-    .in("id", ids)
-    .order("id")
-    .range(from, to));
+  const clubIds = [...new Set(playerIds.map((playerId) => clubs.get(playerId)).filter((id): id is string => Boolean(id)))];
+  const [listed, listedClubs] = await Promise.all([
+    readAllChunks(playerIds, (ids, from, to) => admin
+      .from("players")
+      .select("id, full_name")
+      .in("id", ids)
+      .order("id")
+      .range(from, to)),
+    clubIds.length ? admin.from("clubs").select("id, code").in("id", clubIds) : Promise.resolve(null),
+  ]);
   if (listed.error) throw new Error(listed.error.message);
   const names = new Map(listed.data.map((row) => [row.id as string, row.full_name as string]));
-  const clubIds = [...new Set(playerIds.map((playerId) => clubs.get(playerId)).filter((id): id is string => Boolean(id)))];
   const clubCodes = new Map<string, string>();
-  if (clubIds.length) {
-    const listedClubs = await admin.from("clubs").select("id, code").in("id", clubIds);
-    if (!listedClubs.error) {
-      const codeById = new Map((listedClubs.data ?? []).map((row) => [row.id as string, row.code as string]));
-      for (const playerId of playerIds) {
-        const code = codeById.get(clubs.get(playerId) ?? "");
-        if (code) clubCodes.set(playerId, code);
-      }
+  if (listedClubs && !listedClubs.error) {
+    const codeById = new Map((listedClubs.data ?? []).map((row) => [row.id as string, row.code as string]));
+    for (const playerId of playerIds) {
+      const code = codeById.get(clubs.get(playerId) ?? "");
+      if (code) clubCodes.set(playerId, code);
     }
   }
-  const storedWith = (columns: string) => readAllChunks<Record<string, unknown>>(teamIds, (ids, from, to) => admin
-    .from("team_gameweek_scores")
-    .select(columns)
-    .eq("gameweek_id", gameweekId)
-    .in("fantasy_team_id", ids)
-    .order("fantasy_team_id")
-    .range(from, to)
-    .returns<Record<string, unknown>[]>());
-  const stored = await storedWith("fantasy_team_id, total, provisional_total, is_live");
-  const storedRows = stored.error && /provisional_total|is_live/i.test(stored.error.message)
-    ? await storedWith("fantasy_team_id, total")
-    : stored;
+  const storedRows = await storedRead;
   if (storedRows.error) throw new Error(storedRows.error.message);
   const storedByTeam = new Map<string, number | null>();
   for (const row of storedRows.data) {
@@ -253,12 +272,22 @@ async function openWeekAudit(
   return { namesByTeam, lineupByTeam, explainTeam };
 }
 
-export async function loadScoreAudit(
+export function loadScoreAudit(
   userId: string,
   leagueId: string,
   gameweekId: string,
   fantasyTeamId: string,
   access: "owner" | "member" = "owner",
+): Promise<ScoreAudit> {
+  return withReadMemo(() => buildScoreAudit(userId, leagueId, gameweekId, fantasyTeamId, access));
+}
+
+async function buildScoreAudit(
+  userId: string,
+  leagueId: string,
+  gameweekId: string,
+  fantasyTeamId: string,
+  access: "owner" | "member",
 ): Promise<ScoreAudit> {
   const opened = await openWeekAudit(userId, leagueId, gameweekId, access);
   if (!opened.namesByTeam.has(fantasyTeamId)) throw httpError("Squadra non trovata in questa lega.", 404);
@@ -280,7 +309,11 @@ export type CompactSheet = {
   };
 };
 
-export async function loadCompactSheets(userId: string, leagueId: string, gameweekId: string): Promise<CompactSheet[]> {
+export function loadCompactSheets(userId: string, leagueId: string, gameweekId: string): Promise<CompactSheet[]> {
+  return withReadMemo(() => buildCompactSheets(userId, leagueId, gameweekId));
+}
+
+async function buildCompactSheets(userId: string, leagueId: string, gameweekId: string): Promise<CompactSheet[]> {
   const opened = await openWeekAudit(userId, leagueId, gameweekId, "member");
   const sheets: CompactSheet[] = [];
   for (const teamId of opened.lineupByTeam.keys()) {

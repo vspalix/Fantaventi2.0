@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { alphabeticalOfficeLineup, carryLineup, type CarriedLineup } from "@/lib/formations";
 import { inLeagueRange, officeLineupMode } from "@/lib/league-rules";
+import { early } from "@/lib/server/early";
 import { reportError } from "@/lib/server/error-report";
 import { readManyLeagueSettings } from "@/lib/server/league-settings";
 import { inChunks, readAllChunks, readAllRows } from "@/lib/server/read-all";
@@ -41,21 +42,51 @@ export async function planForgottenLineups(gameweekId: string, onlyTeamIds?: str
 
   const wanted = onlyTeamIds ? [...new Set(onlyTeamIds)] : null;
   const seasonTeams = () => admin.from("fantasy_teams").select("id").eq("season_id", seasonId);
-  const teams = wanted
-    ? await readAllChunks(wanted, (ids, from, to) => seasonTeams().in("id", ids).order("id").range(from, to))
-    : await readAllRows((from, to) => seasonTeams().order("id").range(from, to));
+  const filedWeek = () => admin.from("lineups").select("fantasy_team_id").eq("gameweek_id", gameweekId);
+  // Squadre della stagione e formazioni già salvate si leggono insieme.
+  const [teams, existing] = await Promise.all([
+    wanted
+      ? readAllChunks(wanted, (ids, from, to) => seasonTeams().in("id", ids).order("id").range(from, to))
+      : readAllRows((from, to) => seasonTeams().order("id").range(from, to)),
+    wanted
+      ? readAllChunks(wanted, (ids, from, to) => filedWeek().in("fantasy_team_id", ids).order("id").range(from, to))
+      : readAllRows((from, to) => filedWeek().order("id").range(from, to)),
+  ]);
   if (teams.error) throw new Error(teams.error.message);
   const teamIds = teams.data.map((row) => row.id as string);
   if (teamIds.length === 0) return plans;
-
-  const filedWeek = () => admin.from("lineups").select("fantasy_team_id").eq("gameweek_id", gameweekId);
-  const existing = wanted
-    ? await readAllChunks(teamIds, (ids, from, to) => filedWeek().in("fantasy_team_id", ids).order("id").range(from, to))
-    : await readAllRows((from, to) => filedWeek().order("id").range(from, to));
   if (existing.error) throw new Error(existing.error.message);
   const filed = new Set(existing.data.map((row) => row.fantasy_team_id as string));
   const missing = teamIds.filter((teamId) => !filed.has(teamId));
   if (missing.length === 0) return plans;
+  // Le giornate precedenti servono più avanti: intanto si leggono.
+  const earlierRead = early(Promise.resolve(admin
+    .from("gameweeks")
+    .select("id, number")
+    .eq("season_id", seasonId)
+    .lt("number", number)));
+
+  const previousOf = async (ids: string[]) => {
+    const earlier = await earlierRead;
+    if (earlier.error) throw new Error(earlier.error.message);
+    const numberByWeek = new Map((earlier.data ?? []).map((row) => [row.id as string, Number(row.number)]));
+    const earlierIds = [...numberByWeek.keys()];
+    const previous = earlierIds.length === 0
+      ? { data: [], error: null }
+      : await readAllChunks(ids, (part, from, to) => admin
+        .from("lineups")
+        .select("id, fantasy_team_id, gameweek_id")
+        .in("fantasy_team_id", part)
+        .in("gameweek_id", earlierIds)
+        .order("id")
+        .range(from, to));
+    if (previous.error) throw new Error(previous.error.message);
+    return { numberByWeek, rows: previous.data };
+  };
+  // Quando si chiede solo per alcune squadre (le schermate di una lega) formazioni precedenti e
+  // rose si leggono mentre si controllano le regole. Per tutto il sito si legge solo il necessario.
+  const previousAhead = wanted ? early(previousOf(missing)) : null;
+  const stintsAhead = wanted ? early(activeStints(missing, number)) : null;
 
   const memberships = await readAllChunks(missing, (ids, from, to) => admin
     .from("private_league_members")
@@ -84,37 +115,23 @@ export async function planForgottenLineups(gameweekId: string, onlyTeamIds?: str
   });
   if (eligible.length === 0) return plans;
 
-  const earlier = await admin
-    .from("gameweeks")
-    .select("id, number")
-    .eq("season_id", seasonId)
-    .lt("number", number);
-  if (earlier.error) throw new Error(earlier.error.message);
-  const numberByWeek = new Map((earlier.data ?? []).map((row) => [row.id as string, Number(row.number)]));
-  const earlierIds = [...numberByWeek.keys()];
-  const previous = earlierIds.length === 0
-    ? { data: [], error: null }
-    : await readAllChunks(eligible, (ids, from, to) => admin
-      .from("lineups")
-      .select("id, fantasy_team_id, gameweek_id")
-      .in("fantasy_team_id", ids)
-      .in("gameweek_id", earlierIds)
-      .order("id")
-      .range(from, to));
-  if (previous.error) throw new Error(previous.error.message);
+  const chosen = new Set(eligible);
+  const { numberByWeek, rows: previous } = await (previousAhead ?? previousOf(eligible));
   // La formazione più recente di ogni squadra.
   const latest = new Map<string, { id: string; number: number }>();
-  for (const row of previous.data) {
+  for (const row of previous) {
     const teamId = row.fantasy_team_id as string;
+    if (!chosen.has(teamId)) continue;
     const rowNumber = numberByWeek.get(row.gameweek_id as string) ?? 0;
     if (rowNumber > (latest.get(teamId)?.number ?? -1)) latest.set(teamId, { id: row.id as string, number: rowNumber });
   }
   const sourceByTeam = new Map([...latest].map(([teamId, source]) => [teamId, source.id]));
 
-  const [slotsByLineup, stintsByTeam] = await Promise.all([
+  const [slotsByLineup, stints] = await Promise.all([
     slotsOfLineups([...sourceByTeam.values()]),
-    activeStints(eligible, number),
+    stintsAhead ?? activeStints(eligible, number),
   ]);
+  const stintsByTeam = new Map([...stints].filter(([teamId]) => chosen.has(teamId)));
   const rosterIds = [...new Set([...stintsByTeam.values()].flat())];
   const slotIds = [...new Set([...slotsByLineup.values()].flat().map((slot) => slot.player_id))];
   const [names, registrations] = await Promise.all([

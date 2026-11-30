@@ -12,6 +12,7 @@ import {
 } from "@/lib/server/cup-freeze";
 import { fantasyPointsForLeague } from "@/lib/server/league-scores";
 import { getLeagueDetail } from "@/lib/server/leagues";
+import { withReadMemo } from "@/lib/server/read-memo";
 import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -178,9 +179,11 @@ export async function cupViewFor(
   };
 }
 
-export async function loadCupView(userId: string, leagueId: string): Promise<CupView> {
-  const league = await getLeagueDetail(userId, leagueId);
-  const myTeamId = league.participants.find((team) => team.userId === userId)?.fantasyTeamId ?? null;
-  const view = await cupViewFor(createAdminSupabase(), league, league.rules, league.participants);
-  return { ...view, myTeamId };
+export function loadCupView(userId: string, leagueId: string): Promise<CupView> {
+  return withReadMemo(async () => {
+    const league = await getLeagueDetail(userId, leagueId);
+    const myTeamId = league.participants.find((team) => team.userId === userId)?.fantasyTeamId ?? null;
+    const view = await cupViewFor(createAdminSupabase(), league, league.rules, league.participants);
+    return { ...view, myTeamId };
+  });
 }

@@ -8,6 +8,7 @@ import {
   type RulesetDefinition,
   type TeamScore,
 } from "@/lib/engine/calculator";
+import { early } from "@/lib/server/early";
 import { fileForgottenLineups, planForgottenLineups, type OfficeSlot } from "@/lib/server/forgotten-lineup";
 import { holdPlayers, isHeldMatch } from "@/lib/server/held-lineup";
 import { heldClubsByWeek } from "@/lib/server/league-scores";
@@ -88,31 +89,49 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     throw httpError(`La giornata ${gameweek.number} è final e non si ricalcola.`, 409);
   }
 
-  const { data: season, error: seasonError } = await admin
+  const closedAt = Date.parse(String(gameweek.deadline_at ?? ""));
+  const closed = gameweek.status === "locked" || (Number.isFinite(closedAt) && closedAt <= (options?.now ?? new Date()).getTime());
+  const settled = isSettledGameweek(String(gameweek.status));
+  const wantsOffice = Boolean(options?.office) && closed && !settled;
+  const wantsProvisional = Boolean(options?.provisional) && !settled;
+  // Dalla giornata in poi le letture non dipendono tra loro: partono insieme.
+  const seasonRead = early(Promise.resolve(admin
     .from("seasons")
     .select("ruleset_id, rulesets(definition)")
     .eq("id", gameweek.season_id)
-    .single();
-  if (seasonError) throw new Error(seasonError.message);
-  const ruleset = Array.isArray(season.rulesets) ? season.rulesets[0] : season.rulesets;
-  const definition = (ruleset?.definition ?? {}) as RulesetDefinition;
-
-  const lineupRows = await lineupRecords(admin, gameweekId, options?.teamIds);
-
-  const { data: statRows, error: statError } = await readAllRows((from, to) => admin
+    .single()));
+  const lineupsRead = early(lineupRecords(admin, gameweekId, options?.teamIds));
+  const statsRead = early(Promise.resolve(readAllRows((from, to) => admin
     .from("player_gameweek_stats")
     .select("player_id, voto, goals, assists, yellow_cards, red_cards, penalties_scored, penalties_missed, penalties_saved, own_goals, goals_conceded")
     .eq("gameweek_id", gameweekId)
     .order("id")
-    .range(from, to));
-  if (statError) throw new Error(statError.message);
-
-  const { data: registrations, error: registrationError } = await readAllRows((from, to) => admin
+    .range(from, to))));
+  const registrationsRead = early(Promise.resolve(readAllRows((from, to) => admin
     .from("player_registrations")
     .select("player_id, club_id, role, effective_from_gameweek, effective_to_gameweek")
     .eq("season_id", gameweek.season_id)
     .order("id")
-    .range(from, to));
+    .range(from, to))));
+  const matchesRead = early(Promise.resolve(admin
+    .from("real_matches")
+    .select("home_club_id, away_club_id, status")
+    .eq("gameweek_id", gameweekId)));
+  const officeRead = wantsOffice ? early(planForgottenLineups(gameweekId, options?.teamIds)) : null;
+  const provisionalRead = wantsProvisional ? early(loadProvisionalVotes(gameweekId)) : null;
+  const heldRead = early(heldClubsByWeek([gameweekId]));
+
+  const { data: season, error: seasonError } = await seasonRead;
+  if (seasonError) throw new Error(seasonError.message);
+  const ruleset = Array.isArray(season.rulesets) ? season.rulesets[0] : season.rulesets;
+  const definition = (ruleset?.definition ?? {}) as RulesetDefinition;
+
+  const lineupRows = await lineupsRead;
+
+  const { data: statRows, error: statError } = await statsRead;
+  if (statError) throw new Error(statError.message);
+
+  const { data: registrations, error: registrationError } = await registrationsRead;
   if (registrationError) throw new Error(registrationError.message);
 
   const number = gameweek.number as number;
@@ -142,11 +161,9 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
       slots: slots.map(toInput),
     };
   });
-  const closedAt = Date.parse(String(gameweek.deadline_at ?? ""));
-  const closed = gameweek.status === "locked" || (Number.isFinite(closedAt) && closedAt <= (options?.now ?? new Date()).getTime());
-  if (options?.office && closed && !isSettledGameweek(String(gameweek.status))) {
+  if (officeRead) {
     const filed = new Set(lineups.map((lineup) => lineup.fantasyTeamId));
-    for (const [teamId, slots] of await planForgottenLineups(gameweekId, options.teamIds)) {
+    for (const [teamId, slots] of await officeRead) {
       if (filed.has(teamId)) continue;
       lineups.push({ fantasyTeamId: teamId, slots: slots.map(toInput), office: true });
     }
@@ -171,10 +188,7 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     });
   }
 
-  const matches = await admin
-    .from("real_matches")
-    .select("home_club_id, away_club_id, status")
-    .eq("gameweek_id", gameweekId);
+  const matches = await matchesRead;
   const finishedClubs = new Set<string>();
   if (!matches.error) {
     for (const match of matches.data ?? []) {
@@ -191,8 +205,8 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     if (finishedClubs.has(clubId)) matchFinished.add(playerId);
   }
 
-  if (options?.provisional && !isSettledGameweek(String(gameweek.status))) {
-    const merged = withProvisionalVotes(stats, await loadProvisionalVotes(gameweekId), matchFinished, roleByPlayer);
+  if (provisionalRead) {
+    const merged = withProvisionalVotes(stats, await provisionalRead, matchFinished, roleByPlayer);
     for (const [playerId, stat] of merged) stats.set(playerId, stat);
   }
 
@@ -201,7 +215,7 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     stats,
     [...clubByPlayer.keys()].map((playerId) => ({ playerId, role: roleByPlayer.get(playerId) })),
     clubByPlayer,
-    (await heldClubsByWeek([gameweekId])).get(gameweekId),
+    (await heldRead).get(gameweekId),
   );
 
   return {

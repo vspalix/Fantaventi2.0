@@ -3,7 +3,8 @@ import { holdPlayers, isHeldMatch } from "@/lib/server/held-lineup";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { applyAdjustments } from "@/lib/point-adjustments";
 import { waitingWeek } from "@/lib/late-entry";
-import { leagueDefinitions } from "@/lib/server/league-settings";
+import { early } from "@/lib/server/early";
+import { leagueDefinitions, readLeagueSettings } from "@/lib/server/league-settings";
 import { BASIC_SLOT_COLUMNS, MISSING_BENCH, SLOT_COLUMNS, slotsInOrder, type EmbeddedSlots } from "@/lib/server/lineup-rows";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import type { PlayerRole } from "@/lib/types";
@@ -82,17 +83,17 @@ export async function fantasyPointsForLeague(
 ) {
   if (teamIds.length === 0 || gameweeks.length === 0) return new Map<string, number>();
   const admin = createAdminSupabase();
-  const { data: season, error: seasonError } = await admin
-    .from("seasons")
-    .select("rulesets(definition)")
-    .eq("id", seasonId)
-    .single();
-  if (seasonError) throw new Error(seasonError.message);
-  const ruleset = Array.isArray(season.rulesets) ? season.rulesets[0] : season.rulesets;
-  const { rules, at } = await leagueDefinitions(admin, leagueId, (ruleset?.definition ?? {}) as RulesetDefinition);
-
   const gameweekIds = gameweeks.map((week) => week.id);
   const numberById = new Map(gameweeks.map((week) => [week.id, week.number]));
+  // Regole, formazioni, ruoli e rinvii non dipendono tra loro: partono insieme.
+  const definitionsRead = early(Promise.all([
+    admin.from("seasons").select("rulesets(definition)").eq("id", seasonId).single(),
+    readLeagueSettings(admin, leagueId),
+  ]).then(([{ data: season, error: seasonError }, settings]) => {
+    if (seasonError) throw new Error(seasonError.message);
+    const ruleset = Array.isArray(season.rulesets) ? season.rulesets[0] : season.rulesets;
+    return leagueDefinitions(admin, leagueId, (ruleset?.definition ?? {}) as RulesetDefinition, settings);
+  }));
   // Una stagione supera il limite di una sola richiesta. Le righe arrivano insieme alla loro formazione.
   type LineupRecord = { id: string; fantasy_team_id: string; gameweek_id: string; origin?: string; lineup_slots: EmbeddedSlots };
   const lineupsWith = (withOrigin: boolean, slotColumns: string) => readAllChunks<LineupRecord>(teamIds, (ids, from, to) => admin
@@ -103,17 +104,30 @@ export async function fantasyPointsForLeague(
     .order("id")
     .range(from, to)
     .returns<LineupRecord[]>());
-  let slotColumns = SLOT_COLUMNS;
-  let lineupQuery = await lineupsWith(true, slotColumns);
-  if (lineupQuery.error && MISSING_BENCH.test(lineupQuery.error.message)) {
-    slotColumns = BASIC_SLOT_COLUMNS;
-    lineupQuery = await lineupsWith(true, slotColumns);
-  }
-  if (lineupQuery.error && /origin|schema cache|could not find/i.test(lineupQuery.error.message)) {
-    lineupQuery = await lineupsWith(false, slotColumns);
-  }
-  if (lineupQuery.error) throw new Error(lineupQuery.error.message);
-  const lineupRows = lineupQuery.data.map((row) => ({ ...row, lineup_slots: slotsInOrder(row.lineup_slots) }));
+  const readLineups = async () => {
+    let slotColumns = SLOT_COLUMNS;
+    let lineupQuery = await lineupsWith(true, slotColumns);
+    if (lineupQuery.error && MISSING_BENCH.test(lineupQuery.error.message)) {
+      slotColumns = BASIC_SLOT_COLUMNS;
+      lineupQuery = await lineupsWith(true, slotColumns);
+    }
+    if (lineupQuery.error && /origin|schema cache|could not find/i.test(lineupQuery.error.message)) {
+      lineupQuery = await lineupsWith(false, slotColumns);
+    }
+    if (lineupQuery.error) throw new Error(lineupQuery.error.message);
+    return lineupQuery.data.map((row) => ({ ...row, lineup_slots: slotsInOrder(row.lineup_slots) }));
+  };
+  const lineupsRead = early(readLineups());
+  const registrationsRead = early(Promise.resolve(readAllRows((from, to) => admin
+    .from("player_registrations")
+    .select("player_id, club_id, role, effective_from_gameweek, effective_to_gameweek")
+    .eq("season_id", seasonId)
+    .order("id")
+    .range(from, to))));
+  const heldRead = early(heldClubsByWeek(gameweekIds));
+
+  const { rules, at } = await definitionsRead;
+  const lineupRows = await lineupsRead;
 
   // Servono solo i voti di chi è in una formazione della lega: tutto il listone peserebbe a ogni visita.
   const fieldedIds = [...new Set(lineupRows.flatMap((row) => row.lineup_slots.map((slot) => slot.player_id)))];
@@ -126,15 +140,10 @@ export async function fantasyPointsForLeague(
     .range(from, to));
   if (statError) throw new Error(statError.message);
 
-  const { data: registrations, error: registrationError } = await readAllRows((from, to) => admin
-    .from("player_registrations")
-    .select("player_id, club_id, role, effective_from_gameweek, effective_to_gameweek")
-    .eq("season_id", seasonId)
-    .order("id")
-    .range(from, to));
+  const { data: registrations, error: registrationError } = await registrationsRead;
   if (registrationError) throw new Error(registrationError.message);
 
-  const heldByWeek = await heldClubsByWeek(gameweekIds);
+  const heldByWeek = await heldRead;
   type RegistrationRow = {
     player_id: string;
     club_id: string;

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { InfoTip } from "@/components/InfoTip";
 import { CompactLineup, compactFromAudit } from "@/components/lineups/CompactLineup";
 import type { ScoreAudit } from "@/lib/engine/score-audit";
+import { recall, remember } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 
 export function MyPagelle({
@@ -17,25 +18,30 @@ export function MyPagelle({
   gameweekNumber: number;
   fantasyTeamId: string;
 }) {
-  const [audit, setAudit] = useState<ScoreAudit | null>(null);
+  const address = `/api/leagues/${leagueId}/matchday?gameweekId=${gameweekId}&fantasyTeamId=${fantasyTeamId}`;
+  const [audit, setAudit] = useState<ScoreAudit | null>(() => recall<ScoreAudit>(address));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!gameweekId || !fantasyTeamId) return;
     let cancel = false;
+    // Se i voti si sono già visti restano a video, intanto arrivano quelli aggiornati.
+    setAudit(recall<ScoreAudit>(address));
+    setError(null);
     void (async () => {
       try {
-        const response = await fetch(`/api/leagues/${leagueId}/matchday?gameweekId=${gameweekId}&fantasyTeamId=${fantasyTeamId}`);
+        const response = await fetch(address);
         const body = await response.json() as ScoreAudit & { error?: string };
         if (cancel) return;
         if (!response.ok) throw new Error(body.error ?? "Voti non disponibili.");
+        remember(address, body);
         setAudit(body);
       } catch (reason) {
         if (!cancel) setError(readableError(reason, "Voti non disponibili."));
       }
     })();
     return () => { cancel = true; };
-  }, [leagueId, gameweekId, fantasyTeamId]);
+  }, [address, gameweekId, fantasyTeamId]);
 
   if (!gameweekId || !fantasyTeamId) return <p className="small muted">Nessuna giornata calcolata da mostrare.</p>;
   const rows = audit ? compactFromAudit(audit.players) : null;

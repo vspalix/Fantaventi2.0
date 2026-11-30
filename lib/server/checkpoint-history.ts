@@ -4,6 +4,7 @@ import { calendarTeams } from "@/lib/h2h";
 import { fantasyPointsForLeague, leagueEntries } from "@/lib/server/league-scores";
 import { reportError } from "@/lib/server/error-report";
 import { getLeagueDetail } from "@/lib/server/leagues";
+import { withReadMemo } from "@/lib/server/read-memo";
 import { readAllChunks } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { CheckpointHistory } from "@/lib/types";
@@ -16,7 +17,11 @@ function round2(value: number) {
 }
 
 /** Lo storico della squadra di chi guarda, per la pagina «Squadra». Controlla che sia della lega. */
-export async function loadMyCheckpointHistory(userId: string, leagueId: string) {
+export function loadMyCheckpointHistory(userId: string, leagueId: string) {
+  return withReadMemo(() => buildMyCheckpointHistory(userId, leagueId));
+}
+
+async function buildMyCheckpointHistory(userId: string, leagueId: string) {
   const league = await getLeagueDetail(userId, leagueId);
   const { data, error } = await createAdminSupabase()
     .from("gameweeks")
@@ -72,54 +77,55 @@ export async function loadCheckpointHistory(input: {
   const through = Math.max(...done.map((item) => item.afterMatchday));
   const horizon = input.gameweeks.filter((week) => week.number <= through);
   const weeks = horizon.filter((week) => week.status === "scored" || week.status === "final");
-  let weekPoints: Map<string, number> | null = null;
-  if (input.knownPoints !== undefined) {
-    weekPoints = input.knownPoints;
-  } else {
+  // Punti, totali salvati, formazioni e bonus non dipendono tra loro: si leggono insieme.
+  const readWeekPoints = async () => {
+    if (input.knownPoints !== undefined) return input.knownPoints;
     try {
-      weekPoints = await fantasyPointsForLeague(input.leagueId, input.seasonId, calendarTeams(input.rules.h2h, teamIds), weeks);
+      return await fantasyPointsForLeague(input.leagueId, input.seasonId, calendarTeams(input.rules.h2h, teamIds), weeks);
     } catch (error) {
       void reportError("Lega: storico dei checkpoint", error);
-      weekPoints = null;
+      return null;
     }
-  }
+  };
+  const [weekPoints, totals, { entryByTeam, fielded }, playerScores] = await Promise.all([
+    readWeekPoints(),
+    weeks.length > 0
+      ? readAllChunks(teamIds, (ids, from, to) => admin
+        .from("team_gameweek_scores")
+        .select("fantasy_team_id, gameweek_id, total")
+        .in("fantasy_team_id", ids)
+        .in("gameweek_id", weeks.map((week) => week.id))
+        .order("fantasy_team_id")
+        .order("gameweek_id")
+        .range(from, to))
+      : Promise.resolve(null),
+    leagueEntries(teamIds, weeks.length > 0 ? horizon : []).catch((error: unknown) => {
+      void reportError("Lega: formazioni nello storico dei checkpoint", error);
+      return { entryByTeam: new Map<string, number>(), fielded: new Set<string>() };
+    }),
+    weeks.length > 0
+      ? admin
+        .from("lineup_player_scores")
+        .select("gameweek_id, bonus_points, malus_points")
+        .eq("fantasy_team_id", teamId)
+        .in("gameweek_id", weeks.map((week) => week.id))
+      : Promise.resolve(null),
+  ]);
 
   const stored = new Map<string, number>();
-  if (weeks.length > 0) {
-    const totals = await readAllChunks(teamIds, (ids, from, to) => admin
-      .from("team_gameweek_scores")
-      .select("fantasy_team_id, gameweek_id, total")
-      .in("fantasy_team_id", ids)
-      .in("gameweek_id", weeks.map((week) => week.id))
-      .order("fantasy_team_id")
-      .order("gameweek_id")
-      .range(from, to));
-    if (!totals.error) {
-      for (const row of totals.data) {
-        stored.set(`${row.fantasy_team_id as string}:${row.gameweek_id as string}`, Number(row.total ?? 0));
-      }
+  if (totals && !totals.error) {
+    for (const row of totals.data) {
+      stored.set(`${row.fantasy_team_id as string}:${row.gameweek_id as string}`, Number(row.total ?? 0));
     }
   }
 
-  const { entryByTeam, fielded } = await leagueEntries(teamIds, weeks.length > 0 ? horizon : []).catch((error: unknown) => {
-    void reportError("Lega: formazioni nello storico dei checkpoint", error);
-    return { entryByTeam: new Map<string, number>(), fielded: new Set<string>() };
-  });
-
   const marks = new Map<string, { bonus: number; malus: number }>();
-  if (weeks.length > 0) {
-    const playerScores = await admin
-      .from("lineup_player_scores")
-      .select("gameweek_id, bonus_points, malus_points")
-      .eq("fantasy_team_id", teamId)
-      .in("gameweek_id", weeks.map((week) => week.id));
-    if (!playerScores.error) {
-      for (const row of playerScores.data ?? []) {
-        const current = marks.get(row.gameweek_id as string) ?? { bonus: 0, malus: 0 };
-        current.bonus += Number(row.bonus_points ?? 0);
-        current.malus += Number(row.malus_points ?? 0);
-        marks.set(row.gameweek_id as string, current);
-      }
+  if (playerScores && !playerScores.error) {
+    for (const row of playerScores.data ?? []) {
+      const current = marks.get(row.gameweek_id as string) ?? { bonus: 0, malus: 0 };
+      current.bonus += Number(row.bonus_points ?? 0);
+      current.malus += Number(row.malus_points ?? 0);
+      marks.set(row.gameweek_id as string, current);
     }
   }
 

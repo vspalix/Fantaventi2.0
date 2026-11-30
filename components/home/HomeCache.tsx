@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
+import { forgetRemembered } from "@/lib/client-memory";
+import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import type { HomeBoard } from "@/lib/server/home-board";
 
 /** Oltre questa età una Dashboard tenuta in memoria non si mostra più. */
@@ -21,6 +23,8 @@ type HomeCacheApi = {
   prefetch: (leagueId: string) => Promise<void>;
   arrived: (board: HomeBoard) => void;
   cached: (leagueId: string) => HomeBoard | null;
+  /** La Dashboard già vista della lega in uso, da mostrare mentre arriva quella aggiornata. */
+  returning: () => HomeBoard | null;
 };
 
 const HomeCacheContext = createContext<HomeCacheApi | null>(null);
@@ -52,6 +56,8 @@ export function HomeCacheProvider({ owner, children }: { owner: string | null; c
       generation.current += 1;
       keptBoards.clear();
       keptLoading.clear();
+      // Un altro utente sullo stesso dispositivo non deve rivedere niente.
+      forgetRemembered();
     };
   }, [owner]);
 
@@ -96,6 +102,15 @@ export function HomeCacheProvider({ owner, children }: { owner: string | null; c
     return kept && Date.now() - kept.at < KEEP_MS ? kept.board : null;
   }, []);
 
+  const returning = useCallback(() => {
+    // Sul server non c'è niente in memoria e non c'è il cookie del dispositivo.
+    if (boards.current.size === 0 || typeof document === "undefined") return null;
+    const chosen = document.cookie.split("; ").find((item) => item.startsWith(`${LEAGUE_FOCUS_COOKIE}=`))?.split("=")[1];
+    if (chosen) return cached(decodeURIComponent(chosen));
+    // Senza una scelta salvata c'è una sola lega possibile: quella vista per ultima.
+    return boards.current.size === 1 ? cached([...boards.current.keys()][0]) : null;
+  }, [cached]);
+
   useEffect(() => {
     if (!pending) return;
     const timer = window.setTimeout(() => setPending(null), GIVE_UP_MS);
@@ -108,10 +123,10 @@ export function HomeCacheProvider({ owner, children }: { owner: string | null; c
   }, [pathname]);
 
   const value = useMemo(
-    () => ({ pending, begin, prefetch, arrived, cached }),
+    () => ({ pending, begin, prefetch, arrived, cached, returning }),
     // `version` serve a ridisegnare quando arriva una Dashboard nuova.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pending, begin, prefetch, arrived, cached, version],
+    [pending, begin, prefetch, arrived, cached, returning, version],
   );
 
   return <HomeCacheContext.Provider value={value}>{children}</HomeCacheContext.Provider>;

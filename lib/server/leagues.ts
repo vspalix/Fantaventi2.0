@@ -615,25 +615,54 @@ export async function joinLeague(
   };
 }
 
+/**
+ * Stagione e giornate di una lega, per far partire subito le letture che ne dipendono.
+ * Non controlla i permessi: quelli restano a `getLeagueDetail`, da attendere prima di mostrare qualcosa.
+ */
+export async function leagueFrame(leagueId: string) {
+  const loaded = await readLeagueRow(createAdminSupabase(), leagueId);
+  return loaded
+    ? { seasonId: loaded.row.season_id as string, startMatchday: loaded.startMatchday, endMatchday: loaded.endMatchday }
+    : null;
+}
+
 export const getLeagueDetail = cache(async (userId: string, leagueId: string): Promise<LeagueDetail> => {
   const admin = createAdminSupabase();
   const loaded = await readLeagueRow(admin, leagueId);
   if (!loaded) throw httpError("Lega non trovata.", 404);
   const { row: league, startMatchday, endMatchday, rangeReady } = loaded;
-  const [sandboxFlag, team, roundCount, delegateIds, platformOverride, members, code, settings] = await Promise.all([
+  const membersRead = readAllRows((from, to) => admin
+    .from("private_league_members")
+    .select("fantasy_team_id, fantasy_teams(id, name, user_id)")
+    .eq("private_league_id", leagueId)
+    .order("fantasy_team_id")
+    .range(from, to));
+  const delegatesRead = delegateUserIds(admin, leagueId);
+  // I nomi partono appena si sanno squadre e delegati, senza aspettare le altre letture.
+  const peopleRead = Promise.all([membersRead, delegatesRead]).then(async ([members, delegateIds]) => {
+    const teams = members.data.flatMap((row) => {
+      const fantasy = one(row.fantasy_teams as FantasyRow | FantasyRow[] | null);
+      return fantasy ? [fantasy] : [];
+    });
+    const userIds = [...new Set([...teams.map((row) => row.user_id), ...delegateIds])];
+    const profiles = await readAllChunks(userIds, (ids, from, to) => admin
+      .from("profiles")
+      .select("id, display_name")
+      .in("id", ids)
+      .order("id")
+      .range(from, to));
+    return { teams, profiles };
+  });
+  const [sandboxFlag, team, roundCount, delegateIds, platformOverride, members, code, settings, people] = await Promise.all([
     admin.from("private_leagues").select("is_sandbox").eq("id", leagueId).maybeSingle(),
-    teamInLeague(admin, userId, leagueId),
+    teamInLeague(admin, userId, leagueId, league.season_id as string),
     seasonRoundCount(admin, league.season_id as string),
-    delegateUserIds(admin, leagueId),
+    delegatesRead,
     isSuperAdmin(userId),
-    readAllRows((from, to) => admin
-      .from("private_league_members")
-      .select("fantasy_team_id, fantasy_teams(id, name, user_id)")
-      .eq("private_league_id", leagueId)
-      .order("fantasy_team_id")
-      .range(from, to)),
+    membersRead,
     seasonCode(admin, league.season_id as string),
     readLeagueSettings(admin, league.id),
+    peopleRead,
   ]);
   if (!sandboxFlag.error && (sandboxFlag.data as { is_sandbox?: boolean } | null)?.is_sandbox) {
     throw httpError("Questa lega è il laboratorio sandbox e resta fuori dal gioco.", 404);
@@ -653,18 +682,8 @@ export const getLeagueDetail = cache(async (userId: string, leagueId: string): P
   const isManager = actor.isManager;
 
   if (members.error) throw new Error(members.error.message);
-  const teams = members.data.flatMap((row) => {
-    const fantasy = one(row.fantasy_teams as FantasyRow | FantasyRow[] | null);
-    return fantasy ? [fantasy] : [];
-  });
-
-  const userIds = [...new Set([...teams.map((row) => row.user_id), ...delegateIds])];
-  const { data: profiles, error: profilesError } = await readAllChunks(userIds, (ids, from, to) => admin
-    .from("profiles")
-    .select("id, display_name")
-    .in("id", ids)
-    .order("id")
-    .range(from, to));
+  const { teams } = people;
+  const { data: profiles, error: profilesError } = people.profiles;
   if (profilesError) throw new Error(profilesError.message);
 
   const names = new Map(profiles.map((profile) => [profile.id as string, publicHandle(profile.display_name as string)]));

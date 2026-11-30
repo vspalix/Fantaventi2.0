@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { listoneProviders, resolveListoneAdapter, votesProviders } from "@/lib/adapters";
 import type { AdapterSource, NormalizedPlayer } from "@/lib/adapters";
+import { isSuperAdmin } from "@/lib/server/platform-role";
+import { assertSeasonAccess } from "@/lib/server/season-access";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { forgetShared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -28,14 +30,7 @@ type ClubRecord = { id: string; code: string };
 
 async function assertSeasonAdmin(userId: string, seasonId: string) {
   const admin = createAdminSupabase();
-  const { data, error } = await admin
-    .from("private_leagues")
-    .select("id")
-    .eq("owner_user_id", userId)
-    .eq("season_id", seasonId)
-    .limit(1);
-  if (error) throw new Error(error.message);
-  if (!data?.length) throw httpError("Solo il proprietario di una lega di questa stagione può importare.", 403);
+  await assertSeasonAccess(admin, userId, seasonId, "Solo il proprietario di una lega di questa stagione può importare.");
   return admin;
 }
 
@@ -333,7 +328,15 @@ export async function loadImportOptions(userId: string) {
     .select("season_id")
     .eq("owner_user_id", userId);
   if (leagueError) throw new Error(leagueError.message);
-  const seasonIds = [...new Set((leagues ?? []).map((row) => row.season_id as string))];
+  const owned = (leagues ?? []).map((row) => row.season_id as string);
+  // Il super admin lavora sulle stagioni vere anche senza avere una lega sua.
+  let everySeason: string[] = [];
+  if (await isSuperAdmin(userId)) {
+    const all = await admin.from("seasons").select("id").eq("is_sandbox", false);
+    if (all.error) throw new Error(all.error.message);
+    everySeason = (all.data ?? []).map((row) => row.id as string);
+  }
+  const seasonIds = [...new Set([...owned, ...everySeason])];
   const providers = {
     listoneProviders: listoneProviders(),
     voteProviders: votesProviders(),

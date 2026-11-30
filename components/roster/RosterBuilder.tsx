@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clearInviteCookie, joinHref, readInviteCookie } from "@/lib/invite";
 import { pushToast } from "@/lib/toast";
+import { VisitorCard } from "@/components/VisitorCard";
 import { BusyLabel } from "@/components/BusyLabel";
 import { JoinImportPrompt } from "@/components/leagues/JoinImportPrompt";
 import { TeamBadge } from "@/components/TeamBadge";
@@ -15,6 +16,8 @@ import { PlayerFormLine } from "@/components/players/PlayerFormLine";
 import { usePlayerForm } from "@/components/players/usePlayerForm";
 import { useTapGuard } from "@/components/useTapGuard";
 import { evaluateRoster } from "@/lib/constraints";
+import { DEFAULT_TEAM_NAME, hasOwnTeamName, TEAM_NAME_MAX } from "@/lib/team-name";
+import { forgetHub } from "@/lib/hub-memory";
 import { DEFAULT_RULES, ROLE_LABEL, ROLE_LETTER, type CatalogPlayer, type CatalogResponse, type CheckpointHistory, type PlayerRole, type RosterImportSource, type RosterMarket, type RosterState } from "@/lib/types";
 import { readableError } from "@/lib/feedback";
 import { CheckpointHistoryCard } from "@/components/leagues/CheckpointHistoryCard";
@@ -77,7 +80,13 @@ export function RosterBuilder({
   const [query, setQuery] = useState("");
   const [roleFocus, setRoleFocus] = useState<PlayerRole | null>(null);
   const [openClubId, setOpenClubId] = useState<string | null>(null);
-  const [teamName, setTeamName] = useState(initialRoster?.teamName || "La mia squadra");
+  /** Alla prima rosa il nome di partenza non si propone: lo sceglie chi gioca. */
+  const [teamName, setTeamName] = useState(() => {
+    const saved = initialRoster?.teamName ?? "";
+    if (hasOwnTeamName(saved)) return saved;
+    return initialRoster && initialRoster.playerIds.length === 0 ? "" : saved || DEFAULT_TEAM_NAME;
+  });
+  const nameInput = useRef<HTMLInputElement>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>(
     (initialRoster?.playerIds ?? []).filter((id) => knownIds.has(id)),
   );
@@ -110,6 +119,8 @@ export function RosterBuilder({
     [players, selectedIds],
   );
   const report = evaluateRoster(selected, clubs, rules);
+  const nameMissing = teamName.trim().length < 2;
+  const readyToSave = report.ready && !nameMissing;
   const needle = query.trim().toLocaleLowerCase("it");
 
   const clubCards = useMemo(() => {
@@ -143,6 +154,11 @@ export function RosterBuilder({
     : [];
 
   const closeClub = useCallback(() => setOpenClubId(null), []);
+
+  function askName() {
+    nameInput.current?.scrollIntoView({ block: "center" });
+    nameInput.current?.focus({ preventScroll: true });
+  }
 
   function removePlayer(playerId: string) {
     if (locked || pending) return;
@@ -187,7 +203,7 @@ export function RosterBuilder({
   }
 
   async function save() {
-    if (flight.current || picks.locked || locked || !report.ready) return;
+    if (flight.current || picks.locked || locked || !readyToSave) return;
     flight.current = true;
     setPending(true);
     setError(null);
@@ -206,6 +222,8 @@ export function RosterBuilder({
         return;
       }
       if (body.roster?.appliesFrom) setAppliesFrom(body.roster.appliesFrom);
+      // La pagina di lega tenuta in memoria ha ancora la rosa di prima.
+      if (leagueId) forgetHub(leagueId);
       const invite = readInviteCookie();
       if (invite) {
         const join = await fetch("/api/leagues/join", {
@@ -281,10 +299,12 @@ export function RosterBuilder({
 
   if (!signedIn) {
     return (
-      <section className="card">
-        <h2>Entra per costruire la rosa</h2>
-        <Link className="primary" href={inviteCode ? `/accesso?next=${encodeURIComponent(joinHref(inviteCode))}` : "/accesso"}>Vai all&apos;accesso</Link>
-      </section>
+      <VisitorCard
+        heading="h1"
+        title="Entra per costruire la rosa"
+        text="Venti calciatori, uno per ogni club di Serie A. Nessun credito e nessuna asta."
+        next={inviteCode ? joinHref(inviteCode) : null}
+      />
     );
   }
 
@@ -399,18 +419,40 @@ export function RosterBuilder({
         {firstRoster ? null : <button className="ghost" type="button" onClick={() => setMode("rosa")}>Torna alla rosa</button>}
         <label className="team-name-field">
           Nome squadra
-          <input value={teamName} onChange={(event) => setTeamName(event.target.value)} disabled={pending} />
+          <input
+            ref={nameInput}
+            value={teamName}
+            maxLength={TEAM_NAME_MAX}
+            placeholder="Es. Atletico Divano"
+            autoComplete="off"
+            enterKeyHint="done"
+            onChange={(event) => {
+              setTeamName(event.target.value);
+              setJustSaved(false);
+            }}
+            disabled={pending}
+          />
         </label>
       </div>
-      <div className="thumb-bar lineup-bar roster-bar">
-        <p className="roster-count" data-ok={report.ready} role="status">
+      {/* Finché manca qualcosa basta un contatore: la barra con «Salva rosa» compare quando serve. */}
+      {justSaved ? null : readyToSave ? (
+        <div className="thumb-bar lineup-bar roster-bar">
+          <p className="roster-count" data-ok="true" role="status">
+            <strong>{report.total}/{rules.squadSize}</strong>
+            <span>{rosterTodo(report, rules)}</span>
+          </p>
+          <button className="primary" type="button" disabled={pending || picks.locked || locked || !catalog} aria-busy={pending} onClick={() => void save()}>
+            <BusyLabel pending={pending} idle="Salva rosa" busy="Salvataggio..." />
+          </button>
+        </div>
+      ) : (
+        <div className="roster-pill" role="status">
           <strong>{report.total}/{rules.squadSize}</strong>
-          <span>{justSaved ? "Salvata" : rosterTodo(report, rules)}</span>
-        </p>
-        <button className="primary" type="button" disabled={pending || picks.locked || locked || !report.ready || !catalog} aria-busy={pending} onClick={() => void save()}>
-          <BusyLabel pending={pending} idle="Salva rosa" busy="Salvataggio..." />
-        </button>
-      </div>
+          {report.ready
+            ? <button type="button" onClick={askName}>Dai un nome alla squadra</button>
+            : <span>{rosterTodo(report, rules)}</span>}
+        </div>
+      )}
       {market.message ? <p className="banner">{market.message}</p> : firstRoster || justSaved ? null : (
         <p className="small muted">{checkpointNote ?? `I cambi valgono dalla giornata ${appliesFrom}.`}</p>
       )}

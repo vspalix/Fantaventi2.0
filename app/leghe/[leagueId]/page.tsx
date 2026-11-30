@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VisitorCard } from "@/components/VisitorCard";
 import { LeagueHub } from "@/components/leagues/LeagueHub";
 import { hubTabOf } from "@/lib/hub-tabs";
 import { SetupNotice } from "@/components/SetupNotice";
@@ -19,12 +20,7 @@ export default async function LeaguePage({
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
   const user = await getSessionUser();
   if (!user) {
-    return (
-      <section className="card">
-        <h2>Entra per vedere la lega</h2>
-        <Link className="primary" href="/accesso">Vai all&apos;accesso</Link>
-      </section>
-    );
+    return <VisitorCard heading="h1" title="Entra per vedere la lega" text="Formazione, risultati e classifica li vede chi fa parte della lega." />;
   }
 
   const { leagueId } = await params;

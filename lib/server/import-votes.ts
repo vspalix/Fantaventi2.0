@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { resolveVotesAdapter, sourcePayloadHash } from "@/lib/adapters";
 import type { AdapterSource } from "@/lib/adapters";
+import { assertSeasonAccess } from "@/lib/server/season-access";
 import { refreshProvisionalScores, schemaHint, scoreOfficialGameweek } from "@/lib/server/live-score";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -27,14 +28,7 @@ export async function importVotes(
   }
 
   if (!input.superAdmin) {
-    const { data: owned, error: ownedError } = await admin
-      .from("private_leagues")
-      .select("id")
-      .eq("owner_user_id", userId)
-      .eq("season_id", gameweek.season_id)
-      .limit(1);
-    if (ownedError) throw new Error(ownedError.message);
-    if (!owned?.length) throw httpError("Solo il proprietario di una lega di questa stagione può importare i voti.", 403);
+    await assertSeasonAccess(admin, userId, gameweek.season_id as string, "Solo il proprietario di una lega di questa stagione può importare i voti.");
   }
 
   const adapter = resolveVotesAdapter(input.provider);

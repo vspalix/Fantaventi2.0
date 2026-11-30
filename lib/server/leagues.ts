@@ -2,6 +2,7 @@ import { cache } from "react";
 import { createJoinCode } from "@/lib/join-code";
 import { publicHandle } from "@/lib/public-name";
 import { CHAMPIONSHIP_STARTED_MESSAGE, awaitsStart, cupWindow, directCupPhases, fitHybridPhases, hasHeadToHead, isDirectCup, moveHybridPhases, newLeagueRange, parseLeagueRules, startedChampionship, type LeagueRange, type LeagueRules } from "@/lib/league-rules";
+import { DEFAULT_TEAM_NAME } from "@/lib/team-name";
 import { leagueActor } from "@/lib/server/access-policy";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -239,8 +240,8 @@ export async function ensureLeagueTeam(userId: string, leagueId: string, preferr
   const team = free
     ? { id: free.id, name: free.name }
     : {
-      id: await createDedicatedTeam(admin, userId, seasonId, name || setAside?.name || "La mia squadra"),
-      name: name || setAside?.name || "La mia squadra",
+      id: await createDedicatedTeam(admin, userId, seasonId, name || setAside?.name || DEFAULT_TEAM_NAME),
+      name: name || setAside?.name || DEFAULT_TEAM_NAME,
     };
   if (free && name && name !== free.name) {
     const { error } = await admin.from("fantasy_teams").update({ name }).eq("id", free.id).eq("user_id", userId);

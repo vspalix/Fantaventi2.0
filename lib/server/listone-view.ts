@@ -1,3 +1,4 @@
+import { assertSeasonAccess } from "@/lib/server/season-access";
 import { readAllRows } from "@/lib/server/read-all";
 import { forgetShared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -84,14 +85,7 @@ export async function loadListone(userId: string, competitionCode: string, seaso
   if (seasonError) throw new Error(seasonError.message);
   if (!seasonRow) throw httpError("Stagione non trovata.", 404);
 
-  const { data: owned, error: ownedError } = await admin
-    .from("private_leagues")
-    .select("id")
-    .eq("owner_user_id", userId)
-    .eq("season_id", seasonRow.id)
-    .limit(1);
-  if (ownedError) throw new Error(ownedError.message);
-  if (!owned?.length) throw httpError("Solo il proprietario di una lega di questa stagione può consultare il listone.", 403);
+  await assertSeasonAccess(admin, userId, seasonRow.id, "Solo il proprietario di una lega di questa stagione può consultare il listone.");
 
   // Con cessioni e trasferimenti le righe di una stagione possono superare quelle di una sola richiesta.
   const registrations = (columns: string) => readAllRows<RegistrationRow>((from, to) => admin
@@ -174,14 +168,7 @@ export async function correctListoneRole(
   if (!registration) throw httpError("Calciatore non trovato nel listone.", 404);
   if (registration.effective_to_gameweek != null) throw httpError("Un ceduto non si corregge: rientra con un nuovo listone.", 409);
 
-  const { data: owned, error: ownedError } = await admin
-    .from("private_leagues")
-    .select("id")
-    .eq("owner_user_id", userId)
-    .eq("season_id", registration.season_id)
-    .limit(1);
-  if (ownedError) throw new Error(ownedError.message);
-  if (!owned?.length) throw httpError("Solo il proprietario di una lega di questa stagione può correggere un ruolo.", 403);
+  await assertSeasonAccess(admin, userId, registration.season_id as string, "Solo il proprietario di una lega di questa stagione può correggere un ruolo.");
 
   const { error: updateError } = await admin
     .from("player_registrations")

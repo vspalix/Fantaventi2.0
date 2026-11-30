@@ -16,6 +16,11 @@ export function firstCountedMatchday(startMatchday: number, rules: Pick<LeagueRu
   return Math.max(startMatchday, started);
 }
 
+/** Oltre queste righe la classifica non sta in una schermata: servono la ricerca e la propria riga in alto. */
+export function isLongBoard(teams: number) {
+  return teams > 10;
+}
+
 /** Le voci della barra in basso che senza una lega portano alla pagina «Leghe». */
 const NEEDS_LEAGUE = {
   formazione: "La formazione si fa dentro una lega",

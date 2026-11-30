@@ -1,3 +1,4 @@
+import { assertSeasonAccess } from "@/lib/server/season-access";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { deadlineFromKickoff } from "@/lib/server/serie-a-calendar";
 import { fetchSkyCalendar, romeLocalToIso } from "@/lib/server/sky-calendar";
@@ -27,21 +28,8 @@ function httpError(message: string, status: number) {
   return error;
 }
 
-async function assertSeasonOwner(
-  admin: ReturnType<typeof createAdminSupabase>,
-  userId: string,
-  seasonId: string,
-) {
-  const { data, error } = await admin
-    .from("private_leagues")
-    .select("id")
-    .eq("owner_user_id", userId)
-    .eq("season_id", seasonId)
-    .limit(1);
-  if (error) throw new Error(error.message);
-  if (!data?.length) {
-    throw httpError("Solo il proprietario di una lega di questa stagione può aggiornare gli orari.", 403);
-  }
+async function assertSeasonOwner(admin: ReturnType<typeof createAdminSupabase>, userId: string, seasonId: string) {
+  await assertSeasonAccess(admin, userId, seasonId, "Solo il proprietario di una lega di questa stagione può aggiornare gli orari.");
 }
 
 async function lastRefreshAt(admin: ReturnType<typeof createAdminSupabase>, seasonId: string) {

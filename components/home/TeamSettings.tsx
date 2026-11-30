@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { TeamLook } from "@/lib/server/team-look";
 import { readableError } from "@/lib/feedback";
+import { hasOwnTeamName, TEAM_NAME_MAX } from "@/lib/team-name";
 
 export function TeamSettings({ look }: { look: TeamLook }) {
   const router = useRouter();
@@ -47,6 +48,9 @@ export function TeamSettings({ look }: { look: TeamLook }) {
           <path d="M12 2.8l1.2 2.5 2.7-.5 1 2.5 2.5 1-.5 2.7 2.3 1.5-2.3 1.5.5 2.7-2.5 1-1 2.5-2.7-.5-1.2 2.5-1.2-2.5-2.7.5-1-2.5-2.5-1 .5-2.7L2.8 12.5l2.3-1.5-.5-2.7 2.5-1 1-2.5 2.7.5z" />
         </svg>
       </button>
+      {hasOwnTeamName(look.name) ? null : (
+        <button className="hero-nudge" type="button" onClick={() => setOpen(true)}>Dai un nome alla tua squadra</button>
+      )}
       {open ? (
         <div className="team-sheet" role="dialog" aria-label="Impostazioni squadra">
           <div className="team-sheet-card">
@@ -54,7 +58,7 @@ export function TeamSettings({ look }: { look: TeamLook }) {
               <h2>Impostazioni squadra</h2>
               <button className="ghost" type="button" onClick={() => setOpen(false)}>Chiudi</button>
             </div>
-            <label>Nome squadra<input value={name} maxLength={28} onChange={(event) => setName(event.target.value)} /></label>
+            <label>Nome squadra<input value={name} maxLength={TEAM_NAME_MAX} onFocus={(event) => { if (!hasOwnTeamName(event.target.value)) event.target.select(); }} onChange={(event) => setName(event.target.value)} /></label>
             <div className="team-colors">
               <label>Colore principale<input type="color" value={primary} onChange={(event) => setPrimary(event.target.value)} /></label>
               <label>Colore secondario<input type="color" value={secondary} onChange={(event) => setSecondary(event.target.value)} /></label>

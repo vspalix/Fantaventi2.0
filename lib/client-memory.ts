@@ -15,6 +15,10 @@ export function remember(key: string, value: unknown) {
   memory.set(key, value);
 }
 
+export function forget(key: string) {
+  memory.delete(key);
+}
+
 export function forgetRemembered() {
   memory.clear();
 }

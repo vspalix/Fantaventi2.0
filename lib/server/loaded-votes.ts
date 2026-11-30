@@ -1,3 +1,4 @@
+import { assertSeasonAccess } from "@/lib/server/season-access";
 import { loadCatalog } from "@/lib/server/catalog";
 import { loadProvisionalVotes, PROVISIONAL_SOURCE } from "@/lib/server/provisional-votes";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -64,14 +65,7 @@ export async function loadLoadedVotes(userId: string, gameweekId: string) {
   if (gameweekError) throw new Error(gameweekError.message);
   if (!gameweek) throw httpError("Giornata non trovata.", 404);
 
-  const { data: owned, error: ownedError } = await admin
-    .from("private_leagues")
-    .select("id")
-    .eq("owner_user_id", userId)
-    .eq("season_id", gameweek.season_id)
-    .limit(1);
-  if (ownedError) throw new Error(ownedError.message);
-  if (!owned?.length) throw httpError("Solo il proprietario di una lega di questa stagione può leggere i voti caricati.", 403);
+  await assertSeasonAccess(admin, userId, gameweek.season_id as string, "Solo il proprietario di una lega di questa stagione può leggere i voti caricati.");
 
   const catalog = await loadCatalog(gameweek.season_id as string);
   const byId = new Map(catalog.players.map((player) => [player.id, player]));

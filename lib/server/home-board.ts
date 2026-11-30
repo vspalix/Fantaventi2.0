@@ -17,7 +17,7 @@ import { withReadMemo } from "@/lib/server/read-memo";
 import { early } from "@/lib/server/early";
 import { readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { formatNumber } from "@/lib/format-points";
+import { pressRoom, roundTone, type HomeInsight } from "@/lib/press-room";
 
 export type HomeFixture = {
   id: string;
@@ -37,11 +37,7 @@ export type HomeRoundDot = {
   otherGoals: number | null;
 };
 
-export type HomeInsight = {
-  badge: string;
-  tone: "up" | "mid" | "down" | "rank" | "peak";
-  text: string;
-};
+export type { HomeInsight };
 
 export type HomeLeagueCard = {
   id: string;
@@ -465,8 +461,15 @@ async function leagueCard(
     const total = place >= 0 ? Math.round((totals.get(myTeamId as string) ?? 0) * 100) / 100 : null;
     const rank = place >= 0 ? place + 1 : null;
     const last = trail.at(-1) ?? null;
-    const before = trail.at(-2) ?? null;
-    const insights = storyOf(rank, total, trail, last, before);
+    const pointsAt = (spot: number) => (spot >= 0 && spot < ranking.length ? Math.round(ranking[spot][1] * 100) / 100 : null);
+    const insights = pressRoom({
+      // Nell'eliminazione diretta non c'è una classifica da raccontare.
+      rank: knockout ? null : rank,
+      total,
+      ahead: place > 0 ? pointsAt(place - 1) : null,
+      behind: place >= 0 ? pointsAt(place + 1) : null,
+      trail,
+    });
     return {
       id: leagueId,
       name: leagueName,
@@ -502,45 +505,4 @@ async function leagueCard(
 /** Il nome del turno in una casella stretta. */
 function shortRound(name: string) {
   return name.replace(" di finale", "").replace("Turno preliminare", "Preliminare").replace("Trentaduesimi", "32esimi").replace("Sedicesimi", "16esimi");
-}
-
-function pointsText(value: number) {
-  return formatNumber(value);
-}
-
-function roundTone(points: number, average: number): "up" | "mid" | "down" {
-  if (Math.abs(points - average) < 1) return "mid";
-  return points > average ? "up" : "down";
-}
-
-function storyOf(
-  rank: number | null,
-  total: number | null,
-  trail: { number: number; points: number; average: number; place: number }[],
-  last: { number: number; points: number; average: number; place: number } | null,
-  before: { place: number } | null,
-): HomeInsight[] {
-  const lines: HomeInsight[] = [];
-  if (rank != null && total != null) lines.push({ badge: "Classifica", tone: "rank", text: `Sei ${rank}° con ${pointsText(total)} punti.` });
-  if (last && before && last.place < before.place) {
-    const gained = before.place - last.place;
-    lines.push({ badge: "Salita", tone: "up", text: `Nell'ultima giornata hai guadagnato ${gained} posizion${gained === 1 ? "e" : "i"}.` });
-  } else if (last && before && last.place > before.place) {
-    const lost = last.place - before.place;
-    lines.push({ badge: "Discesa", tone: "down", text: `Nell'ultima giornata hai perso ${lost} posizion${lost === 1 ? "e" : "i"}.` });
-  }
-  if (last) {
-    const tone = roundTone(last.points, last.average);
-    const relation = tone === "up" ? "sopra la media" : tone === "down" ? "sotto la media" : "in linea con la media";
-    lines.push({
-      badge: tone === "up" ? "Sopra" : tone === "down" ? "Sotto" : "In media",
-      tone,
-      text: `Giornata ${last.number}: ${pointsText(last.points)} punti, ${relation} di giornata (${pointsText(last.average)}).`,
-    });
-  }
-  if (trail.length >= 2) {
-    const peak = trail.reduce((best, row) => row.points > best.points ? row : best, trail[0]);
-    lines.push({ badge: "Picco", tone: "peak", text: `Il picco recente è ${pointsText(peak.points)} punti, giornata ${peak.number}.` });
-  }
-  return lines.slice(0, 4);
 }

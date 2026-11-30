@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { cookies } from "next/headers";
+import { VisitorCard } from "@/components/VisitorCard";
 import { SerieACalendar } from "@/components/serie-a/SerieACalendar";
 import { SetupNotice } from "@/components/SetupNotice";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
@@ -13,12 +13,7 @@ export default async function SerieAPage() {
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
   const user = await getSessionUser();
   if (!user) {
-    return (
-      <section className="card">
-        <h2>Entra per vedere il calendario</h2>
-        <Link className="primary" href="/accesso">Vai all&apos;accesso</Link>
-      </section>
-    );
+    return <VisitorCard heading="h1" title="Entra per vedere il calendario" text="Le partite di Serie A con i tuoi calciatori in evidenza, giornata per giornata." />;
   }
   try {
     const focusLeague = (await cookies()).get(LEAGUE_FOCUS_COOKIE)?.value ?? null;

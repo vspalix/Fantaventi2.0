@@ -54,7 +54,8 @@ import { pushToast } from "@/lib/toast";
 import { triggerHaptic } from "@/lib/native/bridge";
 import { readAction, readableError } from "@/lib/feedback";
 import { awaitsStart } from "@/lib/league-rules";
-import { firstCountedMatchday } from "@/lib/screen-notes";
+import { firstCountedMatchday, isLongBoard } from "@/lib/screen-notes";
+import { rememberHub } from "@/lib/hub-memory";
 import { formatNumber } from "@/lib/format-points";
 
 const BENCH_ROLES: PlayerRole[] = ["GK", "DEF", "MID", "FWD"];
@@ -109,6 +110,7 @@ export function LeagueHub({
   initialRound,
   initialOpenMine = false,
   initialTeam = null,
+  preview = false,
 }: {
   initial: LeagueHubData;
   allowTestFill?: boolean;
@@ -120,6 +122,8 @@ export function LeagueHub({
   initialOpenMine?: boolean;
   /** La squadra da aprire in «Squadre», quando l'indirizzo la nomina. */
   initialTeam?: string | null;
+  /** La versione già vista, mostrata mentre arriva quella nuova: non chiede e non scrive niente. */
+  preview?: boolean;
 }) {
   const [hub, setHub] = useState(initial);
   const [tab, setTab] = useState<HubTab>(initialTab);
@@ -163,12 +167,18 @@ export function LeagueHub({
   onScreen.current = JSON.stringify([playerIds, benchIds, captainId, viceId]);
 
   useEffect(() => {
+    if (preview) return;
     void fetch("/api/active-league", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ leagueId: initial.league.id }),
     });
-  }, [initial.league.id]);
+  }, [initial.league.id, preview]);
+
+  // Si tiene la giornata con cui la pagina si apre, non quelle sfogliate dopo.
+  useEffect(() => {
+    if (!preview && hub.selectedGameweekId === initial.selectedGameweekId) rememberHub(hub);
+  }, [hub, initial.selectedGameweekId, preview]);
 
   useEffect(() => {
     setHub(initial);
@@ -198,6 +208,18 @@ export function LeagueHub({
     };
   }, []);
   const next = hub.gameweeks.find((gameweek) => gameweek.isNext) ?? null;
+
+  // Mentre la pagina arrivava si può aver toccato un'altra voce del menu: vale l'indirizzo.
+  useEffect(() => {
+    if (preview) return;
+    const query = new URLSearchParams(window.location.search);
+    const wanted = hubTabOf(query.get("tab"));
+    if (wanted === hubTabOf(initialTab)) return;
+    setTab(wanted);
+    setTeamId(query.get("squadra"));
+    // Solo alla prima comparsa: dopo seguono i tocchi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const countdownOpen = hub.home.phase === "countdown"
     && Boolean(hub.home.deadlineAt)
     && new Date(hub.home.deadlineAt ?? 0).getTime() > now;
@@ -212,7 +234,7 @@ export function LeagueHub({
     ),
   );
   const canEdit = hub.editable && countdownOpen && !selectedStarted;
-  const playerForm = usePlayerForm(shownTab === "formazione" && canEdit);
+  const playerForm = usePlayerForm(!preview && shownTab === "formazione" && canEdit);
   // Partite e indisponibili valgono solo se parlano della giornata che si sta schierando.
   const weekForm = playerForm && selected && playerForm.matchday === selected.number ? playerForm : null;
   /** Nelle finestre di scelta i migliori stanno in alto. */
@@ -255,7 +277,7 @@ export function LeagueHub({
       editableWeek.current = week;
       return;
     }
-    if (!week || (!hub.editable && editableWeek.current !== week) || closedWeek.current === week) return;
+    if (preview || !week || (!hub.editable && editableWeek.current !== week) || closedWeek.current === week) return;
     closedWeek.current = week;
     void showSavedLineup();
   }, [canEdit, hub.editable, hub.selectedGameweekId]);
@@ -978,9 +1000,10 @@ export function LeagueHub({
 
       {shownTab === "pagelle" ? (
         <MyPagelle
+          key={hub.league.id}
           leagueId={hub.league.id}
-          gameweekId={[...hub.gameweeks].reverse().find((week) => week.status === "scored" || week.status === "final")?.id ?? ""}
-          gameweekNumber={[...hub.gameweeks].reverse().find((week) => week.status === "scored" || week.status === "final")?.number ?? 0}
+          weeks={hub.gameweeks.filter((week) => week.status === "scored" || week.status === "final")}
+          teamName={hub.opponents.find((team) => team.isMine)?.teamName ?? ""}
           fantasyTeamId={hub.opponents.find((team) => team.isMine)?.fantasyTeamId ?? ""}
         />
       ) : null}
@@ -1228,8 +1251,10 @@ function Classifica({
 }) {
   // Prima del tabellone contano le prime della classifica di adesso, poi le qualificate vere.
   const qualified = new Set(cup ? (cup.seeds.length > 0 ? cup.seeds : standings.slice(0, cup.size).map((row) => row.fantasyTeamId)) : []);
-  const standingsView = standings.filter((row) => namedMatch(query, row.teamName, row.displayName));
-  const liveView = liveRows.filter((row) => namedMatch(query, row.teamName, row.displayName));
+  const searchable = isLongBoard(standings.length);
+  const wanted = searchable ? query : "";
+  const standingsView = standings.filter((row) => namedMatch(wanted, row.teamName, row.displayName));
+  const liveView = liveRows.filter((row) => namedMatch(wanted, row.teamName, row.displayName));
   return (
     <section className="card board-card">
       <div className="board-tools">
@@ -1237,7 +1262,7 @@ function Classifica({
           <button className="tab" type="button" data-active={board === "generale"} onClick={() => setBoard("generale")}>Generale</button>
           {roundLive && !pendingStart ? <button className="tab" type="button" data-active={board === "live"} onClick={() => setBoard("live")}>In diretta</button> : null}
         </div>
-        <input aria-label="Cerca squadra o partecipante" placeholder="Cerca squadra" value={query} onChange={(event) => setQuery(event.target.value)} />
+        {searchable ? <input aria-label="Cerca squadra o partecipante" placeholder="Cerca squadra" value={query} onChange={(event) => setQuery(event.target.value)} /> : null}
       </div>
       {board === "live" && roundLive && !pendingStart && !liveReady ? <p className="banner">Classifica in diretta non disponibile.</p> : null}
       {board === "live" && roundLive && !pendingStart ? <LiveTable rows={liveView} source={liveRows} mineId={mineId} /> : null}
@@ -1276,7 +1301,8 @@ function StandingBoard({
   const leader = source.reduce((max, row) => Math.max(max, row.points), 0);
   const duels = source.some((row) => row.fantasy !== null);
   const columns = 8 + (duels ? 1 : 0) + (showEntry ? 1 : 0);
-  const mine = source.find((row) => row.fantasyTeamId === mineId) ?? null;
+  // In una classifica corta la propria riga si vede già, evidenziata.
+  const mine = isLongBoard(source.length) ? source.find((row) => row.fantasyTeamId === mineId) ?? null : null;
   const { shown, more } = useShown(rows, 100);
   /** Sul telefono si parte dalle colonne che stanno nello schermo. */
   const [all, setAll] = useState(false);
@@ -1334,7 +1360,7 @@ function StandingBoard({
 }
 
 function LiveTable({ rows, source, mineId }: { rows: LeagueHubData["liveStandings"]; source: LeagueHubData["liveStandings"]; mineId: string | null }) {
-  const mine = source.find((row) => row.fantasyTeamId === mineId) ?? null;
+  const mine = isLongBoard(source.length) ? source.find((row) => row.fantasyTeamId === mineId) ?? null : null;
   const { shown, more } = useShown(rows, 100);
   return (
     <>

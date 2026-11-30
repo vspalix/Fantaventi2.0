@@ -10,48 +10,67 @@ import { formatNumber } from "@/lib/format-points";
 
 export function MyPagelle({
   leagueId,
-  gameweekId,
-  gameweekNumber,
+  weeks,
+  teamName,
   fantasyTeamId,
 }: {
   leagueId: string;
-  gameweekId: string;
-  gameweekNumber: number;
+  /** Le giornate già calcolate della lega, dalla più vecchia. */
+  weeks: { id: string; number: number }[];
+  teamName: string;
   fantasyTeamId: string;
 }) {
-  const address = `/api/leagues/${leagueId}/matchday?gameweekId=${gameweekId}&fantasyTeamId=${fantasyTeamId}`;
-  const [audit, setAudit] = useState<ScoreAudit | null>(() => recall<ScoreAudit>(address));
-  const [error, setError] = useState<string | null>(null);
+  /** Senza una scelta si vede l'ultima calcolata. */
+  const [chosen, setChosen] = useState<string | null>(null);
+  const index = Math.max(0, chosen ? weeks.findIndex((week) => week.id === chosen) : weeks.length - 1);
+  const week = weeks[index] ?? null;
+  const address = week ? `/api/leagues/${leagueId}/matchday?gameweekId=${week.id}&fantasyTeamId=${fantasyTeamId}` : "";
+  /** I voti sono legati all'indirizzo da cui arrivano: cambiando giornata non restano quelli di prima. */
+  const [loaded, setLoaded] = useState<{ address: string; audit: ScoreAudit } | null>(null);
+  const [failed, setFailed] = useState<{ address: string; text: string } | null>(null);
+  // Se i voti si sono già visti restano a video, intanto arrivano quelli aggiornati.
+  const audit = loaded?.address === address ? loaded.audit : address ? recall<ScoreAudit>(address) : null;
+  const error = failed?.address === address ? failed.text : null;
 
   useEffect(() => {
-    if (!gameweekId || !fantasyTeamId) return;
+    if (!address || !fantasyTeamId) return;
     let cancel = false;
-    // Se i voti si sono già visti restano a video, intanto arrivano quelli aggiornati.
-    setAudit(recall<ScoreAudit>(address));
-    setError(null);
+    setFailed(null);
     void (async () => {
       try {
         const response = await fetch(address);
         const body = await response.json() as ScoreAudit & { error?: string };
         if (cancel) return;
+        // Capita a chi è entrato dopo: quella giornata non ha una sua formazione.
+        if (response.status === 404) {
+          setFailed({ address, text: "Per questa giornata non c'è una tua formazione." });
+          return;
+        }
         if (!response.ok) throw new Error(body.error ?? "Voti non disponibili.");
         remember(address, body);
-        setAudit(body);
+        setLoaded({ address, audit: body });
       } catch (reason) {
-        if (!cancel) setError(readableError(reason, "Voti non disponibili."));
+        if (!cancel) setFailed({ address, text: readableError(reason, "Voti non disponibili.") });
       }
     })();
     return () => { cancel = true; };
-  }, [address, gameweekId, fantasyTeamId]);
+  }, [address, fantasyTeamId]);
 
-  if (!gameweekId || !fantasyTeamId) return <p className="small muted">Nessuna giornata calcolata da mostrare.</p>;
+  if (!week || !fantasyTeamId) return <p className="small muted">Nessuna giornata calcolata da mostrare.</p>;
   const rows = audit ? compactFromAudit(audit.players) : null;
   return (
     <section className="stack">
       <header className="page-head">
         <h1 className="section-title">Voti e pagelle</h1>
-        <p className="small muted">Giornata {gameweekNumber} <InfoTip label="Voti e pagelle">Solo la tua squadra: titolari per ruolo, panchina nell&apos;ordine schierato e bonus di giornata.</InfoTip></p>
+        <p className="small muted">{teamName} <InfoTip label="Voti e pagelle">Solo la tua squadra: titolari per ruolo, panchina nell&apos;ordine schierato e bonus di giornata.</InfoTip></p>
       </header>
+      <div className="gw-stepper">
+        <button className="ghost" type="button" aria-label="Giornata precedente" disabled={index <= 0} onClick={() => setChosen(weeks[index - 1]?.id ?? null)}>‹</button>
+        <select aria-label="Giornata calcolata" value={week.id} onChange={(event) => setChosen(event.target.value)}>
+          {weeks.map((item) => <option key={item.id} value={item.id}>Giornata {item.number}</option>)}
+        </select>
+        <button className="ghost" type="button" aria-label="Giornata successiva" disabled={index >= weeks.length - 1} onClick={() => setChosen(weeks[index + 1]?.id ?? null)}>›</button>
+      </div>
       {error ? <p className="banner">{error}</p> : null}
       {rows ? (
         <article className="card">

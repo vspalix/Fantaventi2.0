@@ -93,7 +93,10 @@ export function SerieACalendar({
         {picks.size > 0 ? (
           <p className="cs-legend">
             <RivalsIcon />
-            <span>Il più scelto dagli avversari, con la % delle loro rose{tied ? " (+1: un altro alla pari)" : ""}</span>
+            <span>
+              Il calciatore che più avversari hanno in rosa, con la loro percentuale.
+              {tied ? " Il numero con il + conta gli altri dello stesso club scelti quanto lui." : ""}
+            </span>
           </p>
         ) : null}
       </header>

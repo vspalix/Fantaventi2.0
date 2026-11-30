@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { VisitorCard } from "@/components/VisitorCard";
 import { BusyLabel } from "@/components/BusyLabel";
 import { CopyInviteLink } from "@/components/leagues/CopyInviteLink";
 import { CreateLeagueForm, type NewLeague, type SeasonCalendar } from "@/components/leagues/CreateLeagueForm";
@@ -184,13 +185,7 @@ export function LeagueManager({ signedIn, startCreating = false, wanted = null }
   }
 
   if (!signedIn) {
-    return (
-      <section className="card">
-        <h2>Entra per gestire le leghe</h2>
-        <p>Il codice invito è legato al tuo account e alla squadra della stagione.</p>
-        <Link className="primary" href="/accesso">Vai all&apos;accesso</Link>
-      </section>
-    );
+    return <VisitorCard title="Entra per giocare in una lega" text="Crea la tua lega oppure entra con il codice invito di un amico." />;
   }
 
   const errorAt = (place: Place) => (error?.place === place ? <p className="banner" role="alert">{error.text}</p> : null);

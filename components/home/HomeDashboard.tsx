@@ -111,63 +111,65 @@ export function HomeDashboard({ board }: { board: HomeBoard; logoUrl?: string })
         </a>
       ) : null}
 
-      <article className="card dash-block last-round">
-        <div className="dash-block-head">
-          <h2>{last ? `Giornata ${last.number}` : "Giornata precedente"}</h2>
-          <span>{duel ? "Scontro diretto" : "Ultima giocata"}</span>
-        </div>
-        {last && duel ? (
-          <div className="versus">
-            <div className="side">
-              <Mark letter={initial} />
-              <small>{board.teamName}</small>
-              <strong>{last.goals ?? points(last.points)}</strong>
-              {last.goals === null ? null : <span className="duel-points">{points(last.points)} fantapunti</span>}
-            </div>
-            <span className="mid">G{last.number}</span>
-            <div className="side">
-              <Mark letter={last.otherName ?? "A"} />
-              <small>{last.otherName}</small>
-              <strong>{last.otherGoals ?? points(last.otherPoints)}</strong>
-              {last.otherGoals === null ? null : <span className="duel-points">{points(last.otherPoints)} fantapunti</span>}
-            </div>
+      {last ? (
+        <article className="card dash-block last-round">
+          <div className="dash-block-head">
+            <h2>Giornata {last.number}</h2>
+            <span>{duel ? "Scontro diretto" : "Ultima giocata"}</span>
           </div>
-        ) : last ? (
-          <div className="round-score">
-            <strong>{points(last.points)}<small>punti</small></strong>
-            <p className="round-delta" data-tone={roundTone}>{roundDelta}</p>
-          </div>
-        ) : <p>Nessuna giornata calcolata.</p>}
-        {focus.recent.length > 0 ? (
-          <div className="recent-block">
-            <p className="recent-label">Andamento <span>Tocca per la classifica</span></p>
-            <div className="recent-row">
-              {focus.recent.map((dot) => {
-                const score = dot.goals !== null && dot.otherGoals !== null
-                  ? `${dot.goals}–${dot.otherGoals}`
-                  : dot.otherPoints != null ? `${points(dot.points)}–${points(dot.otherPoints)}` : points(dot.points);
-                return (
-                  <Link
-                    key={dot.number}
-                    className="recent-dot"
-                    data-tone={dot.tone}
-                    data-current={dot.number === last?.number}
-                    href={`/leghe/${focus.id}?tab=risultati&giornata=${dot.number}&formazione=mia`}
-                    aria-label={`Giornata ${dot.number}, ${score}${dot.goals === null ? " punti" : " gol"}: apri la giornata con la tua formazione`}
-                  >
-                    <span className="recent-mark">{dot.number}</span>
-                    <strong>{score}</strong>
-                  </Link>
-                );
-              })}
+          {duel ? (
+            <div className="versus">
+              <div className="side">
+                <Mark letter={initial} />
+                <small>{board.teamName}</small>
+                <strong>{last.goals ?? points(last.points)}</strong>
+                {last.goals === null ? null : <span className="duel-points">{points(last.points)} fantapunti</span>}
+              </div>
+              <span className="mid">G{last.number}</span>
+              <div className="side">
+                <Mark letter={last.otherName ?? "A"} />
+                <small>{last.otherName}</small>
+                <strong>{last.otherGoals ?? points(last.otherPoints)}</strong>
+                {last.otherGoals === null ? null : <span className="duel-points">{points(last.otherPoints)} fantapunti</span>}
+              </div>
             </div>
+          ) : (
+            <div className="round-score">
+              <strong>{points(last.points)}<small>punti</small></strong>
+              <p className="round-delta" data-tone={roundTone}>{roundDelta}</p>
+            </div>
+          )}
+          {focus.recent.length > 0 ? (
+            <div className="recent-block">
+              <p className="recent-label">Andamento <span>Tocca per la classifica</span></p>
+              <div className="recent-row">
+                {focus.recent.map((dot) => {
+                  const score = dot.goals !== null && dot.otherGoals !== null
+                    ? `${dot.goals}–${dot.otherGoals}`
+                    : dot.otherPoints != null ? `${points(dot.points)}–${points(dot.otherPoints)}` : points(dot.points);
+                  return (
+                    <Link
+                      key={dot.number}
+                      className="recent-dot"
+                      data-tone={dot.tone}
+                      data-current={dot.number === last.number}
+                      href={`/leghe/${focus.id}?tab=risultati&giornata=${dot.number}&formazione=mia`}
+                      aria-label={`Giornata ${dot.number}, ${score}${dot.goals === null ? " punti" : " gol"}: apri la giornata con la tua formazione`}
+                    >
+                      <span className="recent-mark">{dot.number}</span>
+                      <strong>{score}</strong>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          <div className="round-foot">
+            <Link href={`/leghe/${focus.id}?tab=risultati&giornata=${last.number}`}>Classifica di giornata</Link>
+            <Link href={voti}>Voti e pagelle</Link>
           </div>
-        ) : null}
-        <div className="round-foot">
-          {last ? <Link href={`/leghe/${focus.id}?tab=risultati&giornata=${last.number}`}>Classifica di giornata</Link> : null}
-          <Link href={voti}>Voti e pagelle</Link>
-        </div>
-      </article>
+        </article>
+      ) : null}
 
       {focus.insights.length > 0 ? (
         <article className="card dash-block press-room">

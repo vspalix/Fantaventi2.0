@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { CalendarRivals } from "@/lib/calendar-rivals";
+import { assertSeasonAccess } from "@/lib/server/season-access";
 import { getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
 import { reportError } from "@/lib/server/error-report";
 import { listLeaguesForUser } from "@/lib/server/leagues";
@@ -70,21 +71,8 @@ export function parseCalendarPayload(value: unknown): CalendarRound[] {
   });
 }
 
-async function assertSeasonOwner(
-  admin: ReturnType<typeof createAdminSupabase>,
-  userId: string,
-  seasonId: string,
-) {
-  const { data, error } = await admin
-    .from("private_leagues")
-    .select("id")
-    .eq("owner_user_id", userId)
-    .eq("season_id", seasonId)
-    .limit(1);
-  if (error) throw new Error(error.message);
-  if (!data?.length) {
-    throw httpError("Solo il proprietario di una lega di questa stagione può gestire il calendario.", 403);
-  }
+async function assertSeasonOwner(admin: ReturnType<typeof createAdminSupabase>, userId: string, seasonId: string) {
+  await assertSeasonAccess(admin, userId, seasonId, "Solo il proprietario di una lega di questa stagione può gestire il calendario.");
 }
 
 export async function importSerieACalendar(
@@ -361,14 +349,7 @@ export async function setMatchResult(
 }
 
 async function assertMatchOwner(admin: ReturnType<typeof createAdminSupabase>, userId: string, seasonId: string) {
-  const { data, error } = await admin
-    .from("private_leagues")
-    .select("id")
-    .eq("owner_user_id", userId)
-    .eq("season_id", seasonId)
-    .limit(1);
-  if (error) throw new Error(error.message);
-  if (!data?.length) throw httpError("Solo chi ha creato una lega di questa stagione può segnare le partite.", 403);
+  await assertSeasonAccess(admin, userId, seasonId, "Solo chi ha creato una lega di questa stagione può segnare le partite.");
 }
 
 async function writeMatchPatch(

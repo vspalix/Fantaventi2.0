@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { VisitorCard } from "@/components/VisitorCard";
 import { HallOfFameView } from "@/components/albo/HallOfFameView";
 import { loadHallOfFame } from "@/lib/server/hall-of-fame";
 import { publicError } from "@/lib/server/api-error";
@@ -12,11 +12,7 @@ export default async function HallOfFamePage({ searchParams }: { searchParams: P
         <header>
           <h1 className="section-title">Albo d&apos;oro</h1>
         </header>
-        <section className="card">
-          <h2>Entra per leggere lo storico</h2>
-          <p>Vincitori, podi e record delle stagioni chiuse sono visibili dopo l&apos;accesso.</p>
-          <Link className="primary" href="/accesso?next=/albo">Accedi</Link>
-        </section>
+        <VisitorCard title="Entra per leggere lo storico" text="Qui trovi vincitori, podi e record delle stagioni concluse." next="/albo" />
       </section>
     );
   }

@@ -64,6 +64,7 @@ App fantasy football gratuita. Testi UI in italiano. Tema scuro in `app/globals.
 - I caricatori delle schermate passano da `withReadMemo` (`lib/server/read-memo.ts`): la stessa lettura va al database una volta sola per richiesta e qualsiasi scrittura svuota il ricordo. Non usarlo per calcoli e salvataggi che rileggono ciò che altri processi possono cambiare.
 - Prima dei permessi (`getLeagueDetail`) si può far partire una lettura, ma il risultato si usa solo dopo.
 - Sul dispositivo le schermate già viste ricompaiono subito e si aggiornano (`lib/client-memory.ts`, `HomeCache`). Si svuotano al cambio utente. Non metterci ciò che si può modificare da quella stessa schermata. Prove in `scripts/test-read-memo.ts`.
+- Unica eccezione: la pagina di lega già vista ricompare mentre arriva quella nuova (`lib/hub-memory.ts`, `components/leagues/LeagueLoading.tsx`), per 10 minuti e **non toccabile** (`inert`). Quella copia (`preview`) non deve scrivere né segnare niente. Chi cambia da un'altra schermata ciò che la pagina di lega mostra chiama `forgetHub` (oggi il salvataggio della rosa). Prove in `scripts/test-polish.ts`.
 
 ## Chiamate verso l'esterno
 
@@ -84,6 +85,9 @@ App fantasy football gratuita. Testi UI in italiano. Tema scuro in `app/globals.
 - Admin, «Messaggi» (`/admin/notifiche`) è l'**unico** posto per ciò che arriva agli utenti: scheda «Invia» (notifica, campanella ed email con un solo modulo, `lib/server/messages.ts`), «Nell'app» (annunci, news, banner, sponsor) e «Automatici» (promemoria e avvisi di partita). Non creare altre pagine di invio. Prove in `scripts/test-admin-messages.ts`.
 - Admin, «Calciatori» (`/admin/calciatori`) riunisce listone, correzione dei ruoli, indisponibili e importazione (schede «Elenco», «Indisponibili», «Importa»). Prove in `scripts/test-admin-players.ts`.
 - Le pagine admin nuove usano `components/admin/save.ts` (un salvataggio alla volta, esito sempre detto) e `AdminSheet`/`Switch`. Ciò che vedono gli utenti chiede conferma prima di salvare. Gli strumenti di prova stanno in «Collaudo», chiusi di partenza.
+- Il nome di partenza di una squadra è `DEFAULT_TEAM_NAME` (`lib/team-name.ts`): non si propone come scelta e il limite è `TEAM_NAME_MAX`.
+- Calendario, voti e listone della stagione: li usa il super admin, anche senza una lega sua, o chi ha creato una lega di quella stagione (`assertSeasonAccess`, `lib/server/season-access.ts`). Non sostituisce `requireSuperAdmin()` sulle API.
+- Telefono: non bloccare lo zoom (`maximumScale`); i campi di testo restano a 16 px (regola in fondo a `app/globals.css`).
 - Non hardcodare id di profilo, lega o segreti.
 - Non committare `.env`, `.env.local`, `.vercel/`, `node_modules/`, `.next/`, `data/`.
 - Commit e push solo se chiesto. Non modificare `git config`. Non fare force push su `main`.

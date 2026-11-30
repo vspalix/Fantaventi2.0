@@ -1863,6 +1863,19 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .mine-pin b { grid-column: 3; grid-row: 1 / span 2; color: var(--accent); font-size: 17px; font-weight: 600; }
 .standings.board tr[data-mine="true"] td { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .standings.board tr[data-mine="true"] .board-pt, .standings.board tr[data-mine="true"] td.pin:first-child { color: var(--accent); }
+/* Impostazioni lega: una sezione alla volta. */
+.set-section { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); scroll-margin-top: 90px; }
+.set-section[open] { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.set-section > summary { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.set-section > summary::-webkit-details-marker { display: none; }
+.set-section > summary span { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.set-section > summary strong { color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.set-section > summary small { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.set-section > summary i { color: var(--accent); font-style: normal; font-size: 20px; transition: transform 160ms ease; }
+.set-section[open] > summary i { transform: rotate(90deg); }
+.set-body { min-width: 0; padding: 4px 16px 16px; }
+.set-note { margin: 0; text-align: center; }
+.board-more { display: none; }
 .board-tools { display: grid; gap: 8px; }
 .board-tools input { width: 100%; }
 .info-tip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
@@ -2125,10 +2138,14 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .current-round .dash-block-head { text-align: left; }
 .current-round .clock-pill { margin: 0 auto; }
 .clock-pill { margin: 8px auto 0; width: fit-content; display: flex; align-items: baseline; gap: 8px; padding: 8px 16px; border-radius: var(--r-btn); background: var(--surface-2); border: 1px solid var(--line); color: var(--accent); font-size: 24px; font-weight: 600; }
-.clock-pill[data-live] { font-size: var(--fs-md); }
+/* «In corso» è uno stato, non un tasto: niente riquadro, un puntino che pulsa. */
+.card p.round-live { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 4px 0; color: var(--ok); font-size: var(--fs-sm); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.round-live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; animation: round-live 1.6s ease-in-out infinite; }
+@keyframes round-live { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .round-live::before { animation: none; } }
 .clock-tick { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
 .dash-actions { display: grid; gap: 8px; }
-.dash-actions .primary, .dash-actions .ghost { width: 100%; min-height: 48px; justify-content: center; }
+.dash-actions .primary, .dash-actions .ghost { width: 100%; min-height: 48px; justify-content: center; gap: 6px; }
 .promo-banner, .promo-preview { display: block; position: relative; border-radius: var(--r-card); overflow: hidden; border: 1px solid var(--line); }
 .promo-banner img, .promo-preview { display: block; width: 100%; height: 92px; object-fit: cover; }
 .promo-banner span { position: absolute; left: 14px; bottom: 10px; font-weight: 700; }
@@ -2397,6 +2414,15 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   .cal-lineup, .cal-note { padding-left: 0; }
   table.standings.board { display: table; overflow: visible; }
   .board-scroll { display: block; max-width: 100%; }
+  /* Classifica sul telefono: le colonne principali stanno tutte nello schermo, i nomi vanno a capo. */
+  table.standings.board:not([data-all]) { width: 100%; }
+  .standings.board:not([data-all]) [data-extra] { display: none; }
+  .standings.board:not([data-all]) th, .standings.board:not([data-all]) td { padding-left: 8px; padding-right: 8px; }
+  .standings.board:not([data-all]) .pin { position: static; width: 28px; min-width: 28px; }
+  .standings.board:not([data-all]) .pin-team { width: auto; min-width: 0; max-width: none; }
+  .standings.board:not([data-all]) .pin-team strong,
+  .standings.board:not([data-all]) .pin-team span { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  .board-more { display: inline-flex; margin-top: 8px; }
 }
 
 

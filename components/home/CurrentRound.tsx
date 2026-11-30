@@ -53,14 +53,14 @@ export function CurrentRound({
   const live = liveRound ?? (startsAt && started === startsAt ? nextRound : null);
   const number = live ?? deadlineRound;
   const middle = live !== null
-    ? <p className="clock-pill" data-live="true">In corso</p>
+    ? <p className="round-live">In corso</p>
     : deadlineAt ? <DeadlineCountdown deadlineAt={deadlineAt} label="" compact /> : null;
 
   return (
     <article className="card dash-block current-round">
       <div className="dash-block-head">
         <h2>Giornata corrente</h2>
-        <span>{[number === null ? null : `Giornata ${number}`, waitingStart ? "campionato da avviare" : cup ? "coppa" : rival ? "scontro diretto" : "sul totale"].filter(Boolean).join(" · ")}</span>
+        <span>{[number === null ? null : `Giornata ${number}`, waitingStart ? "campionato da avviare" : cup ? "coppa" : rival ? "scontro diretto" : null].filter(Boolean).join(" · ")}</span>
       </div>
       {rival ? (
         <div className="versus">
@@ -83,7 +83,9 @@ export function CurrentRound({
         ) : (
           <Link className="primary" href={`/leghe/${leagueId}?tab=formazione`}>Inserisci Formazione</Link>
         )}
-        <a className="ghost" href={probabiliHref} target="_blank" rel="noreferrer">Probabili e altro</a>
+        <a className="ghost" href={probabiliHref} target="_blank" rel="noreferrer">
+          Probabili formazioni <span aria-hidden="true">↗</span>
+        </a>
       </div>
     </article>
   );

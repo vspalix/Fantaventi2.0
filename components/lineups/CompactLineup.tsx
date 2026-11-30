@@ -32,13 +32,14 @@ const EVENT_LABEL: Record<LineEvent, string> = {
   political: "6 politico",
 };
 
+/** Come nel dettaglio dei Risultati: «6», «6,5». */
 function voteText(value: number | null, empty: string) {
   if (value == null) return empty;
-  return value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return value.toLocaleString("it-IT", { maximumFractionDigits: 2 });
 }
 
 function signed(value: number) {
-  const text = value.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  const text = value.toLocaleString("it-IT", { maximumFractionDigits: 2 });
   return value > 0 ? `+${text}` : text;
 }
 
@@ -94,8 +95,8 @@ function Row({ player, empty }: { player: CompactPlayer; empty: string }) {
       <span className="xi-who">
         <TeamBadge teamName={player.club || player.name} />
         <strong>{player.name}</strong>
-        {player.captain ? <em className="xi-cap" title="Capitano" aria-label="Capitano">C</em> : null}
-        {player.vice ? <em className="xi-cap" title="Vice capitano" aria-label="Vice capitano">V</em> : null}
+        {player.captain ? <span className="td-captain" title="Capitano" aria-label="Capitano">C</span> : null}
+        {player.vice ? <span className="td-captain td-vice" title="Vice capitano" aria-label="Vice capitano">V</span> : null}
         {player.entered ? <em className="xi-in">IN</em> : null}
         <EventMarks events={player.events} />
       </span>

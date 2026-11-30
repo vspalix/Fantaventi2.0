@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTapGuard } from "@/components/useTapGuard";
 import {
   BONUS_FIELDS,
@@ -24,6 +24,29 @@ import { CopyInviteLink, ShareJoinCode } from "@/components/leagues/CopyInviteLi
 import { BonusRow, Switch } from "@/components/leagues/LeagueFields";
 import type { LeagueDetail } from "@/lib/types";
 import { startedChampionship } from "@/lib/league-rules";
+
+/** Solo le scelte dell'admin: ciò che scrive il server (storico, calendario, tabellone) non conta. */
+function editable(value: { name: string; startMatchday: number; endMatchday: number; rules: LeagueRules }) {
+  const rules: Record<string, unknown> = { ...value.rules, cup: { ...value.rules.cup, seeds: undefined, out: undefined, gone: undefined } };
+  for (const written of ["scoringHistory", "lateEntryKept", "pointAdjustments", "h2h"]) delete rules[written];
+  return JSON.stringify({ ...value, rules });
+}
+
+/** Una parte delle impostazioni: chiusa mostra il titolo e le scelte di adesso. */
+function Section({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  return (
+    <details className="set-section">
+      <summary>
+        <span>
+          <strong>{title}</strong>
+          <small>{summary}</small>
+        </span>
+        <i aria-hidden="true">›</i>
+      </summary>
+      <div className="stack set-body">{children}</div>
+    </details>
+  );
+}
 
 export function LeagueAdminPanel({
   league,
@@ -87,6 +110,11 @@ export function LeagueAdminPanel({
       : rules.phases;
   /** Nell'eliminazione diretta l'ultima giornata segue il tabellone. */
   const finish = direct ? (cupLocked ? league.endMatchday : phases[0].toMatchday) : endMatchday;
+
+  /** Ciò che si può cambiare in questa pagina, per sapere se c'è qualcosa da salvare. */
+  const draft = editable({ name, startMatchday, endMatchday: finish, rules: { ...rules, phases } });
+  const [opened] = useState(draft);
+  const dirty = draft !== opened && draft !== editable({ name: league.name, startMatchday: league.startMatchday, endMatchday: league.endMatchday, rules: league.rules });
 
   function ask(kind: "remove" | "grant" | "revoke", id: string, label: string) {
     setConfirm({ kind, id, label });
@@ -163,8 +191,7 @@ export function LeagueAdminPanel({
 
   return (
     <div className="stack">
-      <section className="card stack">
-        <h2>Inviti e partecipanti</h2>
+      <Section title="Inviti e partecipanti" summary={`Codice ${league.joinCode} · ${league.participants.length} squadre`}>
         <div className="code">{league.joinCode}</div>
         <div className="row">
           <CopyInviteLink code={league.joinCode} />
@@ -232,306 +259,325 @@ export function LeagueAdminPanel({
             </div>
           </div>
         ) : null}
-      </section>
+      </Section>
 
-      <form id="league-rules-form" className="card stack" data-pending={pending} onSubmit={(event) => { event.preventDefault(); if (taps.locked) return; void onSave({ name, startMatchday, endMatchday: finish, rules: { ...rules, phases } }); }}>
-        <h2>Formato e calcolo</h2>
-        <label>
-          Nome della lega
-          <input value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <div className="row">
+      <form
+        id="league-rules-form"
+        className="stack"
+        data-pending={pending}
+        onSubmit={(event) => { event.preventDefault(); if (taps.locked) return; void onSave({ name, startMatchday, endMatchday: finish, rules: { ...rules, phases } }); }}
+        /* Un valore non ammesso in una sezione chiusa la apre, così si vede cosa correggere. */
+        onInvalidCapture={(event) => (event.target as HTMLElement).closest("details")?.setAttribute("open", "")}
+      >
+        <Section title="Formato" summary={`${format.label} · giornate ${startMatchday}–${finish}`}>
           <label>
-            Dalla giornata
-            <input type="number" min={1} value={startMatchday} disabled={cupLocked || startedChampionship(league.rules)} onChange={(event) => setStartMatchday(Number(event.target.value))} />
+            Nome della lega
+            <input value={name} onChange={(event) => setName(event.target.value)} />
           </label>
-          <label>
-            Alla giornata
-            <input type="number" min={1} value={finish} disabled={cupLocked || direct} onChange={(event) => setEndMatchday(Number(event.target.value))} />
-          </label>
-        </div>
-        <label>
-          Modalità di gioco
-          <select value={mode} disabled={cupLocked || startedChampionship(league.rules)} onChange={(event) => setMode(event.target.value as GameMode)}>
-            {GAME_MODES.map((item) => (
-              <option key={item.id} value={item.id}>{item.label}</option>
-            ))}
-          </select>
-        </label>
-        <p className="small muted">{format.detail}</p>
-        {direct ? <p className="small muted">L&apos;ultima giornata segue la finale: si sposta con il numero di squadre iscritte.</p> : null}
-        {hybrid ? (
-          <div className="stack">
-            <h3>Coppa</h3>
-            {cupLocked ? <p className="banner">La coppa è già iniziata: formato, giornate e tabellone non si cambiano più.</p> : null}
-            <CupPlanner
-              cup={rules.cup}
-              phases={phases}
-              teams={planned}
-              direct={direct}
-              seats={seats}
-              disabled={cupLocked || pending}
-              onCup={setCup}
-              onTeams={setTeams}
-              onRegular={setRegular}
-            />
+          <div className="row">
+            <label>
+              Dalla giornata
+              <input type="number" min={1} value={startMatchday} disabled={cupLocked || startedChampionship(league.rules)} onChange={(event) => setStartMatchday(Number(event.target.value))} />
+            </label>
+            <label>
+              Alla giornata
+              <input type="number" min={1} value={finish} disabled={cupLocked || direct} onChange={(event) => setEndMatchday(Number(event.target.value))} />
+            </label>
           </div>
-        ) : null}
-        <label>
-          Visibilità
-          <select
-            value={rules.visibility}
-            onChange={(event) => setRules((current) => ({ ...current, visibility: event.target.value === "public" ? "public" : "private" }))}
-          >
-            <option value="private">Privata: si entra con il codice invito</option>
-            <option value="public">Pubblica: compare tra le leghe pubbliche</option>
-          </select>
-        </label>
-        <label>
-          Iscrizioni
-          <select
-            value={rules.enrollment}
-            onChange={(event) => setEnrollment(event.target.value === "closed" ? "closed" : "open")}
-          >
-            <option value="open">
-              {direct
-                ? "Aperte fino alla chiusura delle formazioni della prima giornata"
-                : hybrid ? "Aperte con ingresso in media, fino all'inizio della coppa" : "Aperte, con ingresso in media"}
-            </option>
-            <option value="closed">Numero chiuso: si entra solo prima dell&apos;inizio</option>
-          </select>
-        </label>
-        {rules.enrollment === "closed" ? (
           <label>
-            Posti
-            <input
-              type="number"
-              min={Math.max(2, league.participants.length)}
-              value={rules.maxMembers ?? 8}
-              onChange={(event) => setRules((current) => ({ ...current, maxMembers: Number(event.target.value) }))}
-            />
-          </label>
-        ) : null}
-        {startedChampionship(league.rules) ? (
-          <p className="small muted">Il campionato è avviato: non entra più nessuno, e formato e giornata di inizio non cambiano.</p>
-        ) : null}
-        {league.rules.enrollment !== "closed" && rules.enrollment === "closed" ? (
-          <p className="small muted">Chi è già nella lega conserva la sua media di ingresso. A lega iniziata non entra più nessuno, anche se restano posti.</p>
-        ) : null}
-        <p className="small muted">
-          Bonus e malus, imbattibilità, capitano e modificatore difesa: a lega iniziata, quando salvi ti chiedo se valgono da ora o per tutte le giornate.
-          Le altre regole valgono per tutta la lega, anche per le giornate già giocate.
-        </p>
-        <Switch label="Rose esclusive" checked={rules.exclusiveRosters} onChange={(exclusiveRosters) => setRules((current) => ({ ...current, exclusiveRosters }))} />
-        <Switch label="Modificatore difesa" checked={rules.defenseEnabled} onChange={(defenseEnabled) => setRules((current) => ({ ...current, defenseEnabled }))} />
-        <Switch label="Bonus capitano" checked={rules.captainEnabled} onChange={(captainEnabled) => setRules((current) => ({ ...current, captainEnabled }))} />
-        {rules.captainEnabled ? (
-          <label>
-            Moltiplicatore capitano
-            <select
-              value={String(rules.captainMultiplier)}
-              onChange={(event) => {
-                const parsed = Number(event.target.value);
-                const captainMultiplier = parsed === 1.5 || parsed === 2 ? parsed : 1;
-                setRules((current) => ({ ...current, captainMultiplier }));
-              }}
-            >
-              <option value="1">Fascia sul voto</option>
-              <option value="1.5">×1,5 sui fantapunti del capitano</option>
-              <option value="2">×2 sui fantapunti del capitano</option>
+            Modalità di gioco
+            <select value={mode} disabled={cupLocked || startedChampionship(league.rules)} onChange={(event) => setMode(event.target.value as GameMode)}>
+              {GAME_MODES.map((item) => (
+                <option key={item.id} value={item.id}>{item.label}</option>
+              ))}
             </select>
           </label>
-        ) : null}
-        <label>
-          Formazione non inviata
-          <select
-            value={rules.missedLineup}
-            onChange={(event) => setRules((current) => ({
-              ...current,
-              missedLineup: event.target.value === "penalty" ? "penalty" : "carry",
-            }))}
-          >
-            <option value="carry">Ultima formazione inviata</option>
-            <option value="penalty">Penalità fissa</option>
-          </select>
-        </label>
-        {rules.missedLineup === "penalty" ? (
+          <p className="small muted">{format.detail}</p>
+          {direct ? <p className="small muted">L&apos;ultima giornata segue la finale: si sposta con il numero di squadre iscritte.</p> : null}
+          {hybrid ? (
+            <div className="stack">
+              <h3>Coppa</h3>
+              {cupLocked ? <p className="banner">La coppa è già iniziata: formato, giornate e tabellone non si cambiano più.</p> : null}
+              <CupPlanner
+                cup={rules.cup}
+                phases={phases}
+                teams={planned}
+                direct={direct}
+                seats={seats}
+                disabled={cupLocked || pending}
+                onCup={setCup}
+                onTeams={setTeams}
+                onRegular={setRegular}
+              />
+            </div>
+          ) : null}
           <label>
-            Punti della penalità
-            <input
-              inputMode="decimal"
-              value={String(rules.missedLineupPenalty)}
-              onChange={(event) => {
-                const parsed = Number(event.target.value.replace(",", "."));
-                if (!Number.isFinite(parsed)) return;
-                setRules((current) => ({ ...current, missedLineupPenalty: parsed }));
-              }}
-            />
+            Visibilità
+            <select
+              value={rules.visibility}
+              onChange={(event) => setRules((current) => ({ ...current, visibility: event.target.value === "public" ? "public" : "private" }))}
+            >
+              <option value="private">Privata: si entra con il codice invito</option>
+              <option value="public">Pubblica: compare tra le leghe pubbliche</option>
+            </select>
           </label>
-        ) : null}
-        <Switch label="Imbattibilità portiere" checked={rules.cleanSheetEnabled} onChange={(cleanSheetEnabled) => setRules((current) => ({ ...current, cleanSheetEnabled }))} />
-        {rules.cleanSheetEnabled ? (
           <label>
-            Punti imbattibilità
-            <input
-              inputMode="decimal"
-              value={String(rules.cleanSheetPoints)}
-              onChange={(event) => {
-                const parsed = Number(event.target.value.replace(",", "."));
-                if (!Number.isFinite(parsed)) return;
-                setRules((current) => ({ ...current, cleanSheetPoints: parsed }));
-              }}
-            />
+            Iscrizioni
+            <select
+              value={rules.enrollment}
+              onChange={(event) => setEnrollment(event.target.value === "closed" ? "closed" : "open")}
+            >
+              <option value="open">
+                {direct
+                  ? "Aperte fino alla chiusura delle formazioni della prima giornata"
+                  : hybrid ? "Aperte con ingresso in media, fino all'inizio della coppa" : "Aperte, con ingresso in media"}
+              </option>
+              <option value="closed">Numero chiuso: si entra solo prima dell&apos;inizio</option>
+            </select>
           </label>
-        ) : null}
-        <label>
-          Partite rinviate
-          <select
-            value={rules.postponement}
-            onChange={(event) => setRules((current) => ({
-              ...current,
-              postponement: event.target.value === "no_vote" ? "no_vote" : "political_six",
-            }))}
-          >
-            <option value="political_six">6 politico: resta in campo e prende 6</option>
-            <option value="no_vote">S.V.: senza voto, entra la panchina</option>
-          </select>
-        </label>
-        <h3>Bonus e malus</h3>
-        <p className="small muted">Togli la spunta alle voci che non vuoi contare.</p>
-        <div className="lg-bonus">
-          {BONUS_FIELDS.map((field) => (
-            <BonusRow
-              key={field.key}
-              label={field.label}
-              enabled={rules.bonusEnabled[field.key] !== false}
-              value={rules.bonusMalus[field.key]}
-              onToggle={(next) => setRules((current) => ({ ...current, bonusEnabled: { ...current.bonusEnabled, [field.key]: next } }))}
-              onChange={(value) => setRules((current) => ({ ...current, bonusMalus: { ...current.bonusMalus, [field.key]: value } }))}
-            />
-          ))}
-        </div>
-        {league.rules.scoringHistory.length > 0 ? (
-          <div className="stack">
-            <h3>Valori delle giornate passate</h3>
-            <ul className="list">
-              {scoringHistoryLines(league.rules.scoringHistory).map((line) => <li className="small muted" key={line}>{line}</li>)}
-            </ul>
+          {rules.enrollment === "closed" ? (
+            <label>
+              Posti
+              <input
+                type="number"
+                min={Math.max(2, league.participants.length)}
+                value={rules.maxMembers ?? 8}
+                onChange={(event) => setRules((current) => ({ ...current, maxMembers: Number(event.target.value) }))}
+              />
+            </label>
+          ) : null}
+          {startedChampionship(league.rules) ? (
+            <p className="small muted">Il campionato è avviato: non entra più nessuno, e formato e giornata di inizio non cambiano.</p>
+          ) : null}
+          {league.rules.enrollment !== "closed" && rules.enrollment === "closed" ? (
+            <p className="small muted">Chi è già nella lega conserva la sua media di ingresso. A lega iniziata non entra più nessuno, anche se restano posti.</p>
+          ) : null}
+        </Section>
+        <Section title="Punteggi" summary={[rules.defenseEnabled ? "Difesa sì" : "Difesa no", rules.captainEnabled ? "capitano sì" : "capitano no", rules.cleanSheetEnabled ? "imbattibilità sì" : "imbattibilità no"].join(" · ")}>
+          <p className="small muted">
+            Bonus e malus, imbattibilità, capitano e modificatore difesa: a lega iniziata, quando salvi ti chiedo se valgono da ora o per tutte le giornate.
+            Le altre regole valgono per tutta la lega, anche per le giornate già giocate.
+          </p>
+          <Switch label="Modificatore difesa" checked={rules.defenseEnabled} onChange={(defenseEnabled) => setRules((current) => ({ ...current, defenseEnabled }))} />
+          <Switch label="Bonus capitano" checked={rules.captainEnabled} onChange={(captainEnabled) => setRules((current) => ({ ...current, captainEnabled }))} />
+          {rules.captainEnabled ? (
+            <label>
+              Moltiplicatore capitano
+              <select
+                value={String(rules.captainMultiplier)}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value);
+                  const captainMultiplier = parsed === 1.5 || parsed === 2 ? parsed : 1;
+                  setRules((current) => ({ ...current, captainMultiplier }));
+                }}
+              >
+                <option value="1">Fascia sul voto</option>
+                <option value="1.5">×1,5 sui fantapunti del capitano</option>
+                <option value="2">×2 sui fantapunti del capitano</option>
+              </select>
+            </label>
+          ) : null}
+          <Switch label="Imbattibilità portiere" checked={rules.cleanSheetEnabled} onChange={(cleanSheetEnabled) => setRules((current) => ({ ...current, cleanSheetEnabled }))} />
+          {rules.cleanSheetEnabled ? (
+            <label>
+              Punti imbattibilità
+              <input
+                inputMode="decimal"
+                value={String(rules.cleanSheetPoints)}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value.replace(",", "."));
+                  if (!Number.isFinite(parsed)) return;
+                  setRules((current) => ({ ...current, cleanSheetPoints: parsed }));
+                }}
+              />
+            </label>
+          ) : null}
+          <h3>Bonus e malus</h3>
+          <p className="small muted">Togli la spunta alle voci che non vuoi contare.</p>
+          <div className="lg-bonus">
+            {BONUS_FIELDS.map((field) => (
+              <BonusRow
+                key={field.key}
+                label={field.label}
+                enabled={rules.bonusEnabled[field.key] !== false}
+                value={rules.bonusMalus[field.key]}
+                onToggle={(next) => setRules((current) => ({ ...current, bonusEnabled: { ...current.bonusEnabled, [field.key]: next } }))}
+                onChange={(value) => setRules((current) => ({ ...current, bonusMalus: { ...current.bonusMalus, [field.key]: value } }))}
+              />
+            ))}
           </div>
-        ) : null}
-        {rules.format === "h2h" || (hybrid && !direct && regularFormat === "h2h") ? (
-          <div className="stack">
-            <h3>Soglie gol</h3>
-            <p className="small muted">Da questi fantapunti in su, la squadra segna i gol indicati. Sotto la prima soglia il gol è 0.</p>
-            {rules.goalBands.map((band, index) => (
-              <div className="row" key={`${band.min}-${index}`}>
+          {league.rules.scoringHistory.length > 0 ? (
+            <div className="stack">
+              <h3>Valori delle giornate passate</h3>
+              <ul className="list">
+                {scoringHistoryLines(league.rules.scoringHistory).map((line) => <li className="small muted" key={line}>{line}</li>)}
+              </ul>
+            </div>
+          ) : null}
+          {rules.format === "h2h" || (hybrid && !direct && regularFormat === "h2h") ? (
+            <div className="stack">
+              <h3>Soglie gol</h3>
+              <p className="small muted">Da questi fantapunti in su, la squadra segna i gol indicati. Sotto la prima soglia il gol è 0.</p>
+              {rules.goalBands.map((band, index) => (
+                <div className="row" key={`${band.min}-${index}`}>
+                  <label>
+                    Da fantapunti
+                    <input inputMode="decimal" value={String(band.min)} onChange={(event) => setBand(index, "min", event.target.value)} />
+                  </label>
+                  <label>
+                    Gol
+                    <input inputMode="numeric" value={String(band.goals)} onChange={(event) => setBand(index, "goals", event.target.value)} />
+                  </label>
+                  <button
+                    className="ghost"
+                    type="button"
+                    onClick={() => setRules((current) => ({ ...current, goalBands: current.goalBands.filter((_, bandIndex) => bandIndex !== index) }))}
+                  >
+                    Togli
+                  </button>
+                </div>
+              ))}
+              <button
+                className="ghost"
+                type="button"
+                onClick={() => setRules((current) => ({ ...current, goalBands: [...current.goalBands, { min: 66, goals: 1 }] }))}
+              >
+                Aggiungi soglia
+              </button>
+            </div>
+          ) : null}
+        </Section>
+        <Section title="Formazioni e rinvii" summary={`${rules.missedLineup === "penalty" ? "Penalità fissa" : "Ultima formazione inviata"} · rinviate: ${rules.postponement === "no_vote" ? "S.V." : "6 politico"}`}>
+          <label>
+            Formazione non inviata
+            <select
+              value={rules.missedLineup}
+              onChange={(event) => setRules((current) => ({
+                ...current,
+                missedLineup: event.target.value === "penalty" ? "penalty" : "carry",
+              }))}
+            >
+              <option value="carry">Ultima formazione inviata</option>
+              <option value="penalty">Penalità fissa</option>
+            </select>
+          </label>
+          {rules.missedLineup === "penalty" ? (
+            <label>
+              Punti della penalità
+              <input
+                inputMode="decimal"
+                value={String(rules.missedLineupPenalty)}
+                onChange={(event) => {
+                  const parsed = Number(event.target.value.replace(",", "."));
+                  if (!Number.isFinite(parsed)) return;
+                  setRules((current) => ({ ...current, missedLineupPenalty: parsed }));
+                }}
+              />
+            </label>
+          ) : null}
+          <label>
+            Partite rinviate
+            <select
+              value={rules.postponement}
+              onChange={(event) => setRules((current) => ({
+                ...current,
+                postponement: event.target.value === "no_vote" ? "no_vote" : "political_six",
+              }))}
+            >
+              <option value="political_six">6 politico: resta in campo e prende 6</option>
+              <option value="no_vote">S.V.: senza voto, entra la panchina</option>
+            </select>
+          </label>
+        </Section>
+        <Section title="Rose e mercato" summary={`${rules.exclusiveRosters ? "Rose esclusive" : "Rose libere"} · ${rules.checkpoints.length === 1 ? "1 checkpoint" : `${rules.checkpoints.length} checkpoint`}`}>
+          <Switch label="Rose esclusive" checked={rules.exclusiveRosters} onChange={(exclusiveRosters) => setRules((current) => ({ ...current, exclusiveRosters }))} />
+          <div className="stack checkpoint-editor">
+            <h3>Checkpoint di mercato</h3>
+            <p className="small muted">Ogni scheda è una finestra dopo quella giornata. I cambi massimi valgono finché la giornata successiva non è calcolata. Resta il vincolo di un calciatore per club.</p>
+            {rules.checkpoints.map((item, index) => (
+              <article className="person-card" key={`${item.afterMatchday}-${index}`}>
+                <strong>Checkpoint {index + 1}</strong>
+                <div className="person-card-meta">
+                  <span className="status-pill">Dopo la giornata {item.afterMatchday}</span>
+                  <span className="small">{item.changes} cambi</span>
+                </div>
                 <label>
-                  Da fantapunti
-                  <input inputMode="decimal" value={String(band.min)} onChange={(event) => setBand(index, "min", event.target.value)} />
+                  Dopo la giornata
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.afterMatchday}
+                    disabled={pending || taps.locked}
+                    onChange={(event) => {
+                      const afterMatchday = Number(event.target.value);
+                      setRules((current) => ({
+                        ...current,
+                        checkpoints: current.checkpoints.map((checkpoint, checkpointIndex) => (
+                          checkpointIndex === index ? { ...checkpoint, afterMatchday } : checkpoint
+                        )),
+                      }));
+                    }}
+                  />
                 </label>
                 <label>
-                  Gol
-                  <input inputMode="numeric" value={String(band.goals)} onChange={(event) => setBand(index, "goals", event.target.value)} />
+                  Cambi massimi
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.changes}
+                    disabled={pending || taps.locked}
+                    onChange={(event) => {
+                      const changes = Number(event.target.value);
+                      setRules((current) => ({
+                        ...current,
+                        checkpoints: current.checkpoints.map((checkpoint, checkpointIndex) => (
+                          checkpointIndex === index ? { ...checkpoint, changes } : checkpoint
+                        )),
+                      }));
+                    }}
+                  />
                 </label>
                 <button
                   className="ghost"
                   type="button"
-                  onClick={() => setRules((current) => ({ ...current, goalBands: current.goalBands.filter((_, bandIndex) => bandIndex !== index) }))}
+                  disabled={pending || taps.locked}
+                  aria-busy={taps.busyId === `drop-${index}`}
+                  onClick={() => taps.hold(`drop-${index}`, () => setRules((current) => ({
+                    ...current,
+                    checkpoints: current.checkpoints.filter((_, checkpointIndex) => checkpointIndex !== index),
+                  })))}
                 >
+                  {taps.busyId === `drop-${index}` ? <span className="spinner" aria-hidden="true" /> : null}
                   Togli
                 </button>
-              </div>
+              </article>
             ))}
             <button
               className="ghost"
               type="button"
-              onClick={() => setRules((current) => ({ ...current, goalBands: [...current.goalBands, { min: 66, goals: 1 }] }))}
+              disabled={pending || taps.locked}
+              aria-busy={taps.busyId === "add-checkpoint"}
+              onClick={() => taps.hold("add-checkpoint", () => setRules((current) => ({
+                ...current,
+                checkpoints: [...current.checkpoints, { afterMatchday: 10, changes: 3 }],
+              })))}
             >
-              Aggiungi soglia
+              {taps.busyId === "add-checkpoint" ? <span className="spinner" aria-hidden="true" /> : null}
+              Aggiungi checkpoint
             </button>
           </div>
-        ) : null}
-        <div className="stack checkpoint-editor">
-          <h3>Checkpoint di mercato</h3>
-          <p className="small muted">Ogni scheda è una finestra dopo quella giornata. I cambi massimi valgono finché la giornata successiva non è calcolata. Resta il vincolo di un calciatore per club.</p>
-          {rules.checkpoints.map((item, index) => (
-            <article className="person-card" key={`${item.afterMatchday}-${index}`}>
-              <strong>Checkpoint {index + 1}</strong>
-              <div className="person-card-meta">
-                <span className="status-pill">Dopo la giornata {item.afterMatchday}</span>
-                <span className="small">{item.changes} cambi</span>
-              </div>
-              <label>
-                Dopo la giornata
-                <input
-                  type="number"
-                  min={1}
-                  value={item.afterMatchday}
-                  disabled={pending || taps.locked}
-                  onChange={(event) => {
-                    const afterMatchday = Number(event.target.value);
-                    setRules((current) => ({
-                      ...current,
-                      checkpoints: current.checkpoints.map((checkpoint, checkpointIndex) => (
-                        checkpointIndex === index ? { ...checkpoint, afterMatchday } : checkpoint
-                      )),
-                    }));
-                  }}
-                />
-              </label>
-              <label>
-                Cambi massimi
-                <input
-                  type="number"
-                  min={1}
-                  value={item.changes}
-                  disabled={pending || taps.locked}
-                  onChange={(event) => {
-                    const changes = Number(event.target.value);
-                    setRules((current) => ({
-                      ...current,
-                      checkpoints: current.checkpoints.map((checkpoint, checkpointIndex) => (
-                        checkpointIndex === index ? { ...checkpoint, changes } : checkpoint
-                      )),
-                    }));
-                  }}
-                />
-              </label>
-              <button
-                className="ghost"
-                type="button"
-                disabled={pending || taps.locked}
-                aria-busy={taps.busyId === `drop-${index}`}
-                onClick={() => taps.hold(`drop-${index}`, () => setRules((current) => ({
-                  ...current,
-                  checkpoints: current.checkpoints.filter((_, checkpointIndex) => checkpointIndex !== index),
-                })))}
-              >
-                {taps.busyId === `drop-${index}` ? <span className="spinner" aria-hidden="true" /> : null}
-                Togli
-              </button>
-            </article>
-          ))}
-          <button
-            className="ghost"
-            type="button"
-            disabled={pending || taps.locked}
-            aria-busy={taps.busyId === "add-checkpoint"}
-            onClick={() => taps.hold("add-checkpoint", () => setRules((current) => ({
-              ...current,
-              checkpoints: [...current.checkpoints, { afterMatchday: 10, changes: 3 }],
-            })))}
-          >
-            {taps.busyId === "add-checkpoint" ? <span className="spinner" aria-hidden="true" /> : null}
-            Aggiungi checkpoint
+        </Section>
+      </form>
+      {/* La barra compare solo quando c'è qualcosa da salvare: così non copre la pagina. */}
+      {dirty || pending ? (
+        <div className="thumb-bar">
+          <button className="primary" type="submit" form="league-rules-form" disabled={pending || taps.locked || name.trim().length < 2} aria-busy={pending}>
+            <BusyLabel pending={pending} idle="Salva la lega" busy="Salvataggio..." />
           </button>
         </div>
-      </form>
-      <div className="thumb-bar">
-        <button className="primary" type="submit" form="league-rules-form" disabled={pending || taps.locked || name.trim().length < 2} aria-busy={pending}>
-          <BusyLabel pending={pending} idle="Salva la lega" busy="Salvataggio..." />
-        </button>
-      </div>
+      ) : (
+        <p className="small muted set-note">Apri una sezione per cambiarla. «Salva la lega» compare quando modifichi qualcosa.</p>
+      )}
     </div>
   );
 }

@@ -90,6 +90,14 @@ function formatPoints(value: number | null) {
   return value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/**
+ * I numeri della classifica: negli scontri diretti i punti sono interi («24»), nella classifica
+ * a somma si legge sempre il decimale, come in Dashboard («931,0»).
+ */
+function boardPoints(value: number, whole: boolean) {
+  return value.toLocaleString("it-IT", { minimumFractionDigits: whole ? 0 : 1, maximumFractionDigits: 2 });
+}
+
 /** Ciò che il pannello dell'admin manda a salvare. */
 type LeagueAdminInput = {
   name: string;
@@ -1277,23 +1285,27 @@ function StandingBoard({
   const columns = 8 + (duels ? 1 : 0) + (showEntry ? 1 : 0);
   const mine = source.find((row) => row.fantasyTeamId === mineId) ?? null;
   const { shown, more } = useShown(rows, 100);
+  /** Sul telefono si parte dalle colonne che stanno nello schermo. */
+  const [all, setAll] = useState(false);
+  // Sul telefono, oltre ai punti, resta una colonna: i fantapunti negli scontri, il distacco altrimenti.
+  const extraDiff = duels || undefined;
   return (
     <>
-      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={formatPoints(mine.points)} /> : null}
+      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={boardPoints(mine.points, duels)} /> : null}
       <div className="board-scroll">
-        <table className="standings board">
+        <table className="standings board" data-all={all || undefined}>
           <thead>
             <tr>
               <th className="pin">Pos</th>
               <th className="pin pin-team">Squadra</th>
               <th>PT</th>
               {duels ? <th>Fantapunti</th> : null}
-              <th>G</th>
-              <th>Media</th>
-              <th>Top</th>
-              <th>Diff</th>
-              <th>Grezzi</th>
-              {showEntry ? <th>Ingresso</th> : null}
+              <th data-extra>G</th>
+              <th data-extra>Media</th>
+              <th data-extra>Top</th>
+              <th data-extra={extraDiff}>Diff</th>
+              <th data-extra>Grezzi</th>
+              {showEntry ? <th data-extra>Ingresso</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -1304,19 +1316,22 @@ function StandingBoard({
                   <strong>{row.teamName}</strong>
                   <span>{row.displayName}</span>
                 </td>
-                <td className="board-pt">{formatPoints(row.points)}</td>
-                {duels ? <td>{formatPoints(row.fantasy ?? 0)}</td> : null}
-                <td>{row.played}</td>
-                <td>{row.played > 0 ? formatPoints(row.points / row.played) : "—"}</td>
-                <td>{row.best == null ? "—" : formatPoints(row.best)}</td>
-                <td>{formatPoints(row.points - leader)}</td>
-                <td>{formatPoints(row.realPoints)}</td>
-                {showEntry ? <td>{formatPoints(row.entryPoints)}</td> : null}
+                <td className="board-pt">{boardPoints(row.points, duels)}</td>
+                {duels ? <td>{boardPoints(row.fantasy ?? 0, false)}</td> : null}
+                <td data-extra>{row.played}</td>
+                <td data-extra>{row.played > 0 ? boardPoints(row.points / row.played, duels) : "—"}</td>
+                <td data-extra>{row.best == null ? "—" : boardPoints(row.best, duels)}</td>
+                <td data-extra={extraDiff}>{boardPoints(row.points - leader, duels)}</td>
+                <td data-extra>{boardPoints(row.realPoints, duels)}</td>
+                {showEntry ? <td data-extra>{boardPoints(row.entryPoints, duels)}</td> : null}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <button className="text-button board-more" type="button" aria-pressed={all} onClick={() => setAll((current) => !current)}>
+        {all ? "Solo le colonne principali" : "Tutte le colonne"}
+      </button>
       {more}
       <p className="board-legend">
         <InfoTip label="Colonne classifica">PT è il punteggio in classifica.{duels ? " A parità di PT passa davanti chi ha più fantapunti." : ""} G sono le giornate disputate. Media è PT diviso G. Top è il miglior punteggio di giornata. Diff è lo scarto dal primo. Grezzi sono i punti senza l&apos;ingresso di chi parte dopo.{showEntry ? " Ingresso si vede solo all'admin di lega." : ""}</InfoTip>
@@ -1327,10 +1342,11 @@ function StandingBoard({
 
 function LiveTable({ rows, source, mineId }: { rows: LeagueHubData["liveStandings"]; source: LeagueHubData["liveStandings"]; mineId: string | null }) {
   const mine = source.find((row) => row.fantasyTeamId === mineId) ?? null;
+  const duels = source.some((row) => row.fantasy !== null);
   const { shown, more } = useShown(rows, 100);
   return (
     <>
-      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={formatPoints(mine.points)} /> : null}
+      {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={boardPoints(mine.points, duels)} /> : null}
       <div className="board-scroll">
         <table className="standings board">
           <thead>
@@ -1350,7 +1366,7 @@ function LiveTable({ rows, source, mineId }: { rows: LeagueHubData["liveStanding
                   <strong>{row.teamName}</strong>
                   <span>{row.ratedPlayers !== null ? `${row.ratedPlayers}/11 con voto` : row.displayName}</span>
                 </td>
-                <td className="board-pt">{formatPoints(row.points)}</td>
+                <td className="board-pt">{boardPoints(row.points, duels)}</td>
               </tr>
             ))}
           </tbody>

@@ -12,6 +12,8 @@ import { early } from "@/lib/server/early";
 import { fileForgottenLineups, planForgottenLineups, type OfficeSlot } from "@/lib/server/forgotten-lineup";
 import { holdPlayers, isHeldMatch } from "@/lib/server/held-lineup";
 import { heldClubsByWeek } from "@/lib/server/league-scores";
+import { leagueDefinitions, readManyLeagueSettings } from "@/lib/server/league-settings";
+import { slotsInOrder } from "@/lib/server/lineup-rows";
 import { playersWithVotesRead } from "@/lib/lineups/votes-read";
 import { isOfficialMatchClosed, isSettledGameweek } from "@/lib/server/match-window";
 import { loadProvisionalVotes, withProvisionalVotes } from "@/lib/server/provisional-votes";
@@ -71,12 +73,49 @@ async function lineupRecords(admin: ReturnType<typeof createAdminSupabase>, game
 }
 
 /**
+ * Le regole con cui si calcola ogni squadra: quelle della sua lega in quella giornata, le stesse
+ * di classifica e dettaglio. Senza una lega (o con più di una) resta il regolamento di stagione.
+ */
+async function teamDefinitions(
+  admin: ReturnType<typeof createAdminSupabase>,
+  teamIds: string[],
+  seasonDefinition: RulesetDefinition,
+  matchday: number,
+) {
+  const members = await readAllChunks(teamIds, (ids, from, to) => admin
+    .from("private_league_members")
+    .select("private_league_id, fantasy_team_id")
+    .in("fantasy_team_id", ids)
+    .order("fantasy_team_id")
+    .order("private_league_id")
+    .range(from, to));
+  if (members.error) throw new Error(members.error.message);
+  const leaguesOf = new Map<string, string[]>();
+  for (const row of members.data) {
+    const teamId = row.fantasy_team_id as string;
+    leaguesOf.set(teamId, [...(leaguesOf.get(teamId) ?? []), row.private_league_id as string]);
+  }
+  const leagueIds = [...new Set([...leaguesOf.values()].filter((ids) => ids.length === 1).map((ids) => ids[0]))];
+  const settings = await readManyLeagueSettings(admin, leagueIds);
+  const byLeague = new Map<string, RulesetDefinition>();
+  for (const leagueId of leagueIds) {
+    const { at } = await leagueDefinitions(admin, leagueId, seasonDefinition, settings.get(leagueId));
+    byLeague.set(leagueId, at(matchday));
+  }
+  return (teamId: string) => {
+    const leagues = leaguesOf.get(teamId);
+    return (leagues?.length === 1 ? byLeague.get(leagues[0]) : undefined) ?? seasonDefinition;
+  };
+}
+
+/**
  * `provisional` aggiunge i voti letti agli orari programmati. Il calcolo ufficiale non lo chiede mai.
  * `office` (solo per le schermate) aggiunge, dopo la chiusura, le formazioni d'ufficio che il calcolo
  * registrerà per chi non ha salvato: stesse regole, nessuna scrittura.
  * `teamIds` limita la lettura a quelle squadre: una schermata di lega non deve leggere tutto il sito.
+ * `reading` apre anche una giornata «final», per chi legge soltanto.
  */
-async function loadContext(gameweekId: string, options?: { provisional?: boolean; office?: boolean; now?: Date; teamIds?: string[] }) {
+async function loadContext(gameweekId: string, options?: { provisional?: boolean; office?: boolean; reading?: boolean; now?: Date; teamIds?: string[] }) {
   const admin = createAdminSupabase();
   const { data: gameweek, error: gameweekError } = await admin
     .from("gameweeks")
@@ -85,7 +124,7 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     .maybeSingle();
   if (gameweekError) throw new Error(gameweekError.message);
   if (!gameweek) throw httpError("Giornata non trovata.", 404);
-  if (gameweek.status === "final") {
+  if (gameweek.status === "final" && !options?.reading) {
     throw httpError(`La giornata ${gameweek.number} è final e non si ricalcola.`, 409);
   }
 
@@ -153,19 +192,16 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     role: roleByPlayer.get(slot.player_id),
     benchOrder: slot.is_starter === false ? Number(slot.slot_order ?? 0) : undefined,
   });
-  const lineups: LineupRow[] = lineupRows.map((row) => {
-    const raw = row.lineup_slots;
-    const slots = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
-    return {
-      fantasyTeamId: row.fantasy_team_id,
-      slots: slots.map(toInput),
-    };
-  });
+  // Stesso ordine di classifica e dettaglio: con più titolari senza voto l'ordine decide le sostituzioni.
+  const lineups: LineupRow[] = lineupRows.map((row) => ({
+    fantasyTeamId: row.fantasy_team_id,
+    slots: slotsInOrder(row.lineup_slots).map(toInput),
+  }));
   if (officeRead) {
     const filed = new Set(lineups.map((lineup) => lineup.fantasyTeamId));
     for (const [teamId, slots] of await officeRead) {
       if (filed.has(teamId)) continue;
-      lineups.push({ fantasyTeamId: teamId, slots: slots.map(toInput), office: true });
+      lineups.push({ fantasyTeamId: teamId, slots: slotsInOrder(slots).map(toInput), office: true });
     }
   }
 
@@ -218,6 +254,8 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     (await heldRead).get(gameweekId),
   );
 
+  const definitionOf = await teamDefinitions(admin, lineups.map((lineup) => lineup.fantasyTeamId), definition, number);
+
   return {
     admin,
     gameweek: {
@@ -228,11 +266,18 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     },
     rulesetId: season.ruleset_id as string,
     definition,
+    definitionOf,
     lineups,
     stats,
     matchFinished,
     clubByPlayer,
   };
+}
+
+function officialScores(context: Awaited<ReturnType<typeof loadContext>>) {
+  return context.lineups.map((lineup) => (
+    scoreLineup(lineup.fantasyTeamId, lineup.slots, context.stats, context.definitionOf(lineup.fantasyTeamId))
+  ));
 }
 
 /** Le colonne di una riga parziale già presente, da riscrivere così com'erano. */
@@ -303,7 +348,7 @@ async function teamBatches(gameweekId: string, onlyTeamIds?: string[]) {
 
 function liveScoresFor(gameweekId: string, context: Awaited<ReturnType<typeof loadContext>>) {
   return context.lineups.map((lineup) => (
-    projectLiveScore(lineup.fantasyTeamId, gameweekId, lineup.slots, context.stats, context.definition)
+    projectLiveScore(lineup.fantasyTeamId, gameweekId, lineup.slots, context.stats, context.definitionOf(lineup.fantasyTeamId))
   ));
 }
 
@@ -314,7 +359,7 @@ export async function calculateProvisionalForTeam(fantasyTeamId: string, gamewee
   }
   const lineup = context.lineups.find((item) => item.fantasyTeamId === fantasyTeamId);
   if (!lineup) throw httpError("Questa squadra non ha una formazione per la giornata.", 404);
-  const score = projectLiveScore(fantasyTeamId, gameweekId, lineup.slots, context.stats, context.definition);
+  const score = projectLiveScore(fantasyTeamId, gameweekId, lineup.slots, context.stats, context.definitionOf(fantasyTeamId));
   await upsertLiveRows(context.admin, gameweekId, context.rulesetId, [score]);
   return score;
 }
@@ -430,7 +475,7 @@ export async function scoreOfficialGameweek(
 /** Calcola e registra i punteggi ufficiali di un gruppo di squadre. */
 async function scoreTeams(gameweekId: string, batch: string[]) {
   const context = await loadContext(gameweekId, { teamIds: batch });
-  const scores = context.lineups.map((lineup) => scoreLineup(lineup.fantasyTeamId, lineup.slots, context.stats, context.definition));
+  const scores = officialScores(context);
   for (const part of inChunks(scores, WRITE_ROWS)) {
     const { error } = await context.admin
       .from("team_gameweek_scores")
@@ -464,6 +509,28 @@ async function scoreTeams(gameweekId: string, batch: string[]) {
     }
   }
   return scores.length;
+}
+
+/**
+ * Chi ha davvero giocato in ogni formazione di una giornata, con lo stesso calcolo dei punteggi
+ * ufficiali. Sola lettura.
+ */
+export async function playedLineups(gameweekId: string) {
+  const lineups: { fantasyTeamId: string; slots: LineupSlotInput[]; played: Set<string> }[] = [];
+  let stats = new Map<string, PlayerStat>();
+  for (const teamIds of await teamBatches(gameweekId)) {
+    const context = await loadContext(gameweekId, { teamIds, reading: true });
+    const scores = officialScores(context);
+    context.lineups.forEach((lineup, index) => {
+      lineups.push({
+        fantasyTeamId: lineup.fantasyTeamId,
+        slots: lineup.slots,
+        played: new Set(scores[index].players.map((player) => player.playerId)),
+      });
+    });
+    stats = context.stats;
+  }
+  return { lineups, stats };
 }
 
 export function newId() {

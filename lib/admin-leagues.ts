@@ -183,7 +183,8 @@ export function correctionWeeks(weeks: readonly LeagueWeek[]) {
 
 export function signedPoints(value: number) {
   const text = Math.abs(value).toLocaleString("it-IT", { maximumFractionDigits: 2 });
-  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : "0";
+  if (text === "0") return text;
+  return value > 0 ? `+${text}` : `−${text}`;
 }
 
 export type InterventionRow = { id: string; action: string; createdAt: string; adminName: string; detail: InterventionDetail };

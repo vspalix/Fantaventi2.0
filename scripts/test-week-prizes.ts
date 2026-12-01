@@ -24,6 +24,12 @@ function seed(): Tables {
   const league = (id: string, from: number) => ({ id, season_id: SEASON, settings: {}, competition_format: "classic", start_matchday: from, end_matchday: 38 });
   return {
     gameweeks: [{ id: WEEK, season_id: SEASON, number: 13, status: "locked" }],
+    rulesets: [{ id: "ruleset-1", definition: { lineup_size: 11, bonus_malus: { goal: 3, assist: 1, own_goal: -2 }, captain_modifier: [{ min_inclusive: -100, points: 0 }] } }],
+    seasons: [{ id: SEASON, ruleset_id: "ruleset-1" }],
+    player_registrations: TEAMS.flatMap((team) => [1, 2].map((index) => ({
+      id: `reg-${team.id}-${index}`, player_id: `${team.id}-${index}`, season_id: SEASON, role: "MID", club_id: "club-x", effective_from_gameweek: 1, effective_to_gameweek: null,
+    }))),
+    real_matches: [],
     fantasy_teams: TEAMS.map((team) => ({ id: team.id, season_id: SEASON, name: team.name })),
     // La lega 3 comincia dopo la giornata 13.
     private_leagues: [league("league-1", 1), league("league-2", 1), league("league-3", 20)],

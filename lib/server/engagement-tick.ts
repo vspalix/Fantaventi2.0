@@ -4,7 +4,7 @@ import { logSkippedJob, realNotificationsAllowed } from "@/lib/outbound";
 import { awaitsStart, inLeagueRange } from "@/lib/league-rules";
 import { readLeagueSettings } from "@/lib/server/league-settings";
 import { writeLeagueFeed } from "@/lib/server/league-feed";
-import { previewProvisional } from "@/lib/server/live-score";
+import { playedLineups, previewProvisional } from "@/lib/server/live-score";
 import { isSettledGameweek } from "@/lib/server/match-window";
 import { claimNotices, readReminderSettings, reminderKey } from "@/lib/server/lineup-reminder";
 import { leagueTeamIds } from "@/lib/server/league-members";
@@ -229,7 +229,8 @@ export async function awardWeekBadges(gameweekId: string) {
   const seasonId = week.data.season_id as string;
   const leagues = await readAllRows((from, to) => admin.from("private_leagues").select("id").eq("season_id", seasonId).order("id").range(from, to));
   if (leagues.error) throw new Error(leagues.error.message);
-  const stats = await readWeekStats(gameweekId);
+  // I voti e le sostituzioni si calcolano una volta sola, e solo se una lega aspetta i premi.
+  let played: ReturnType<typeof weekPlay> | null = null;
   let awarded = 0;
   for (const league of leagues.data) {
     try {
@@ -241,7 +242,8 @@ export async function awardWeekBadges(gameweekId: string) {
         .limit(1);
       if (existing.error) throw new Error(existing.error.message);
       if ((existing.data ?? []).length > 0) continue;
-      awarded += await awardLeagueWeek(league.id as string, gameweekId, Number(week.data.number), stats);
+      played ??= weekPlay(gameweekId);
+      awarded += await awardLeagueWeek(league.id as string, gameweekId, Number(week.data.number), await played);
     } catch (error) {
       await reportError("Premi di giornata di una lega", error);
     }
@@ -249,36 +251,32 @@ export async function awardWeekBadges(gameweekId: string) {
   return awarded;
 }
 
-/** I voti ufficiali della giornata: gli stessi per tutte le leghe, si leggono una volta sola. */
-async function readWeekStats(gameweekId: string) {
-  const admin = createAdminSupabase();
-  const stats = await readAllRows((from, to) => admin
-    .from("player_gameweek_stats")
-    .select("player_id, voto, goals, assists, yellow_cards, red_cards, penalties_scored, penalties_missed, penalties_saved, own_goals")
-    .eq("gameweek_id", gameweekId)
-    .order("id")
-    .range(from, to));
-  if (stats.error) throw new Error(stats.error.message);
-  return new Map(stats.data.map((row) => [row.player_id as string, {
-    playerId: row.player_id as string,
-    role: "MID" as const,
-    voto: row.voto == null ? null : Number(row.voto),
-    goals: Number(row.goals ?? 0),
-    assists: Number(row.assists ?? 0),
-    yellowCards: Number(row.yellow_cards ?? 0),
-    redCards: Number(row.red_cards ?? 0),
-    penaltiesScored: Number(row.penalties_scored ?? 0),
-    penaltiesMissed: Number(row.penalties_missed ?? 0),
-    penaltiesSaved: Number(row.penalties_saved ?? 0),
-    ownGoals: Number(row.own_goals ?? 0),
-  }]));
+/** Per ogni squadra i bonus raccolti da chi ha giocato, sostituzioni comprese, e quelli rimasti fuori. */
+async function weekPlay(gameweekId: string) {
+  const { lineups, stats } = await playedLineups(gameweekId);
+  return new Map(lineups.map((lineup) => {
+    let benchBonus = 0;
+    let bonus = 0;
+    let heavy = 0;
+    for (const slot of lineup.slots) {
+      const stat = stats.get(slot.playerId);
+      if (!stat || stat.voto == null) continue;
+      if (lineup.played.has(slot.playerId)) {
+        bonus += bonusWeight(stat);
+        heavy += heavyMalus(stat);
+      } else if (slot.benchOrder != null) {
+        benchBonus += bonusWeight(stat);
+      }
+    }
+    return [lineup.fantasyTeamId, { benchBonus, bonus, heavy }] as const;
+  }));
 }
 
 async function awardLeagueWeek(
   leagueId: string,
   gameweekId: string,
   gameweekNumber: number,
-  statOf: Awaited<ReturnType<typeof readWeekStats>>,
+  played: Awaited<ReturnType<typeof weekPlay>>,
 ) {
   const admin = createAdminSupabase();
   // Niente premi per giornate fuori dalla lega.
@@ -289,53 +287,11 @@ async function awardLeagueWeek(
   const teams = await readAllChunks(teamIds, (ids, from, to) => admin.from("fantasy_teams").select("id, name").in("id", ids).order("id").range(from, to));
   if (teams.error) throw new Error(teams.error.message);
   const teamName = new Map(teams.data.map((row) => [row.id as string, row.name as string]));
-  const lineups = await readAllChunks(teamIds, (ids, from, to) => admin
-    .from("lineups")
-    .select("id, fantasy_team_id")
-    .eq("gameweek_id", gameweekId)
-    .in("fantasy_team_id", ids)
-    .order("id")
-    .range(from, to));
-  if (lineups.error) throw new Error(lineups.error.message);
-  if (lineups.data.length === 0) return 0;
-  const lineupIds = lineups.data.map((row) => row.id as string);
-  const slots = await readAllChunks(lineupIds, (ids, from, to) => admin
-    .from("lineup_slots")
-    .select("lineup_id, player_id, is_starter")
-    .in("lineup_id", ids)
-    .order("lineup_id")
-    .order("player_id")
-    .range(from, to));
-  if (slots.error) throw new Error(slots.error.message);
-  const slotsByLineup = new Map<string, { playerId: string; starter: boolean }[]>();
-  for (const slot of slots.data) {
-    const list = slotsByLineup.get(slot.lineup_id as string) ?? [];
-    list.push({ playerId: slot.player_id as string, starter: slot.is_starter !== false });
-    slotsByLineup.set(slot.lineup_id as string, list);
-  }
-  const rows = lineups.data.map((lineup) => {
-    const picked = slotsByLineup.get(lineup.id as string) ?? [];
-    let benchBonus = 0;
-    let bonus = 0;
-    let heavy = 0;
-    for (const slot of picked) {
-      const stat = statOf.get(slot.playerId);
-      if (!stat || stat.voto == null) continue;
-      if (slot.starter) {
-        bonus += bonusWeight(stat);
-        heavy += heavyMalus(stat);
-      } else {
-        benchBonus += bonusWeight(stat);
-      }
-    }
-    return {
-      teamId: lineup.fantasy_team_id as string,
-      teamName: teamName.get(lineup.fantasy_team_id as string) ?? "Squadra",
-      benchBonus,
-      bonus,
-      heavy,
-    };
+  const rows = teamIds.flatMap((teamId) => {
+    const play = played.get(teamId);
+    return play ? [{ teamId, teamName: teamName.get(teamId) ?? "Squadra", ...play }] : [];
   });
+  if (rows.length === 0) return 0;
   const awards = awardBadges(rows);
   if (awards.length === 0) return 0;
   const saved = await admin.from("league_badges").upsert(awards.map((award) => ({
@@ -373,6 +329,8 @@ export async function rebuildWeekBoard(gameweekId: string) {
   const admin = createAdminSupabase();
   const week = await admin.from("gameweeks").select("id, number, season_id").eq("id", gameweekId).maybeSingle();
   if (week.error || !week.data) return 0;
+  // Prima si calcola: se non riesce, la bacheca di prima resta.
+  const played = await weekPlay(gameweekId);
   const clearedBadges = await admin.from("league_badges").delete().eq("gameweek_id", gameweekId);
   if (clearedBadges.error && !/league_badges|schema cache|could not find/i.test(clearedBadges.error.message)) {
     throw new Error(clearedBadges.error.message);
@@ -388,10 +346,9 @@ export async function rebuildWeekBoard(gameweekId: string) {
   const seasonId = week.data.season_id as string;
   const leagues = await readAllRows((from, to) => admin.from("private_leagues").select("id").eq("season_id", seasonId).order("id").range(from, to));
   if (leagues.error) return 0;
-  const stats = await readWeekStats(gameweekId);
   let rebuilt = 0;
   for (const league of leagues.data) {
-    rebuilt += await awardLeagueWeek(league.id as string, gameweekId, Number(week.data.number), stats);
+    rebuilt += await awardLeagueWeek(league.id as string, gameweekId, Number(week.data.number), played);
   }
   return rebuilt;
 }

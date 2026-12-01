@@ -40,6 +40,8 @@ function seed(): Tables {
       id: `reg-${id}`, player_id: id, season_id: SEASON, role: "MID", club_id: "club-x", effective_from_gameweek: 1, effective_to_gameweek: null,
     })),
     roster_stints: [],
+    private_leagues: [],
+    private_league_members: [],
     lineups: TEAMS.map((team) => ({ id: `lineup-${team.id}`, fantasy_team_id: team.id, gameweek_id: WEEK, status: "locked" })),
     lineup_slots: TEAMS.flatMap((team) => [
       ...team.starters.map((playerId, index) => ({

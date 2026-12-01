@@ -248,6 +248,8 @@ export type StandingRow = {
   /** I fantapunti fatti, solo nelle leghe a scontri diretti: decidono a parità di punti. */
   fantasy: number | null;
   entryPoints: number;
+  /** La giornata da cui è in gioco chi è entrato in corsa, altrimenti null. */
+  entryMatchday: number | null;
   played: number;
   skipped: number;
   average: number | null;

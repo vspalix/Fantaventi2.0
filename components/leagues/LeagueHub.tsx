@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { LeagueAdminPanel } from "@/components/leagues/LeagueAdminPanel";
 import { LeagueRulesReadout } from "@/components/leagues/LeagueRulesReadout";
 import { fetchOpponent } from "@/components/leagues/fetch-opponent";
+import { fetchWeek } from "@/components/leagues/fetch-week";
 import { useShown } from "@/components/ShowMore";
 import { ScoringChoiceDialog } from "@/components/leagues/ScoringChoiceDialog";
 import { LeagueBoard } from "@/components/leagues/LeagueBoard";
@@ -54,7 +55,7 @@ import { pushToast } from "@/lib/toast";
 import { triggerHaptic } from "@/lib/native/bridge";
 import { readAction, readableError } from "@/lib/feedback";
 import { awaitsStart } from "@/lib/league-rules";
-import { firstCountedMatchday, isLongBoard } from "@/lib/screen-notes";
+import { entryNote, firstCountedMatchday, isLongBoard, resultsGameweek } from "@/lib/screen-notes";
 import { rememberHub } from "@/lib/hub-memory";
 import { formatNumber } from "@/lib/format-points";
 
@@ -184,6 +185,14 @@ export function LeagueHub({
     setHub(initial);
     if (!initial.editable) showPick(savedPick(initial), initial.roster);
   }, [initial]);
+
+  // L'ultima giornata giocata si prepara subito: aprendo i Risultati è già lì.
+  const resultsId = resultsGameweek(hub.gameweeks, hub.home);
+  useEffect(() => {
+    if (preview || !resultsId || resultsId === hub.selectedGameweekId) return;
+    // Un errore qui non si mostra: i Risultati richiedono la giornata e lo dicono loro.
+    void fetchWeek(hub.league.id, resultsId).catch(() => {});
+  }, [hub.league.id, hub.selectedGameweekId, resultsId, preview]);
 
   const selected = hub.gameweeks.find((gameweek) => gameweek.id === hub.selectedGameweekId) ?? null;
   const mineId = hub.opponents.find((opponent) => opponent.isMine)?.fantasyTeamId ?? null;
@@ -1009,7 +1018,7 @@ export function LeagueHub({
       ) : null}
 
       {shownTab === "risultati" ? (
-        <MatchdayResults hub={hub} arrival={arrival} onArrived={() => setArrival(null)} onCup={() => go("coppa")} />
+        <MatchdayResults hub={hub} arrival={arrival} onArrived={() => setArrival(null)} onCup={() => go("coppa")} preview={preview} />
       ) : null}
 
       {shownTab === "classifica" && isDirectCup(hub.league.rules) ? (
@@ -1030,7 +1039,6 @@ export function LeagueHub({
           standings={hub.standings}
           liveRows={hub.liveStandings}
           mineId={mineId}
-          showEntry={hub.league.isManager || hub.league.platformOverride}
           waiting={hub.home.lastRoundNumber == null && hub.standings.every((row) => row.played === 0 && row.points === 0)}
           firstRound={firstCountedMatchday(hub.league.startMatchday, hub.league.rules)}
           pendingStart={awaitsStart(hub.league.rules)}
@@ -1222,7 +1230,6 @@ function Classifica({
   standings,
   liveRows,
   mineId,
-  showEntry,
   waiting,
   firstRound,
   pendingStart,
@@ -1240,7 +1247,6 @@ function Classifica({
   standings: LeagueHubData["standings"];
   liveRows: LeagueHubData["liveStandings"];
   mineId: string | null;
-  showEntry: boolean;
   waiting: boolean;
   firstRound: number;
   pendingStart: boolean;
@@ -1270,7 +1276,7 @@ function Classifica({
         standings.length === 0 ? <EmptyState title="Classifica vuota">Nessuna squadra iscritta.</EmptyState>
           : pendingStart ? <EmptyState title="Campionato da avviare" action={<button className="primary" type="button" onClick={onLeague}>Vai alla lega</button>}>La classifica parte quando l&apos;admin di lega dà il via.</EmptyState>
           : waiting ? <EmptyState title={`In attesa della giornata ${firstRound}`} action={<button className="primary" type="button" onClick={onLineup}>Apri la formazione</button>}>I punti partono dopo la prima giornata calcolata.</EmptyState>
-            : <StandingBoard rows={standingsView} source={standings} mineId={mineId} showEntry={showEntry} qualified={qualified} />
+            : <StandingBoard rows={standingsView} source={standings} mineId={mineId} qualified={qualified} />
       ) : null}
       {cup && !pendingStart ? (
         <div className="cup-note">
@@ -1288,72 +1294,55 @@ function StandingBoard({
   rows,
   source,
   mineId,
-  showEntry,
   qualified,
 }: {
   rows: LeagueHubData["standings"];
   source: LeagueHubData["standings"];
   mineId: string | null;
-  showEntry: boolean;
   /** Le squadre in zona coppa. */
   qualified: ReadonlySet<string>;
 }) {
   const leader = source.reduce((max, row) => Math.max(max, row.points), 0);
   const duels = source.some((row) => row.fantasy !== null);
-  const columns = 8 + (duels ? 1 : 0) + (showEntry ? 1 : 0);
   // In una classifica corta la propria riga si vede già, evidenziata.
   const mine = isLongBoard(source.length) ? source.find((row) => row.fantasyTeamId === mineId) ?? null : null;
   const { shown, more } = useShown(rows, 100);
-  /** Sul telefono si parte dalle colonne che stanno nello schermo. */
-  const [all, setAll] = useState(false);
-  // Sul telefono, oltre ai punti, resta una colonna: i fantapunti negli scontri, il distacco altrimenti.
-  const extraDiff = duels || undefined;
   return (
     <>
       {mine ? <MinePin rank={`${mine.rank}°`} name={mine.teamName} detail={mine.displayName} points={formatPoints(mine.points)} /> : null}
       <div className="board-scroll">
-        <table className="standings board" data-all={all || undefined}>
+        <table className="standings board">
           <thead>
             <tr>
               <th className="pin">Pos</th>
               <th className="pin pin-team">Squadra</th>
               <th>PT</th>
-              {duels ? <th>Fantapunti</th> : null}
-              <th data-extra>G</th>
-              <th data-extra>Media</th>
-              <th data-extra>Top</th>
-              <th data-extra={extraDiff}>Diff</th>
-              <th data-extra>Grezzi</th>
-              {showEntry ? <th data-extra>Ingresso</th> : null}
+              {/* Accanto ai punti una sola colonna: quella che spiega la classifica. */}
+              <th>{duels ? "Fanta" : "Dal 1°"}</th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? <tr><td className="pin" colSpan={columns}>Nessuna squadra con questo nome.</td></tr> : shown.map((row) => (
-              <tr key={row.fantasyTeamId} data-mine={row.fantasyTeamId === mineId} data-cup={qualified.has(row.fantasyTeamId) || undefined}>
-                <td className="pin">{row.rank}</td>
-                <td className="pin pin-team">
-                  <strong>{row.teamName}</strong>
-                  <span>{row.displayName}</span>
-                </td>
-                <td className="board-pt">{formatPoints(row.points)}</td>
-                {duels ? <td>{formatPoints(row.fantasy ?? 0)}</td> : null}
-                <td data-extra>{row.played}</td>
-                <td data-extra>{row.played > 0 ? formatPoints(row.points / row.played) : "—"}</td>
-                <td data-extra>{row.best == null ? "—" : formatPoints(row.best)}</td>
-                <td data-extra={extraDiff}>{formatPoints(row.points - leader)}</td>
-                <td data-extra>{formatPoints(row.realPoints)}</td>
-                {showEntry ? <td data-extra>{formatPoints(row.entryPoints)}</td> : null}
-              </tr>
-            ))}
+            {rows.length === 0 ? <tr><td className="pin" colSpan={4}>Nessuna squadra con questo nome.</td></tr> : shown.map((row) => {
+              const entry = entryNote(row);
+              return (
+                <tr key={row.fantasyTeamId} data-mine={row.fantasyTeamId === mineId} data-cup={qualified.has(row.fantasyTeamId) || undefined}>
+                  <td className="pin">{row.rank}</td>
+                  <td className="pin pin-team">
+                    <strong>{row.teamName}</strong>
+                    <span>{row.displayName}</span>
+                    {entry ? <span className="board-entry">{entry}</span> : null}
+                  </td>
+                  <td className="board-pt">{formatPoints(row.points)}</td>
+                  <td>{duels ? formatPoints(row.fantasy ?? 0) : row.points === leader ? "—" : formatPoints(row.points - leader)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
-      <button className="text-button board-more" type="button" aria-pressed={all} onClick={() => setAll((current) => !current)}>
-        {all ? "Solo le colonne principali" : "Tutte le colonne"}
-      </button>
       {more}
       <p className="board-legend">
-        <InfoTip label="Colonne classifica">PT è il punteggio in classifica.{duels ? " A parità di PT passa davanti chi ha più fantapunti." : ""} G sono le giornate disputate. Media è PT diviso G. Top è il miglior punteggio di giornata. Diff è lo scarto dal primo. Grezzi sono i punti senza l&apos;ingresso di chi parte dopo.{showEntry ? " Ingresso si vede solo all'admin di lega." : ""}</InfoTip>
+        <InfoTip label="Colonne classifica">PT è il punteggio in classifica.{duels ? " Fanta sono i fantapunti fatti dai calciatori: a parità di PT passa davanti chi ne ha di più." : " Dal 1° è quanto manca per raggiungere il primo."} Per chi è entrato a lega iniziata, sotto il nome ci sono la giornata di ingresso e i punti ricevuti dalla media delle altre squadre.</InfoTip>
       </p>
     </>
   );

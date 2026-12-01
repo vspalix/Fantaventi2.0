@@ -7,27 +7,19 @@ import { awaitingVotes, compactFromLive, LIVE_NOTE } from "@/lib/lineups/compact
 import { TeamDetail } from "@/components/scores/TeamDetail";
 import type { ScoreAudit } from "@/lib/engine/score-audit";
 import type { LeagueHubData, OpponentLineup } from "@/lib/types";
-import { recall, remember } from "@/lib/client-memory";
+import { recall } from "@/lib/client-memory";
 import { readableError } from "@/lib/feedback";
 import { fetchOpponent } from "@/components/leagues/fetch-opponent";
+import { fetchWeek, weekAddress, type CalendarWeek } from "@/components/leagues/fetch-week";
 import { LiveDetails } from "@/components/leagues/LiveDetails";
 import { H2hFixtures } from "@/components/leagues/H2hFixtures";
 import { CupBracket } from "@/components/leagues/CupBracket";
 import { cupWindow, hasHeadToHead, inLeagueRange, isDirectCup } from "@/lib/league-rules";
-import { roundNote } from "@/lib/screen-notes";
+import { resultsGameweek, roundNote } from "@/lib/screen-notes";
 import { formatNumber } from "@/lib/format-points";
 
 /** Quante squadre alla volta: la classifica resta veloce anche con tantissimi iscritti. */
 const PAGE = 50;
-
-type CalendarWeek = {
-  selectedGameweekId: string;
-  number: number;
-  opponents: OpponentLineup[];
-  awaiting?: boolean;
-  partial: LeagueHubData["partial"];
-  selectedFixtures: LeagueHubData["home"]["selectedFixtures"];
-};
 
 /** Il dettaglio di una squadra in una giornata calcolata. */
 type Detail =
@@ -75,26 +67,31 @@ function fromSlots(opponent: OpponentLineup): { starters: CompactPlayer[]; bench
 /** La giornata chiesta da un link e se mostrare subito la propria formazione. */
 export type Arrival = { round: number; openMine: boolean };
 
-export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
+export function MatchdayResults({ hub, arrival, onArrived, onCup, preview = false }: {
   hub: LeagueHubData;
+  /** La versione già vista della pagina: mostra ciò che ricorda e non chiede niente. */
+  preview?: boolean;
   arrival: Arrival | null;
   onArrived: () => void;
   /** Apre tutto il tabellone della coppa. */
   onCup: () => void;
 }) {
   const weeks = [...hub.gameweeks].sort((left, right) => left.number - right.number);
-  const [week, setWeek] = useState<CalendarWeek | null>(null);
+  /** Con cosa si apre la schermata: la giornata di un link, altrimenti quella in corso o l'ultima giocata. */
+  const [first] = useState(() => {
+    const linked = arrival ? weeks.find((item) => item.number === arrival.round) : undefined;
+    const id = linked?.id ?? resultsGameweek(weeks, hub.home);
+    const elsewhere = id !== null && id !== hub.selectedGameweekId;
+    const kept = elsewhere ? recall<CalendarWeek>(weekAddress(hub.league.id, id)) : null;
+    return { id, elsewhere, kept, waiting: elsewhere && !kept, openId: linked && arrival?.openMine ? "mine" : null };
+  });
+  const [week, setWeek] = useState<CalendarWeek | null>(first.kept);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [wanted] = useState(() => {
-    const target = arrival ? weeks.find((item) => item.number === arrival.round) : undefined;
-    if (!arrival || !target) return null;
-    return { id: target.id, openId: arrival.openMine ? "mine" : null, elsewhere: target.id !== hub.selectedGameweekId };
-  });
-  /** Giornata chiesta dal link e non ancora arrivata: intanto non se ne mostra un'altra. */
-  const [arriving, setArriving] = useState(wanted?.elsewhere ? wanted.id : null);
+  /** Giornata di apertura non ancora arrivata: intanto non se ne mostra un'altra. */
+  const [arriving, setArriving] = useState(first.waiting ? first.id : null);
   /** Cosa è aperto: «mine» per il riquadro in alto, altrimenti la squadra in classifica. */
-  const [openId, setOpenId] = useState<string | null>(wanted && !wanted.elsewhere ? wanted.openId : null);
+  const [openId, setOpenId] = useState<string | null>(first.waiting ? null : first.openId);
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const asked = useRef(new Set<string>());
   const [visible, setVisible] = useState(PAGE);
@@ -125,7 +122,7 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
   const mineIndex = teams.findIndex((team) => team.isMine);
   const mineStanding = mine ? pointsById.get(mine.fantasyTeamId) : undefined;
   const best = teams.length > 0 ? pointsById.get(teams[0].fantasyTeamId)?.points ?? null : null;
-  const requested = useRef(wanted);
+  const requested = useRef<typeof first | null>(first);
   /** L'ultima giornata chiesta: una risposta più vecchia non la sostituisce. */
   const asking = useRef<string | null>(null);
   const hubWeekId = useRef(hub.selectedGameweekId);
@@ -236,11 +233,11 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
     setVisible(PAGE);
   }, [hub.selectedGameweekId]);
 
-  async function choose(gameweekId: string, open: string | null = null) {
-    if (!gameweekId || gameweekId === selectedId || pending) return;
-    const address = `/api/leagues/${hub.league.id}/hub?gameweek=${gameweekId}&view=calendar`;
+  /** `again` richiede anche la giornata già a schermo, per aggiornarla. */
+  async function choose(gameweekId: string, open: string | null = null, again = false) {
+    if (!gameweekId || (gameweekId === selectedId && !again) || pending) return;
     // Una giornata già vista (o quella arrivata con la pagina) compare subito e intanto si aggiorna.
-    const kept = recall<CalendarWeek>(address);
+    const kept = recall<CalendarWeek>(weekAddress(hub.league.id, gameweekId));
     const shown = Boolean(kept) || gameweekId === hub.selectedGameweekId;
     asking.current = gameweekId;
     setError(null);
@@ -254,12 +251,9 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
       setPending(true);
     }
     try {
-      const response = await fetch(address);
-      const body = await response.json() as { calendar?: CalendarWeek; error?: string };
-      if (!response.ok || !body.calendar) throw new Error(body.error ?? "Giornata non disponibile.");
-      remember(address, body.calendar);
+      const calendar = await fetchWeek(hub.league.id, gameweekId);
       if (asking.current !== gameweekId) return;
-      setWeek(body.calendar);
+      setWeek(calendar);
       if (!shown) {
         setVisible(PAGE);
         setOpenId(open);
@@ -274,14 +268,14 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup }: {
     }
   }
 
-  // Arrivando da un link con una giornata (per esempio dai pallini della Home), apre quella giornata una volta sola.
+  // La giornata di apertura (o quella di un link, per esempio dai pallini della Home) si chiede una volta sola.
   useEffect(() => {
     const target = requested.current;
     requested.current = null;
     if (arrival) onArrived();
     // Chi arriva per vedere la propria formazione parte dal suo riquadro, in cima.
     if (target?.openId) window.scrollTo(0, 0);
-    if (target?.elsewhere) void choose(target.id, target.openId);
+    if (target?.elsewhere && target.id && !preview) void choose(target.id, target.openId, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

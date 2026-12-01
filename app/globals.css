@@ -1838,45 +1838,25 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   scrollbar-color: var(--line) transparent;
 }
 .standings.board {
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   margin-top: 0;
 }
 .standings.board th, .standings.board td {
   white-space: nowrap;
-  padding: 10px 12px;
+  padding: 10px 8px;
   background: var(--surface);
 }
 .standings.board th:not(.pin),
 .standings.board td:not(.pin) { text-align: right; font-family: var(--font-mono), ui-monospace, monospace; }
-.standings.board .pin {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  width: 44px;
-  min-width: 44px;
-  text-align: left;
-}
-.standings.board .pin-team {
-  left: 44px;
-  z-index: 2;
-  width: 148px;
-  min-width: 148px;
-  max-width: 168px;
-  text-align: left;
-  box-shadow: 1px 0 0 var(--line);
-}
+.standings.board .pin { width: 28px; text-align: left; }
+/* La squadra prende lo spazio che resta e i nomi lunghi vanno a capo. */
+.standings.board .pin-team { width: 100%; white-space: normal; }
 .standings.board .pin-team strong,
-.standings.board .pin-team span {
-  display: block;
-  max-width: 148px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.standings.board .pin-team span { display: block; overflow-wrap: anywhere; }
 .standings.board .pin-team span { color: var(--muted); font-family: var(--font-sans), sans-serif; font-size: var(--fs-xs); }
+.standings.board .pin-team .board-entry { color: var(--accent); }
 .standings.board .board-pt { color: var(--text); font-weight: 600; }
 .standings.board tbody tr:hover td { background: var(--surface-2); }
 /* La mia squadra: riquadro in alto e riga evidenziata, senza barra laterale */
@@ -1909,7 +1889,6 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .set-section[open] > summary i { transform: rotate(90deg); }
 .set-body { min-width: 0; padding: 4px 16px 16px; }
 .set-note { margin: 0; text-align: center; }
-.board-more { display: none; }
 .board-tools { display: grid; gap: 8px; }
 .board-tools input { width: 100%; }
 .info-tip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
@@ -2452,16 +2431,7 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   .badge-logo, .badge-file { grid-column: 1 / -1; }
   .cal-lineup, .cal-note { padding-left: 0; }
   table.standings.board { display: table; overflow: visible; }
-  .board-scroll { display: block; max-width: 100%; }
-  /* Classifica sul telefono: le colonne principali stanno tutte nello schermo, i nomi vanno a capo. */
-  table.standings.board:not([data-all]) { width: 100%; }
-  .standings.board:not([data-all]) [data-extra] { display: none; }
-  .standings.board:not([data-all]) th, .standings.board:not([data-all]) td { padding-left: 8px; padding-right: 8px; }
-  .standings.board:not([data-all]) .pin { position: static; width: 28px; min-width: 28px; }
-  .standings.board:not([data-all]) .pin-team { width: auto; min-width: 0; max-width: none; }
-  .standings.board:not([data-all]) .pin-team strong,
-  .standings.board:not([data-all]) .pin-team span { max-width: none; white-space: normal; overflow-wrap: anywhere; }
-  .board-more { display: inline-flex; margin-top: 8px; }
+  .board-scroll { display: block; }
 }
 
 

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { formatNumber } from "@/lib/format-points";
 import { newH2hCalendar } from "@/lib/h2h";
 import { defaultPhases } from "@/lib/league-rules";
-import { firstCountedMatchday, leagueTabWanted, needsLeagueTitle, roundNote } from "@/lib/screen-notes";
+import { entryNote, firstCountedMatchday, leagueTabWanted, needsLeagueTitle, resultsGameweek, roundNote } from "@/lib/screen-notes";
 
 function read(file: string) {
   return readFileSync(path.join(process.cwd(), file), "utf8");
@@ -36,6 +36,19 @@ export function runScreenNoteChecks() {
     return wanted !== null && needsLeagueTitle(wanted).includes("dentro una lega");
   }));
   check("Un valore inventato nell'indirizzo non mostra niente", leagueTabWanted("toString") === null && leagueTabWanted("altro") === null && leagueTabWanted(undefined) === null && leagueTabWanted(["formazione"]) === null);
+
+  const weeks = [12, 13, 14, 15].map((number) => ({ id: `g${number}`, number, locked: number <= 13 }));
+  const opening = (phase: "countdown" | "live" | "none", focus: string | null, list = weeks) => resultsGameweek(list, { phase, focusGameweekId: focus });
+  check("Tra una giornata e l'altra i Risultati aprono quella appena giocata", opening("countdown", "g14") === "g13");
+  check("A giornata in corso aprono quella in corso", opening("live", "g14") === "g14");
+  check("A campionato finito aprono l'ultima", opening("none", null) === "g13");
+  check("Prima di giocare non c'è una giornata da preferire", opening("countdown", "g12", weeks.map((week) => ({ ...week, locked: false }))) === null);
+  check("Un anticipo di una giornata futura non conta come giocata", opening("countdown", "g14", weeks.map((week) => ({ ...week, locked: week.number !== 14 }))) === "g13");
+  check("L'elenco in disordine non cambia la scelta", opening("countdown", "g14", [...weeks].reverse()) === "g13");
+
+  check("Chi è entrato in media: giornata e punti", entryNote({ entryMatchday: 14, entryPoints: 245.5, skipped: 3 }) === "Entrato in media alla G14 con 245,5 punti");
+  check("Chi c'è dall'inizio non ha note", entryNote({ entryMatchday: null, entryPoints: 0, skipped: 0 }) === null);
+  check("Senza la giornata restano i punti", entryNote({ entryMatchday: null, entryPoints: 60, skipped: 1 }) === "Entrato in media con 60 punti");
 
   const choice = read("app/globals.css").split("\n").find((line) => line.startsWith(".player.player-choice {")) ?? "";
   check("Le schede dei calciatori hanno il bordo dell'app, non quello del browser", /border:\s*1px solid var\(--line\)/.test(choice), choice.trim());

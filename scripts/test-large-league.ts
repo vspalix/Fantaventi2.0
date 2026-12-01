@@ -154,7 +154,7 @@ export async function runLargeLeagueChecks() {
     await attempt("Stagione intera: media di chi entra in corsa", async () => {
       const { rows } = await standings(LONG);
       const late = rows.find((row) => row.fantasyTeamId === teamId(LONG, 29));
-      return late && late.played === 19 && late.skipped === 19 && late.entryPoints === round2(lateAverage * 19) && late.points === lateTotal
+      return late && late.played === 19 && late.skipped === 19 && late.entryMatchday === 20 && late.entryPoints === round2(lateAverage * 19) && late.points === lateTotal
         ? "" : `${late?.points} (attesi ${lateTotal}), ${late?.played} giocate, ${late?.skipped} saltate`;
     });
 

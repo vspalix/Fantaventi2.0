@@ -55,9 +55,9 @@ function eventsOf(player: AuditPlayer) {
   });
 }
 
-function Row({ player, counts, replaced = false }: { player: AuditPlayer; counts: boolean; replaced?: boolean }) {
+function Row({ player, counts, replaced = false, hole }: { player: AuditPlayer; counts: boolean; replaced?: boolean; hole?: number }) {
   return (
-    <li className="td-row" data-counts={counts}>
+    <li className="td-row" data-counts={counts} data-empty={hole !== undefined || undefined}>
       <span className="td-role" data-role={player.role}>{ROLE[player.role]}</span>
       <span className="td-who">
         <strong>{player.name}</strong>
@@ -86,7 +86,7 @@ function Row({ player, counts, replaced = false }: { player: AuditPlayer; counts
         })}
       </span>
       <span className="td-vote">{number(player.baseVote)}</span>
-      <span className="td-fanta">{counts ? number(player.fantavoto, "–") : "–"}</span>
+      <span className="td-fanta">{hole !== undefined ? number(hole) : counts ? number(player.fantavoto, "–") : "–"}</span>
     </li>
   );
 }
@@ -108,11 +108,13 @@ function Sum({ name, note, value, plain = false }: { name: string; note?: string
  * con voto e fantavoto, poi la panchina e in fondo il riepilogo che porta al totale.
  */
 export function TeamDetail({ audit }: { audit: ScoreAudit }) {
+  // Il titolare senza voto che nessuno sostituisce resta al suo posto, con S.V. e la riserva d'ufficio.
+  const holeIds = new Set(audit.substitutions.filter((step) => !step.entrantId).map((step) => step.starterId));
   const field = audit.players
-    .filter((player) => player.source !== "bench")
+    .filter((player) => player.source !== "bench" || holeIds.has(player.playerId))
     .sort((left, right) => ROLE_ORDER[left.role] - ROLE_ORDER[right.role] || left.slotOrder - right.slotOrder);
   const out = audit.players
-    .filter((player) => player.source === "bench")
+    .filter((player) => player.source === "bench" && !holeIds.has(player.playerId))
     .sort((left, right) => (left.slotKind === right.slotKind ? left.slotOrder - right.slotOrder : left.slotKind === "starter" ? -1 : 1));
   const { captain, defense, fairPlay, reserve } = audit.modifiers;
   const { sum } = audit;
@@ -120,7 +122,8 @@ export function TeamDetail({ audit }: { audit: ScoreAudit }) {
   const swaps = audit.substitutions.filter((step) => step.entrantName);
   const replacedIds = new Set(swaps.map((step) => step.starterId));
   const holes = reserve.unfilled + reserve.shortfall;
-  const holeNames = audit.substitutions.filter((step) => !step.entrantId).map((step) => step.starterName);
+  // Gli slot vuoti già mostrati con il loro calciatore non si ripetono in fondo.
+  const anonymousHoles = Math.max(0, holes - holeIds.size);
 
   // La legenda spiega solo le icone che si vedono davvero, con quanto vale ciascuna.
   const legend = new Map<ScoreIconKind, string>();
@@ -138,14 +141,11 @@ export function TeamDetail({ audit }: { audit: ScoreAudit }) {
         <span title="Fantavoto">FV</span>
       </div>
       <ul className="td-list">
-        {field.map((player) => <Row key={player.playerId} player={player} counts />)}
-        {Array.from({ length: holes }, (_, index) => (
+        {field.map((player) => <Row key={player.playerId} player={player} counts hole={holeIds.has(player.playerId) ? reserve.unit : undefined} />)}
+        {Array.from({ length: anonymousHoles }, (_, index) => (
           <li className="td-row td-hole" key={`vuoto-${index}`}>
             <span className="td-role"><ScoreIcon kind="empty" /></span>
-            <span className="td-who">
-              <strong>Posto vuoto</strong>
-              {holeNames[index] ? <small>{holeNames[index]} senza voto</small> : null}
-            </span>
+            <span className="td-who"><strong>Posto vuoto</strong></span>
             <span className="td-vote" />
             <span className="td-fanta">{number(reserve.unit)}</span>
           </li>

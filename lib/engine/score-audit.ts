@@ -262,7 +262,8 @@ export function explainScore(input: {
       lines: [{ label: "In panchina, fuori dal totale", count: 1, unit: 0, points: 0 }, ...eventLines(stat, role, definition, isPolitical(stat, definition))],
       malusFactor: 1,
       fantavoto: null,
-      captain: false,
+      // Un titolare rimasto fuori senza voto conserva la fascia, così si vede chi era il capitano.
+      captain: Boolean(slot.isCaptain),
       vice: Boolean(slot.isVice),
       held: Boolean(stat?.postponed) && stat?.voto == null,
       source: "bench",

@@ -223,6 +223,8 @@ export function explainScore(input: {
     const index = slots.findIndex((item) => item.playerId === playerId);
     return { slotKind: "starter" as const, slotOrder: index < 0 ? 0 : index };
   };
+  // Senza un capitano con voto la «C» resta sul capitano scelto: si vede chi era.
+  const noCaptain = !score.players.some((player) => player.isEffectiveCaptain);
   const players: AuditPlayer[] = played.xi.map((slot) => {
     const scored = byPlayed.get(slot.playerId);
     const stat = stats.get(slot.playerId);
@@ -239,7 +241,7 @@ export function explainScore(input: {
       lines,
       malusFactor: scored?.malusFactor ?? 1,
       fantavoto: scored?.playerPoints ?? null,
-      captain: Boolean(scored?.isEffectiveCaptain),
+      captain: Boolean(scored?.isEffectiveCaptain) || (noCaptain && Boolean(slot.isCaptain)),
       vice: slot.isVice && !scored?.isEffectiveCaptain,
       held: Boolean(stat?.postponed) && stat?.voto == null,
       source: replacedId ? "substitute" : "starter",
@@ -262,7 +264,7 @@ export function explainScore(input: {
       lines: [{ label: "In panchina, fuori dal totale", count: 1, unit: 0, points: 0 }, ...eventLines(stat, role, definition, isPolitical(stat, definition))],
       malusFactor: 1,
       fantavoto: null,
-      captain: false,
+      captain: noCaptain && Boolean(slot.isCaptain),
       vice: Boolean(slot.isVice),
       held: Boolean(stat?.postponed) && stat?.voto == null,
       source: "bench",

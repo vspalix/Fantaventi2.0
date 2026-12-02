@@ -400,6 +400,28 @@ export function runRulesCoverage() {
   add("Il vice che fa da capitano mostra solo la C", marksOf(null, "official") === "C:m2", marksOf(null, "official"));
   add("In diretta si vedono capitano e vice scelti", marksOf(6, "provisional") === "C:m1,V:m2", marksOf(6, "provisional"));
   add("In diretta, capitano senza voto: la C passa al vice", marksOf(null, "provisional") === "C:m2", marksOf(null, "provisional"));
+  const noVotes = (without: string[]) => {
+    const explained = explainScore({
+      fantasyTeamId: "rosa",
+      teamName: "Rosa",
+      gameweekNumber: 13,
+      slots: SHAPE.map(([id, role]) => ({ playerId: id, role, isCaptain: id === "m1", isVice: id === "m2" })),
+      stats: new Map(SHAPE.map(([id, role]) => [id, row(id, role, without.includes(id) ? { voto: null } : {})])),
+      definition: RULES,
+      names: new Map(),
+      mode: "official",
+      matchFinished: new Set(),
+      ranking: "sum",
+      totals: [],
+      storedTotal: null,
+    });
+    return explained.players
+      .flatMap((item) => [item.captain ? `C:${item.playerId}` : "", item.vice ? `V:${item.playerId}` : ""])
+      .filter(Boolean)
+      .sort()
+      .join(",");
+  };
+  add("Capitano e vice senza voto: si vede comunque chi erano", noVotes(["m1", "m2"]) === "C:m1,V:m2", noVotes(["m1", "m2"]));
   const carded = (captain: Partial<PlayerStat> | null) => {
     const stats = new Map(SHAPE.map(([id, role]) => [id, row(id, role, id === "m2" ? { yellowCards: 1 } : {})]));
     if (captain) stats.set("m1", row("m1", "MID", captain)); else stats.delete("m1");

@@ -11,6 +11,8 @@ export type BroadcastInput = {
   email: boolean;
   testUserId: string | null;
   testEmail: string | null;
+  /** Persone scelte una per una: se ci sono, la lega non conta. */
+  userIds?: string[] | null;
 };
 
 function httpError(message: string, status: number) {
@@ -97,7 +99,9 @@ export async function sendBroadcast(input: BroadcastInput) {
   }
   const people = input.testUserId
     ? [{ id: input.testUserId, email: input.testEmail ?? "" }]
-    : await recipientIds(input.leagueId);
+    : input.userIds
+      ? (await recipientIds(null)).filter((person) => input.userIds!.includes(person.id))
+      : await recipientIds(input.leagueId);
   const admin = createAdminSupabase();
   let inbox = 0;
   let mailed = 0;

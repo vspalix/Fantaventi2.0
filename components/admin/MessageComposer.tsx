@@ -7,12 +7,15 @@ import {
   messageLimits,
   reachText,
   resultText,
+  selectedAudience,
   type Audience,
   type MessageChannels,
+  type RecipientList,
   type SendResult,
 } from "@/lib/admin-messages";
 import { readableError } from "@/lib/feedback";
 import { pushToast } from "@/lib/toast";
+import { RecipientPicker } from "./RecipientPicker";
 
 export type MessageSetup = {
   audience: Audience | null;
@@ -29,7 +32,10 @@ const CHANNELS: { id: keyof MessageChannels; label: string }[] = [
 
 /** Scrivi una volta, scegli a chi e dove: notifica, campanella ed email partono insieme. */
 export function MessageComposer({ setup }: { setup: MessageSetup }) {
-  const [scope, setScope] = useState<"all" | "league">("all");
+  const [scope, setScope] = useState<"all" | "league" | "pick">("all");
+  const [list, setList] = useState<RecipientList | null>(null);
+  const [listFailed, setListFailed] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [leagueId, setLeagueId] = useState(setup.leagues[0]?.id ?? "");
   const [channels, setChannels] = useState<MessageChannels>({ push: setup.pushReady, inbox: true, email: false });
   const [title, setTitle] = useState("");
@@ -53,18 +59,45 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       cancelled = true;
     };
   }, [target]);
-  const audience = !target ? setup.audience : fetched.key === target ? fetched.audience : null;
+  // L'elenco delle persone si legge solo se serve.
+  const wantsList = scope === "pick" && !list;
+  useEffect(() => {
+    if (!wantsList) return;
+    let cancelled = false;
+    setListFailed(false);
+    void fetch("/api/admin/messages?persone=1")
+      .then(async (response) => (response.ok ? ((await response.json()) as RecipientList) : null))
+      .catch(() => null)
+      .then((found) => {
+        if (cancelled) return;
+        if (found) setList(found);
+        else setListFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsList]);
+
+  const audience = scope === "pick"
+    ? list ? selectedAudience(list.people, selected) : null
+    : !target ? setup.audience : fetched.key === target ? fetched.audience : null;
+  const userIds = scope === "pick" ? [...selected] : null;
 
   const limits = messageLimits(channels);
-  const issue = messageIssue({ title, message, channels });
+  const issue = messageIssue({ title, message, channels, userIds });
   const league = setup.leagues.find((item) => item.id === leagueId);
-  const ready = !issue && (scope === "all" || Boolean(league));
+  const ready = !issue && (scope !== "league" || Boolean(league));
+  // Per la prova a sé non serve aver già spuntato qualcuno.
+  const testReady = !messageIssue({ title, message, channels }) && (scope !== "league" || Boolean(league));
 
   async function send(test: boolean) {
-    if (flight.current || !ready) return;
+    if (flight.current || !(test ? testReady : ready)) return;
     flight.current = true;
     try {
-      const whom = scope === "league" ? `a «${league?.name}»` : "a tutti";
+      const names = list?.people.filter((person) => selected.has(person.id)).map((person) => person.name) ?? [];
+      const whom = scope === "league" ? `a «${league?.name}»`
+        : scope === "pick" ? `a ${names.slice(0, 8).join(", ")}${names.length > 8 ? ` e altri ${names.length - 8}` : ""}`
+        : "a tutti";
       const reach = audience ? `\n${reachText(channels, audience)}.` : "";
       if (!test && !window.confirm(`Inviare «${title.trim()}» ${whom}?${reach}\nNon si può annullare.`)) return;
       setPending(test ? "test" : "send");
@@ -72,7 +105,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       const response = await fetch("/api/admin/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, message, channels, leagueId: scope === "league" ? leagueId : null, test, confirm: !test }),
+        body: JSON.stringify({ title, message, channels, leagueId: scope === "league" ? leagueId : null, userIds: test ? null : userIds, test, confirm: !test }),
       });
       const body = (await response.json().catch(() => ({}))) as SendResult & { error?: string };
       if (!response.ok) throw new Error(body.error ?? "Invio non riuscito.");
@@ -83,6 +116,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       if (!test) {
         setTitle("");
         setMessage("");
+        setSelected(new Set());
       }
     } catch (reason) {
       const text = readableError(reason, "Invio non riuscito.");
@@ -101,6 +135,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       <div className="gd-choice" role="group" aria-label="A chi">
         <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>A tutti</button>
         <button type="button" aria-pressed={scope === "league"} disabled={setup.leagues.length === 0} onClick={() => setScope("league")}>A una lega</button>
+        <button type="button" aria-pressed={scope === "pick"} onClick={() => setScope("pick")}>Scelgo io</button>
       </div>
       {scope === "league" ? (
         <label className="gd-select">
@@ -109,6 +144,12 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
             {setup.leagues.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
+      ) : null}
+
+      {scope === "pick" ? (
+        list
+          ? <RecipientPicker list={list} selected={selected} onChange={(next) => { setSelected(next); setNotice(null); }} />
+          : <p className="db-note" role="status">{listFailed ? "Elenco non disponibile. Ricarica la pagina." : "Carico le persone…"}</p>
       ) : null}
 
       <div className="adm-channels" role="group" aria-label="Dove arriva">
@@ -126,7 +167,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
         ))}
       </div>
       <p className="db-note" aria-live="polite">
-        {audience ? reachText(channels, audience) || "Nessun canale scelto" : "Conto i destinatari…"}
+        {audience ? reachText(channels, audience) || "Nessun canale scelto" : scope === "pick" ? "" : "Conto i destinatari…"}
       </p>
 
       <label className="adm-field">
@@ -141,7 +182,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       {notice ? <p className="gd-message" data-tone={notice.tone} role={notice.tone === "bad" ? "alert" : "status"}>{notice.text}</p> : null}
       {issue && (title || message) ? <p className="db-note">{issue}</p> : null}
       <div className="gd-actions">
-        <button className="sa-btn sa-btn-line" type="button" disabled={!ready || pending !== null} aria-busy={pending === "test"} onClick={() => void send(true)}>
+        <button className="sa-btn sa-btn-line" type="button" disabled={!testReady || pending !== null} aria-busy={pending === "test"} onClick={() => void send(true)}>
           <BusyLabel pending={pending === "test"} idle="Prova a me" busy="Invio…" />
         </button>
         <button className="sa-btn sa-btn-gold" type="button" disabled={!ready || pending !== null} aria-busy={pending === "send"} onClick={() => void send(false)}>

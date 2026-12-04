@@ -3490,3 +3490,18 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
   .head-tools .menu-pill { width: 42px; height: 42px; }
   .head-tools .head-games { max-width: 66px; padding: 0 5px; }
 }
+
+/* Messaggi: «Scelgo io» */
+.adm-pick { display: grid; gap: 10px; min-width: 0; }
+.adm-pick-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm-pick-groups button { min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: var(--fs-sm); }
+.adm-pick-groups button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.adm-pick-list { display: grid; align-content: start; max-height: 320px; margin: 0; padding: 0 8px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; list-style: none; }
+.adm-pick-list li + li { border-top: 1px solid var(--line); }
+.adm-pick-list label { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+.adm-pick-list input { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }
+.adm-pick-list span { flex: 1; display: grid; min-width: 0; }
+.adm-pick-list strong, .adm-pick-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-pick-list small { color: var(--muted); font-size: var(--fs-xs); }
+.adm-pick-list em { flex: none; color: var(--muted); font-size: var(--fs-xs); font-style: normal; }
+.adm-pick-list em[data-on="true"] { color: var(--ok); }

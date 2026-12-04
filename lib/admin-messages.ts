@@ -20,6 +20,8 @@ export type MessageDraft = {
   message: string;
   /** null = tutti gli utenti. */
   leagueId: string | null;
+  /** Le persone spuntate in «Scelgo io»; null = non si è scelto per persona. */
+  userIds: string[] | null;
   channels: MessageChannels;
 };
 
@@ -35,14 +37,41 @@ export type SendResult = {
   pushFailed: boolean;
 };
 
+export type Recipient = { id: string; name: string; email: string; devices: number; leagueIds: string[]; survivor: boolean };
+export type RecipientList = { people: Recipient[]; leagues: { id: string; name: string }[] };
+
+export function matchingRecipients(people: readonly Recipient[], search: string) {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return [...people];
+  return people.filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(needle));
+}
+
+/** Il tasto di un gruppo: spunta tutti, oppure li toglie se erano già tutti spuntati. */
+export function toggleGroup(selected: ReadonlySet<string>, ids: readonly string[]) {
+  const next = new Set(selected);
+  const all = ids.every((id) => next.has(id));
+  for (const id of ids) {
+    if (all) next.delete(id);
+    else next.add(id);
+  }
+  return next;
+}
+
+export function selectedAudience(people: readonly Recipient[], selected: ReadonlySet<string>): Audience {
+  const chosen = people.filter((person) => selected.has(person.id));
+  return { people: chosen.length, devices: chosen.reduce((sum, person) => sum + person.devices, 0) };
+}
+
 /** La notifica sul telefono ha poco spazio: con quel canale i testi sono più corti. */
 export function messageLimits(channels: Pick<MessageChannels, "push">) {
   return channels.push ? { title: 60, message: 200 } : { title: 120, message: 4000 };
 }
 
 /** Perché il messaggio non si può inviare, oppure `null`. */
-export function messageIssue(draft: Pick<MessageDraft, "title" | "message" | "channels">) {
+export function messageIssue(draft: Pick<MessageDraft, "title" | "message" | "channels"> & { userIds?: string[] | null }) {
   const { channels } = draft;
+  // Una scelta vuota non deve mai diventare «a tutti».
+  if (draft.userIds && draft.userIds.length === 0) return "Spunta almeno una persona.";
   if (!channels.push && !channels.inbox && !channels.email) return "Scegli dove mandarlo.";
   const title = draft.title.trim();
   const message = draft.message.trim();

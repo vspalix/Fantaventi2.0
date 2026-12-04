@@ -1,12 +1,15 @@
 // Area superadmin, «Messaggi»: un solo invio per notifica sul telefono, campanella nell'app ed email.
 // Chi chiama deve aver già controllato che l'utente sia super admin.
 
-import { messageIssue, type Audience, type MessageDraft, type SendResult } from "@/lib/admin-messages";
+import { messageIssue, type Audience, type MessageDraft, type RecipientList, type SendResult } from "@/lib/admin-messages";
 import { completeTemplates, EDITABLE_KINDS } from "@/lib/notification-templates";
 import { FAKE_NOTICE, logFake, realNotificationsAllowed } from "@/lib/outbound";
-import { recipientIds, sendBroadcast } from "@/lib/server/broadcast";
+import { listBroadcastLeagues, recipientIds, sendBroadcast } from "@/lib/server/broadcast";
 import { reportError } from "@/lib/server/error-report";
-import { readAllChunks } from "@/lib/server/read-all";
+import { leagueTeamIds } from "@/lib/server/league-members";
+import { survivorInGame } from "@/lib/server/matchday-notices";
+import { readAllChunks, readAllRows } from "@/lib/server/read-all";
+import { listTournamentRows, loadSnapshot } from "@/lib/server/survivor/store";
 import { sendPushToEveryone, sendPushToUsers, webPushReady } from "@/lib/server/web-push";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -40,6 +43,57 @@ export async function loadAudience(leagueId: string | null): Promise<Audience> {
   return { people: ids.length, devices: devices.error ? 0 : devices.data.length };
 }
 
+/** Chi è in gioco in Survivor; se non si legge, il tasto del gruppo semplicemente non c'è. */
+async function survivorUserIds() {
+  try {
+    const open = (await listTournamentRows()).filter((row) => row.status === "open" && !row.is_test);
+    const snapshots = await Promise.all(open.map((row) => loadSnapshot(row.id)));
+    return new Set(snapshots.flatMap(survivorInGame));
+  } catch (error) {
+    void reportError("Messaggi: giocatori di Survivor", error);
+    return new Set<string>();
+  }
+}
+
+/** L'elenco di «Scelgo io»: gli utenti veri, con notifiche accese e gruppi. */
+export async function loadRecipients(): Promise<RecipientList> {
+  const admin = createAdminSupabase();
+  const [profiles, devices, leagues, teams, survivors] = await Promise.all([
+    readAllRows((from, to) => admin.from("profiles").select("id, email, display_name").order("id").range(from, to)),
+    readAllRows((from, to) => admin.from("push_subscriptions").select("endpoint, user_id").order("endpoint").range(from, to)),
+    listBroadcastLeagues(),
+    readAllRows((from, to) => admin.from("fantasy_teams").select("id, user_id").order("id").range(from, to)),
+    survivorUserIds(),
+  ]);
+  const failed = profiles.error ?? teams.error;
+  if (failed) throw new Error(failed.message);
+  const owner = new Map(teams.data.map((row) => [row.id as string, row.user_id as string]));
+  const memberships = new Map<string, Set<string>>();
+  await Promise.all(leagues.map(async (league) => {
+    for (const teamId of await leagueTeamIds(admin, league.id)) {
+      const userId = owner.get(teamId);
+      if (!userId) continue;
+      if (!memberships.has(userId)) memberships.set(userId, new Set());
+      memberships.get(userId)!.add(league.id);
+    }
+  }));
+  const count = new Map<string, number>();
+  for (const row of devices.error ? [] : devices.data) count.set(row.user_id as string, (count.get(row.user_id as string) ?? 0) + 1);
+  const people = profiles.data
+    // Gli account di prova non sono persone a cui scrivere.
+    .filter((row) => !String(row.email ?? "").endsWith("@fantaventi.test"))
+    .map((row) => ({
+      id: row.id as string,
+      name: String(row.display_name ?? "").trim() || String(row.email ?? "").split("@")[0] || "Senza nome",
+      email: String(row.email ?? ""),
+      devices: count.get(row.id as string) ?? 0,
+      leagueIds: [...(memberships.get(row.id as string) ?? [])],
+      survivor: survivors.has(row.id as string),
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name, "it"));
+  return { people, leagues };
+}
+
 /** I testi degli avvisi che partono da soli durante le partite. */
 export async function loadAutoAlerts() {
   const admin = createAdminSupabase();
@@ -52,11 +106,15 @@ export async function loadAutoAlerts() {
 }
 
 export function parseMessage(input: unknown): MessageDraft & { test: boolean } {
-  const body = (input ?? {}) as { title?: unknown; message?: unknown; leagueId?: unknown; channels?: Record<string, unknown>; test?: unknown; confirm?: unknown };
+  const body = (input ?? {}) as { title?: unknown; message?: unknown; leagueId?: unknown; userIds?: unknown; channels?: Record<string, unknown>; test?: unknown; confirm?: unknown };
   const draft: MessageDraft = {
     title: typeof body.title === "string" ? body.title.trim() : "",
     message: typeof body.message === "string" ? body.message.trim() : "",
     leagueId: typeof body.leagueId === "string" && body.leagueId ? body.leagueId : null,
+    // Qualunque cosa arrivi in userIds resta una scelta per persona: se è vuota o sbagliata si rifiuta.
+    userIds: body.userIds === undefined || body.userIds === null
+      ? null
+      : [...new Set((Array.isArray(body.userIds) ? body.userIds : []).filter((id): id is string => typeof id === "string" && id !== ""))],
     channels: {
       push: body.channels?.push === true,
       inbox: body.channels?.inbox === true,
@@ -71,7 +129,7 @@ export function parseMessage(input: unknown): MessageDraft & { test: boolean } {
 }
 
 export async function sendMessage(input: unknown, self: { id: string; email: string | null }): Promise<SendResult> {
-  const { title, message, channels, test, leagueId } = parseMessage(input);
+  const { title, message, channels, test, leagueId, userIds } = parseMessage(input);
   // Si controlla tutto prima di spedire il primo canale: niente invii a metà per un'impostazione mancante.
   if (!realNotificationsAllowed()) {
     logFake("Messaggio agli utenti", `non inviato. ${title} | ${message}`);
@@ -86,6 +144,7 @@ export async function sendMessage(input: unknown, self: { id: string; email: str
       subject: title,
       message,
       leagueId: test ? null : leagueId,
+      userIds: test ? null : userIds,
       inbox: channels.inbox,
       email: channels.email,
       testUserId: test ? self.id : null,
@@ -100,7 +159,9 @@ export async function sendMessage(input: unknown, self: { id: string; email: str
       const payload = { title, body: message, url: "/leghe" };
       const sent = test
         ? await sendPushToUsers([self.id], payload)
-        : leagueId
+        : userIds
+          ? await sendPushToUsers(userIds, payload)
+          : leagueId
           ? await sendPushToUsers((await recipientIds(leagueId)).map((person) => person.id), payload)
           : await sendPushToEveryone(payload);
       result.push = { sent: sent.sent, skipped: sent.skipped };

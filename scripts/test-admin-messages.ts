@@ -1,7 +1,7 @@
 // Area superadmin, «Messaggi»: regole del messaggio, destinatari e blocco degli invii fuori dal sito.
 // Finto Supabase in memoria: nessun database vero, nessuna rete.
 import { FakeSupabase, type Tables } from "./fake-supabase";
-import { messageIssue, messageTab, reachText, resultText, type MessageChannels } from "../lib/admin-messages";
+import { matchingRecipients, messageIssue, messageTab, reachText, resultText, selectedAudience, toggleGroup, type MessageChannels } from "../lib/admin-messages";
 import { FAKE_NOTICE } from "../lib/outbound";
 
 function seed(): Tables {
@@ -55,6 +55,17 @@ export async function runAdminMessageChecks() {
   check("Invio a metà: si dice di non ripetere tutto", /non sono partite: il resto sì/.test(partial), partial);
   check("Schede: quella sconosciuta porta a «Invia»", messageTab("app") === "app" && messageTab("boh") === "invia" && messageTab(undefined) === "invia");
 
+  const folk = [
+    { id: "a", name: "Anna", email: "anna@posta.test", devices: 2, leagueIds: [], survivor: false },
+    { id: "b", name: "Bruno", email: "b@posta.test", devices: 0, leagueIds: [], survivor: true },
+  ];
+  check("Scelgo io: senza spunte non si invia (e non diventa «a tutti»)", messageIssue({ title: "Ciao", message: "Testo", channels: all, userIds: [] }) === "Spunta almeno una persona.");
+  check("Scelgo io: ricerca per nome o email", matchingRecipients(folk, "ANN").map((item) => item.id).join() === "a" && matchingRecipients(folk, "b@").length === 1);
+  const group = toggleGroup(new Set(["a"]), ["a", "b"]);
+  check("Scelgo io: il gruppo si spunta e poi si toglie", [...group].join() === "a,b" && toggleGroup(group, ["a", "b"]).size === 0);
+  const reached = selectedAudience(folk, new Set(["a", "b"]));
+  check("Scelgo io: conta persone e dispositivi", reached.people === 2 && reached.devices === 2, JSON.stringify(reached));
+
   // --- Con il finto database
   const fake = new FakeSupabase(seed());
   const url = await fake.start();
@@ -84,6 +95,16 @@ export async function runAdminMessageChecks() {
       refused = message(error);
     }
     check("Invio vero: serve la conferma", /Conferma/.test(refused), refused);
+    const chosen = parseMessage({ title: "Ciao", message: "Testo", channels: all, userIds: ["user-anna", "user-anna", 7], confirm: true });
+    check("Scelgo io: arrivano solo le persone spuntate", chosen.userIds?.join() === "user-anna", JSON.stringify(chosen.userIds));
+    let empty = "";
+    try {
+      parseMessage({ title: "Ciao", message: "Testo", channels: all, userIds: "tutti", confirm: true });
+    } catch (error) {
+      empty = message(error);
+    }
+    check("Scelgo io: una scelta illeggibile si rifiuta", /Spunta/.test(empty), empty);
+
     check("Prova a se stessi: senza conferma", parseMessage({ title: "Ciao", message: "Testo", channels: all, test: true }).test);
 
     let blocked = "";

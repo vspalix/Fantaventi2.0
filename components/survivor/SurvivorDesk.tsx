@@ -15,8 +15,8 @@ const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric"
 
 function unpaid(path: PlayerPath) {
   if (path.excluded) return false;
-  // Il percorso regalo non ha quota: restano da pagare solo i suoi rientri.
-  return (path.label !== "Percorso regalo" && !path.paid) || path.rebuys.some((rebuy) => !rebuy.paid);
+  // La vita da referral non ha quota: restano da pagare solo i suoi rientri.
+  return (!path.referral && !path.paid) || path.rebuys.some((rebuy) => !rebuy.paid);
 }
 
 const FILTERS = [
@@ -91,7 +91,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
 
   // Una riga per ogni cifra da incassare: la quota e ogni rientro.
   const due = all.filter((item) => !item.path.excluded).flatMap(({ player, path }) => [
-    ...(path.label !== "Percorso regalo" && !path.paid
+    ...(!path.referral && !path.paid
       ? [{ key: path.id, player, path, what: `${path.label} · quota`, body: { action: "paid", pathId: path.id, paid: true } }]
       : []),
     ...path.rebuys.filter((rebuy) => !rebuy.paid).map((rebuy) => ({
@@ -193,6 +193,19 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
             </button>
             {open === player.id ? (
               <div className="user-panel">
+                {view.tournament.status === "open" && (player.canAddPaid || player.canAddReferral) ? (
+                  <div className="sv-path">
+                    <p><strong>Aggiungi una vita</strong></p>
+                    <div className="user-actions">
+                      {player.canAddPaid ? (
+                        <button type="button" className="primary" disabled={busy} onClick={() => void act({ action: "addLife", playerId: player.id, referral: false }, "Vita aggiunta: da incassare", `Aggiungere a ${player.name} una vita a pagamento?`)}>A pagamento</button>
+                      ) : null}
+                      {player.canAddReferral ? (
+                        <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "addLife", playerId: player.id, referral: true }, "Vita da referral aggiunta", `Aggiungere a ${player.name} una vita da referral, gratis?`)}>Da referral (gratis)</button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
                 {player.paths.map((path) => (
                   <div key={path.id} className="sv-path">
                     <p>
@@ -202,8 +215,20 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                       </span>
                     </p>
 
-                    {path.label !== "Percorso regalo" ? (
+                    {path.referral ? (
+                      <p className="sv-free"><span>Da referral</span><strong>Gratis, già a posto</strong></p>
+                    ) : (
                       <Paid label="Quota" paid={path.paid} disabled={busy} onToggle={() => void act({ action: "paid", pathId: path.id, paid: !path.paid }, path.paid ? "Segnato da pagare" : "Segnato pagato")} />
+                    )}
+                    {path.canBeReferral ? (
+                      <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "setReferral", pathId: path.id, referral: true }, "Segnata da referral", `La vita «${path.label}» di ${player.name} viene da un referral? Non andrà più nei pagamenti.`)}>
+                        Viene da un referral
+                      </button>
+                    ) : null}
+                    {path.canBePaid ? (
+                      <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "setReferral", pathId: path.id, referral: false }, "Segnata a pagamento", `La vita «${path.label}» di ${player.name} diventa a pagamento e va incassata?`)}>
+                        Non è un referral: va pagata
+                      </button>
                     ) : null}
                     {path.rebuys.map((rebuy) => (
                       <Paid key={rebuy.id} label={`Rientro dal turno ${rebuy.eliminatedTurn}`} paid={rebuy.paid} disabled={busy} onToggle={() => void act({ action: "rebuyPaid", rebuyId: rebuy.id, paid: !rebuy.paid }, rebuy.paid ? "Segnato da pagare" : "Segnato pagato")} />

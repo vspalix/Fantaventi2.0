@@ -134,7 +134,7 @@ function roundBoard(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn:
       playerId: player.id,
       name: player.name,
       mine: userId !== null && player.userId === userId,
-      label: pathLabel(path.slot),
+      label: pathLabel(path, snapshot.paths),
       clubId: found.clubId,
       state: found.state,
     });

@@ -32,6 +32,8 @@ export type AdminAction = {
   prizeText?: string;
   startMatchday?: number | null;
   pathId?: string;
+  playerId?: string;
+  referral?: boolean;
   clubId?: string;
   rebuyId?: string;
   matchId?: string;
@@ -67,6 +69,8 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
   else if (input.action === "rebuyPaid") await service.setRebuyPaid(actorId, id, input.rebuyId ?? "", input.paid === true);
   else if (input.action === "exclude") await service.setExcluded(actorId, id, pathId, input.excluded === true);
   else if (input.action === "rebuy") await service.addRebuy(actorId, id, pathId);
+  else if (input.action === "addLife") await service.adminAddPath(actorId, id, input.playerId ?? "", input.referral === true);
+  else if (input.action === "setReferral") await service.setReferral(actorId, id, pathId, input.referral === true);
   else if (input.action === "pick") await service.adminPick(actorId, id, pathId, input.clubId ?? "");
   else if (input.action === "advance") await service.advance(id);
   else if (input.action === "reopen") await service.reopenLastTurn(actorId, id);

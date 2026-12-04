@@ -165,9 +165,31 @@ async function main() {
   await service.enterTournament("carla", test, NOW);
   snap = await loadSnapshot(test);
   check("Prova: cinque finti e un vero, un turno di dieci partite", [snap.players.length, snap.turns.length, snap.turns[0].matches.length], [6, 1, 10]);
+  // L'admin dà una vita in più: da referral è la seconda, gratis, e lo vedono tutti e due.
+  const lives = async () => playerView(await loadSnapshot(test), "carla", NOW).paths.map((path) => path.label);
+  const carla = (await loadSnapshot(test)).players.find((player) => player.userId === "carla")!;
+  await service.adminAddPath("admin", test, carla.id, true, NOW);
+  const row = adminView(await loadSnapshot(test), NOW).players.find((player) => player.id === carla.id)!;
+  check("Vita da referral: seconda e già a posto", [await lives(), row.paths.map((path) => [path.referral, path.paid]), row.canAddReferral], [["Percorso 1", "Percorso 2 · referral"], [[false, false], [true, true]], false]);
+  await refused("Un solo referral per giocatore", () => service.adminAddPath("admin", test, carla.id, true, NOW));
+  await service.adminAddPath("admin", test, carla.id, false, NOW);
+  check("La terza vita a pagamento", await lives(), ["Percorso 1", "Percorso 2", "Percorso 3 · referral"]);
+  await refused("Non esiste una quarta vita", () => service.adminAddPath("admin", test, carla.id, false, NOW));
+  const other = (await loadSnapshot(test)).players.find((player) => player.id !== carla.id)!;
+  await service.adminAddPath("admin", test, other.id, false, NOW);
+  const second = (await loadSnapshot(test)).paths.find((path) => path.playerId === other.id && path.slot === 2)!;
+  await service.setReferral("admin", test, second.id, true, NOW);
+  const moved = (await loadSnapshot(test)).paths.find((path) => path.id === second.id)!;
+  check("Il secondo percorso si segna come referral", [moved.slot, moved.paid], [3, true]);
+  await service.setReferral("admin", test, second.id, false, NOW);
+  const back = (await loadSnapshot(test)).paths.find((path) => path.id === second.id)!;
+  check("E si può tornare indietro", [back.slot, back.paid], [2, false]);
+  fake.tables.survivor_paths = fake.tables.survivor_paths.filter((path) => path.id !== second.id && !(path.player_id === carla.id && path.slot !== 1));
+
   await service.randomPicks(test, false, NOW);
   check("Prova: tutti hanno una scelta", (await loadSnapshot(test)).picks.length, 6);
   await service.closeTestTurn(test, NOW);
+  await refused("A turno chiuso non si aggiungono vite", () => service.adminAddPath("admin", test, carla.id, false, NOW + 1));
   await refused("Prova: a turno chiuso non si aggiungono finti", () => service.addFakePlayers(test, 1, NOW + 1));
   await service.randomResults(test);
   await service.advance(test, NOW + 1);

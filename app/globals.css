@@ -3413,6 +3413,8 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-todo small { color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .sv-todo button { min-height: 40px; padding: 6px 16px; }
 .sv-names { overflow-wrap: anywhere; }
+.sv-path p.sv-free { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--ok-line); background: var(--ok-soft); color: var(--text); }
+.sv-free strong { color: var(--ok); }
 .sv-paid { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 46px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--danger-line); background: var(--danger-soft); color: var(--text); }
 .sv-paid strong { color: var(--danger); }
 .sv-paid[aria-pressed="true"] { border-color: var(--ok-line); background: var(--ok-soft); }

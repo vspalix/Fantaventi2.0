@@ -63,8 +63,9 @@ function pathRow(playerId: string, slot: number, now: number) {
     origin: slot === REFERRAL_SLOT ? "referral" : "paid",
     status: "alive",
     eliminated_turn: null,
-    paid: false,
-    paid_at: null,
+    // La vita da referral è gratis: nasce già a posto.
+    paid: slot === REFERRAL_SLOT,
+    paid_at: slot === REFERRAL_SLOT ? iso(now) : null,
     excluded_at: null,
     created_at: iso(now),
   };
@@ -436,6 +437,34 @@ export async function setRebuyPaid(actorId: string, tournamentId: string, rebuyI
   const db = createAdminSupabase();
   must(await db.from("survivor_rebuys").update({ paid, paid_at: paid ? iso(Date.now()) : null }).eq("id", rebuyId));
   await logEvent(tournamentId, "rebuy.paid", actorId, rebuy.pathId, { paid });
+}
+
+/** L'admin dà una vita in più: a pagamento, oppure da referral (gratis). */
+export async function adminAddPath(actorId: string, tournamentId: string, playerId: string, referral: boolean, now = Date.now()) {
+  const snapshot = await loadSnapshot(tournamentId);
+  if (snapshot.tournament.status !== "open") throw fail("Il torneo non è in corso.");
+  if (!snapshot.players.some((player) => player.id === playerId)) throw fail("Giocatore non trovato.", 404);
+  const turn = currentTurn(snapshot);
+  // Entrando a turno chiuso risulterebbe senza scelta, quindi subito eliminata.
+  if (turn && turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse: aggiungi la vita dopo il calcolo.");
+  const slots = snapshot.paths.filter((path) => path.playerId === playerId).map((path) => path.slot);
+  const slot = referral ? (slots.includes(REFERRAL_SLOT) ? null : REFERRAL_SLOT) : nextPaidSlot(slots);
+  if (slot === null) throw fail(referral ? "Ha già la vita da referral." : "Ha già due percorsi a pagamento.");
+  await addPath(playerId, slot, now);
+  await logEvent(tournamentId, "path.admin", actorId, null, { playerId, referral });
+}
+
+/** Sposta una vita tra «a pagamento» e «referral»: scelte e storia restano. */
+export async function setReferral(actorId: string, tournamentId: string, pathId: string, referral: boolean, now = Date.now()) {
+  const { snapshot, path } = await ownPath(tournamentId, pathId);
+  const slots = snapshot.paths.filter((item) => item.playerId === path.playerId).map((item) => item.slot);
+  const slot = referral
+    ? (path.slot === 2 && !slots.includes(REFERRAL_SLOT) ? REFERRAL_SLOT : null)
+    : (path.slot === REFERRAL_SLOT ? nextPaidSlot(slots) : null);
+  if (slot === null) throw fail("Questa vita non si può spostare.");
+  const db = createAdminSupabase();
+  must(await db.from("survivor_paths").update({ slot, origin: referral ? "referral" : "paid", paid: referral, paid_at: referral ? iso(now) : null }).eq("id", pathId));
+  await logEvent(tournamentId, "path.referral", actorId, pathId, { referral });
 }
 
 // ---------- Solo tornei di prova ----------

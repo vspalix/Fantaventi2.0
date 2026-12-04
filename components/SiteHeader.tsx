@@ -175,6 +175,18 @@ export function SiteHeader({
   /** Con «Altro» aperto si accende solo lui. */
   const on = open === "more" ? "altro" : lit;
 
+  // La scelta del gioco e FantaSurvivor non hanno i menu di FantaVenti.
+  if (email && (pathname === "/giochi" || pathname.startsWith("/survivor"))) {
+    return (
+      <header className="site-header">
+        <div className="shell dash-shell">
+          <span className="league-current">{pathname === "/giochi" ? "I tuoi giochi" : "FantaSurvivor"}</span>
+          {pathname === "/giochi" ? <span /> : <Link className="ghost" href="/giochi">Scegli il gioco</Link>}
+        </div>
+      </header>
+    );
+  }
+
   return (
     <>
     <header className="site-header" ref={bar}>
@@ -230,6 +242,7 @@ export function SiteHeader({
           <Link href="/calendario" onClick={closeMenus}>Calendario Serie A</Link>
           <Link href="/albo" onClick={closeMenus}>Albo d&apos;oro</Link>
           <Link href="/account" onClick={closeMenus}>Account</Link>
+          <Link href="/giochi" onClick={closeMenus}>Scegli il gioco</Link>
           {seasons.length > 1 ? (
             <label>
               Stagione

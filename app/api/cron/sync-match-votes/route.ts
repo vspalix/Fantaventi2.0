@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/server/session";
 import { runLineupReminderSafely } from "@/lib/server/lineup-reminder";
 import { refreshSavedStandingsSafely } from "@/lib/server/saved-standings";
 import { freezeStartedCupsSafely } from "@/lib/server/cup-freeze";
+import { advanceSurvivorSafely } from "@/lib/server/survivor/jobs";
 import { alertVoteSync } from "@/lib/server/telegram-alert";
 import { writeSyncLog, type SyncLogEntry } from "@/lib/server/system-settings";
 import { prepareVoteClock, runPlannedReads, syncDueMatchVotes } from "@/lib/server/sync-match-votes";
@@ -110,6 +111,7 @@ async function run(request: Request) {
       // Promemoria delle formazioni e classifiche salvate usano la stessa sveglia, dopo la risposta.
       after(async () => {
         await runLineupReminderSafely(now.getTime());
+        await advanceSurvivorSafely();
         await freezeStartedCupsSafely(now.getTime(), standingsUntil);
         await refreshSavedStandingsSafely(standingsUntil);
       });
@@ -127,6 +129,8 @@ async function run(request: Request) {
       } catch (error) {
         await failed(error, "cron");
       }
+      // Dopo le letture: i risultati appena salvati valgono subito.
+      await advanceSurvivorSafely();
       await freezeStartedCupsSafely(now.getTime(), standingsUntil);
       await refreshSavedStandingsSafely(standingsUntil);
     });

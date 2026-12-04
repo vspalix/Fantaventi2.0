@@ -1,0 +1,190 @@
+// FantaSurvivor dall'inizio alla fine su un finto database: iscrizioni, referral, scelte,
+// turni, rientri e vincitore. Non tocca il database vero.
+import { FakeSupabase, type Tables } from "./fake-supabase";
+
+const SEASON = "season-1";
+const NOW = Date.UTC(2026, 11, 10);
+const DAY = 86_400_000;
+
+function tables(): Tables {
+  const clubs = Array.from({ length: 20 }, (_, index) => ({ id: `club-${index + 1}`, code: `c${index + 1}` }));
+  const weeks = [20, 21, 22].map((number, index) => ({ id: `week-${number}`, season_id: SEASON, number, deadline_at: new Date(NOW + (index + 1) * 7 * DAY).toISOString() }));
+  const matches = weeks.flatMap((week) => Array.from({ length: 10 }, (_, index) => ({
+    id: `${week.id}-m${index}`,
+    gameweek_id: week.id,
+    home_club_id: `club-${index * 2 + 1}`,
+    away_club_id: `club-${index * 2 + 2}`,
+    kickoff_at: week.deadline_at,
+    status: "scheduled",
+    home_goals: null,
+    away_goals: null,
+    postponed: false,
+    hold_status: "none",
+  })));
+  return {
+    clubs,
+    season_clubs: clubs.map((club) => ({ season_id: SEASON, club_id: club.id })),
+    club_translations: clubs.map((club, index) => ({ club_id: club.id, locale: "it", name: `Squadra ${String(index + 1).padStart(2, "0")}`, short_name: `S${index + 1}` })),
+    gameweeks: weeks,
+    real_matches: matches,
+    profiles: ["anna", "bruno", "carla"].map((name) => ({ id: name, display_name: name, email: `${name}@prova.test` })),
+    survivor_tournaments: [],
+    survivor_turns: [],
+    survivor_players: [],
+    survivor_test_matches: [],
+    survivor_invites: [],
+    survivor_paths: [],
+    survivor_rebuys: [],
+    survivor_picks: [],
+    survivor_events: [],
+  };
+}
+
+async function main() {
+  const fake = new FakeSupabase(tables());
+  process.env.NEXT_PUBLIC_SUPABASE_URL = await fake.start();
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "finta";
+  const service = await import("../lib/server/survivor/service");
+  const { loadSnapshot } = await import("../lib/server/survivor/store");
+  const { playerView, adminView } = await import("../lib/survivor/views");
+
+  let total = 0;
+  const failures: string[] = [];
+  const check = (name: string, got: unknown, want: unknown) => {
+    total += 1;
+    if (JSON.stringify(got) !== JSON.stringify(want)) failures.push(`${name}: ${JSON.stringify(got)}`);
+  };
+  const refused = async (name: string, run: () => Promise<unknown>) => {
+    total += 1;
+    try {
+      await run();
+      failures.push(`${name}: accettato`);
+    } catch (error) {
+      if (!(error as { status?: number }).status) failures.push(`${name}: ${(error as Error).message}`);
+    }
+  };
+
+  // ---------- Torneo vero, sulle giornate di Serie A ----------
+  const real = await service.createTournament("admin", { name: "Vero", isTest: false, seasonId: SEASON, startMatchday: 20 }, NOW);
+  check("In bozza i giocatori non lo vedono", (await service.playerScreen("anna", null, NOW)).view, null);
+  await refused("In bozza non si entra", () => service.enterTournament("anna", real, NOW));
+  await service.openTournament("admin", real, NOW);
+  let snap = await loadSnapshot(real);
+  check("Turni creati dalle giornate 20-22", snap.turns.map((turn) => [turn.number, turn.matchday]), [[1, 20], [2, 21], [3, 22]]);
+
+  await service.enterTournament("anna", real, NOW);
+  await service.enterTournament("anna", real, NOW);
+  const annaCode = (await loadSnapshot(real)).players[0].inviteCode;
+  await service.recordInvite("bruno", annaCode, NOW);
+  check("Registrato ma non entrato: niente regalo", (await loadSnapshot(real)).paths.length, 1);
+  await service.enterTournament("bruno", real, NOW);
+  snap = await loadSnapshot(real);
+  const idOf = (user: string, slot: number) => snap.paths.find((path) => path.slot === slot && path.playerId === snap.players.find((player) => player.userId === user)?.id)?.id ?? "";
+  check("L'amico entra: Anna ha il percorso regalo", [Boolean(idOf("anna", 1)), Boolean(idOf("anna", 3)), Boolean(idOf("bruno", 3))], [true, true, false]);
+  await service.addSecondPath("anna", real, NOW);
+  await refused("Un terzo percorso a pagamento non esiste", () => service.addSecondPath("anna", real, NOW));
+  snap = await loadSnapshot(real);
+
+  await service.savePick("anna", real, idOf("anna", 1), "club-1", NOW);
+  await service.savePick("anna", real, idOf("anna", 1), "club-3", NOW);
+  await service.savePick("anna", real, idOf("anna", 2), "club-3", NOW);
+  await service.savePick("anna", real, idOf("anna", 3), "club-4", NOW);
+  await service.savePick("bruno", real, idOf("bruno", 1), "club-5", NOW);
+  await refused("Il percorso di un altro non si tocca", () => service.savePick("bruno", real, idOf("anna", 1), "club-7", NOW));
+  snap = await loadSnapshot(real);
+  check("La scelta cambiata resta una sola", snap.picks.filter((pick) => pick.pathId === idOf("anna", 1)).map((pick) => pick.clubId), ["club-3"]);
+  const before = playerView(snap, "bruno", NOW);
+  check("Prima della chiusura le scelte altrui non partono", before.standings.flatMap((row) => row.paths).filter((path) => path.pick).length, 0);
+  check("A turno non risolto Bruno vede solo la sua", before.paths.map((path) => path.pick?.id), ["club-5"]);
+
+  const lock1 = NOW + 7 * DAY;
+  await refused("Alla chiusura non si cambia più", () => service.savePick("bruno", real, idOf("bruno", 1), "club-7", lock1));
+  await refused("A torneo iniziato non si entra", () => service.enterTournament("carla", real, lock1));
+  check("Dopo la chiusura le scelte si vedono", playerView(await loadSnapshot(real), "bruno", lock1).standings.flatMap((row) => row.paths).filter((path) => path.pick).length, 4);
+  await service.advance(real, lock1);
+  check("Senza risultati non si elimina nessuno", (await loadSnapshot(real)).paths.every((path) => path.status === "alive"), true);
+
+  // Turno 1: vincono le squadre dispari in casa. club-3 e club-5 vincono, club-4 perde.
+  for (const match of fake.tables.real_matches.filter((row) => row.gameweek_id === "week-20")) {
+    Object.assign(match, { status: "finished", home_goals: 1, away_goals: 0 });
+  }
+  await service.advance(real, lock1 + DAY);
+  snap = await loadSnapshot(real);
+  check("Fuori solo chi aveva la squadra sconfitta", snap.paths.filter((path) => path.status === "out").map((path) => [path.id === idOf("anna", 3), path.eliminatedTurn]), [[true, 1]]);
+
+  await service.addRebuy("admin", real, idOf("anna", 3), lock1 + DAY);
+  snap = await loadSnapshot(real);
+  check("Il rientro rimette in gioco e resta da pagare", [snap.paths.every((path) => path.status === "alive"), snap.rebuys.map((rebuy) => [rebuy.eliminatedTurn, rebuy.paid])], [true, [[1, false]]]);
+  await refused("La stessa squadra non torna", () => service.savePick("anna", real, idOf("anna", 1), "club-3", lock1 + DAY));
+
+  // Turno 2: Anna perde tutto, Bruno vince.
+  await service.savePick("anna", real, idOf("anna", 1), "club-2", lock1 + DAY);
+  await service.savePick("anna", real, idOf("anna", 2), "club-6", lock1 + DAY);
+  await service.savePick("bruno", real, idOf("bruno", 1), "club-7", lock1 + DAY);
+  for (const match of fake.tables.real_matches.filter((row) => row.gameweek_id === "week-21")) {
+    Object.assign(match, { status: "finished", home_goals: 2, away_goals: 0 });
+  }
+  const lock2 = NOW + 14 * DAY;
+  await service.advance(real, lock2 + DAY);
+  check("Con i rientri ancora possibili il torneo resta aperto", (await loadSnapshot(real)).tournament.status, "open");
+  check("Il referral senza scelta è eliminato", (await loadSnapshot(real)).paths.find((path) => path.id === idOf("anna", 3))?.eliminatedTurn, 2);
+
+  const lock3 = NOW + 21 * DAY;
+  await service.advance(real, lock3);
+  snap = await loadSnapshot(real);
+  check("Scaduti i rientri vince Bruno", [snap.tournament.status, snap.tournament.result], ["finished", { state: "winner", pathIds: [idOf("bruno", 1)] }]);
+
+  await service.reopenLastTurn("admin", real);
+  snap = await loadSnapshot(real);
+  check("Riaperto l'ultimo turno, tornano in gioco", [snap.tournament.status, snap.paths.filter((path) => path.status === "alive").length], ["open", 4]);
+
+  // ---------- Torneo di prova ----------
+  const test = await service.createTournament("admin", { name: "Prova", isTest: true, seasonId: SEASON, startMatchday: null }, NOW);
+  await service.addFakePlayers(test, 5, NOW);
+  await service.enterTournament("carla", test, NOW);
+  snap = await loadSnapshot(test);
+  check("Prova: cinque finti e un vero, un turno di dieci partite", [snap.players.length, snap.turns.length, snap.turns[0].matches.length], [6, 1, 10]);
+  await service.randomPicks(test, false, NOW);
+  check("Prova: tutti hanno una scelta", (await loadSnapshot(test)).picks.length, 6);
+  await service.closeTestTurn(test, NOW);
+  await refused("Prova: a turno chiuso non si aggiungono finti", () => service.addFakePlayers(test, 1, NOW + 1));
+  await service.randomResults(test);
+  await service.advance(test, NOW + 1);
+  snap = await loadSnapshot(test);
+  check("Prova: turno risolto", snap.turns[0].settledAt !== null, true);
+  check("Prova: ogni scelta ha un esito", snap.picks.every((pick) => pick.outcome !== "pending"), true);
+
+  for (let round = 0; round < 30 && (await loadSnapshot(test)).tournament.status === "open"; round += 1) {
+    const turn = adminView(await loadSnapshot(test), NOW).turn;
+    if (turn && !turn.closed) {
+      await service.randomPicks(test, false, NOW);
+      await service.closeTestTurn(test, NOW);
+    }
+    await service.randomResults(test);
+    await service.advance(test, NOW + 1);
+  }
+  snap = await loadSnapshot(test);
+  check("Prova: si arriva a un vincitore", [snap.tournament.status, (snap.tournament.result?.pathIds.length ?? 0) > 0], ["finished", true]);
+
+  const seen = JSON.stringify(await service.playerScreen("carla", real, NOW));
+  check("Ai giocatori non arrivano le email", seen.includes("@"), false);
+
+  await service.deleteTournament(test);
+  await refused("Un torneo vero con giocatori non si cancella", () => service.deleteTournament(real));
+
+  // Sito pubblicato ma file del database non ancora eseguito.
+  delete fake.tables.survivor_tournaments;
+  const notReady = await service.playerScreen("anna", null, NOW).then(() => "nessun errore", (error: Error) => error.message);
+  check("Senza tabelle si legge un messaggio semplice", notReady, "Il database di FantaSurvivor non è ancora pronto.");
+
+  await fake.stop();
+  for (const failure of failures) console.log(`- ${failure}`);
+  console.log(`FantaSurvivor, partita intera: ${failures.length === 0 ? "PASSED" : "FAILED"} ${total - failures.length}/${total}`);
+  process.exit(failures.length > 0 ? 1 : 0);
+}
+
+main().catch((error: unknown) => {
+  console.log(`- ${error instanceof Error ? error.stack : String(error)}`);
+  console.log("FantaSurvivor, partita intera: FAILED 0/1");
+  process.exit(1);
+});

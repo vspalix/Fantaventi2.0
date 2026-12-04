@@ -20,6 +20,7 @@ const PLAYER_PAGES: [string, string][] = [
   ["Leghe", "components/leagues/LeaguesHeader.tsx"],
   ["Albo d&apos;oro", "app/albo/page.tsx"],
   ["Account", "app/account/page.tsx"],
+  ["Scegli il gioco", "app/giochi/page.tsx"],
 ];
 
 function read(file: string) {

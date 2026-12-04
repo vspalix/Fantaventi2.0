@@ -45,6 +45,11 @@ const UNIQUE: Record<string, string[][]> = {
   engagement_notices: [["dedupe_key"]],
   league_badges: [["league_id", "gameweek_id", "kind"]],
   live_rank_snapshots: [["league_id", "gameweek_id", "fantasy_team_id"]],
+  survivor_players: [["tournament_id", "user_id"]],
+  survivor_invites: [["tournament_id", "invitee_user_id"]],
+  survivor_paths: [["player_id", "slot"]],
+  survivor_rebuys: [["path_id", "eliminated_turn"]],
+  survivor_picks: [["path_id", "turn_id"], ["path_id", "cycle", "club_id"]],
 };
 
 export type Call = { method: string; table: string; query: string };
@@ -234,7 +239,8 @@ export class FakeSupabase {
       const candidates = this.indexed
         ? this.grouped(table, columns[0]).get(String(row[columns[0]])) ?? []
         : this.tables[table] ?? [];
-      const other = candidates.find((item) => columns.every((column) => item[column] === row[column]));
+      // Come nel database, un valore vuoto non fa mai doppione.
+      const other = candidates.find((item) => columns.every((column) => row[column] != null && item[column] === row[column]));
       if (other) return { columns, other };
     }
     return null;

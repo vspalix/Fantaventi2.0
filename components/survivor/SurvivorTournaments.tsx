@@ -1,0 +1,71 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { BusyLabel } from "@/components/BusyLabel";
+import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
+import { pushToast } from "@/lib/toast";
+
+type Row = { id: string; name: string; status: keyof typeof STATUS_LABEL; isTest: boolean; startMatchday: number | null };
+
+export function SurvivorTournaments({ tournaments, matchdays }: { tournaments: Row[]; matchdays: number[] }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [start, setStart] = useState(matchdays[0] ?? 0);
+
+  async function create(action: "create" | "createTest") {
+    setBusy(action);
+    try {
+      const data = await adminSend(action === "create" ? { action, name, startMatchday: start || null } : { action });
+      router.push(`/admin/survivor/${data.id}`);
+    } catch (error) {
+      pushToast("err", (error as Error).message);
+      setBusy(null);
+    }
+  }
+
+  return (
+    <>
+      <section className="card stack sv-hero-test">
+        <h2>Prova il gioco</h2>
+        <p>Un tocco crea un torneo finto con 6 giocatori inventati. Partite e risultati li decidi tu, senza aspettare il campionato.</p>
+        <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void create("createTest")}>
+          <BusyLabel pending={busy === "createTest"} idle="Crea torneo di prova" busy="Preparo…" />
+        </button>
+      </section>
+
+      {tournaments.length > 0 ? (
+        <ul className="sv-list">
+          {tournaments.map((item) => (
+            <li key={item.id}>
+              <Link href={`/admin/survivor/${item.id}`}>
+                <strong>{item.name}</strong>
+                <small>{item.isTest ? "Prova" : item.startMatchday ? `Dalla giornata ${item.startMatchday}` : "Partenza da scegliere"}</small>
+                <i data-status={item.status}>{STATUS_LABEL[item.status]}</i>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <form className="card stack" onSubmit={(event) => { event.preventDefault(); void create("create"); }}>
+        <h2>Nuovo torneo vero</h2>
+        <label>
+          Nome
+          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} placeholder="Survivor 2026" required />
+        </label>
+        <label>
+          Parte dalla giornata di Serie A
+          <select value={start} onChange={(event) => setStart(Number(event.target.value))}>
+            {matchdays.map((number) => <option key={number} value={number}>Giornata {number}</option>)}
+          </select>
+        </label>
+        <button type="submit" className="ghost" disabled={busy !== null || !name.trim()}>
+          <BusyLabel pending={busy === "create"} idle="Crea in bozza" busy="Creo…" />
+        </button>
+      </form>
+    </>
+  );
+}

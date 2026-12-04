@@ -64,5 +64,5 @@ export async function registerAccount(input: RegistrationInput) {
     throw new Error(profile.error.message);
   }
 
-  return { email };
+  return { email, userId };
 }

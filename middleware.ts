@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { GAME_COOKIE } from "@/lib/game-choice";
 import { INVITE_COOKIE, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
 
 export async function middleware(request: NextRequest) {
@@ -48,6 +49,8 @@ function rememberInvite(request: NextRequest, response: NextResponse) {
   const fromNext = nextPath ? new URLSearchParams(nextPath.slice(nextPath.indexOf("?") + 1)).get("code") : null;
   const code = normalizeInviteCode(fromJoin) ?? normalizeInviteCode(fromNext);
   if (!code) return;
+  // Chi arriva da un invito FantaVenti va diritto lì.
+  response.cookies.set(GAME_COOKIE, "fantaventi", { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
   response.cookies.set(INVITE_COOKIE, code, { path: "/", maxAge: 60 * 60 * 24 * 14, sameSite: "lax" });
 }
 

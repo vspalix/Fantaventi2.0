@@ -1,0 +1,505 @@
+// FantaSurvivor: tutto ciò che scrive. Le regole stanno in lib/survivor, qui si salvano.
+import { randomBytes, randomUUID } from "node:crypto";
+import { createAdminSupabase } from "@/lib/supabase/admin";
+import {
+  choiceProblem,
+  currentTurn,
+  cycleFor,
+  lastSettledTurn,
+  NO_DEADLINE,
+  rebuyCheck,
+  settlement,
+  startsAt,
+  turnClosed,
+  verdict,
+  type Result,
+  type Snapshot,
+} from "@/lib/survivor/engine";
+import { beforeStart, nextPaidSlot, REFERRAL_SLOT, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
+import { playerView } from "@/lib/survivor/views";
+import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, must } from "./store";
+
+const SEASON_LAST_MATCHDAY = 38;
+const iso = (time: number) => new Date(time).toISOString();
+
+async function logEvent(tournamentId: string, kind: string, actorId: string | null, pathId: string | null = null, detail: Record<string, unknown> = {}) {
+  const db = createAdminSupabase();
+  must(await db.from("survivor_events").insert({ tournament_id: tournamentId, path_id: pathId, actor_id: actorId, kind, detail }));
+}
+
+async function addPlayer(tournamentId: string, userId: string | null, nickname: string | null, now: number) {
+  const db = createAdminSupabase();
+  const id = randomUUID();
+  must(await db.from("survivor_players").insert({
+    id,
+    tournament_id: tournamentId,
+    user_id: userId,
+    nickname,
+    invite_code: randomBytes(5).toString("hex").toUpperCase(),
+    entered_at: iso(now),
+  }));
+  return id;
+}
+
+/** `false` se il posto era già occupato (doppio tocco). */
+async function addPath(playerId: string, slot: number, now: number) {
+  const db = createAdminSupabase();
+  const { error } = await db.from("survivor_paths").insert({
+    id: randomUUID(),
+    player_id: playerId,
+    slot,
+    origin: slot === REFERRAL_SLOT ? "referral" : "paid",
+    status: "alive",
+    eliminated_turn: null,
+    paid: false,
+    paid_at: null,
+    excluded_at: null,
+    created_at: iso(now),
+  });
+  if (!error) return true;
+  if (/duplicate key|23505/i.test(error.message)) return false;
+  must({ data: null, error });
+  return false;
+}
+
+// ---------- Torneo e turni ----------
+
+/** Crea i turni dalle giornate di Serie A e aggiorna le chiusure di quelli ancora aperti. */
+async function syncRealTurns(tournamentId: string, seasonId: string, startMatchday: number) {
+  const db = createAdminSupabase();
+  const weeks = (must(await db.from("gameweeks").select("id, number, deadline_at").eq("season_id", seasonId).order("number")) as { id: string; number: number; deadline_at: string }[])
+    .filter((week) => week.number >= startMatchday && week.number <= SEASON_LAST_MATCHDAY);
+  const matches = await loadRealMatches(weeks.map((week) => week.id));
+  const existing = must(await db.from("survivor_turns").select("id, gameweek_id, deadline_at, locked_at").eq("tournament_id", tournamentId)) as { id: string; gameweek_id: string; deadline_at: string; locked_at: string | null }[];
+  const byWeek = new Map(existing.map((turn) => [turn.gameweek_id, turn]));
+  const missing: Record<string, unknown>[] = [];
+  for (const week of weeks) {
+    const kickoffs = matches.filter((match) => match.gameweek_id === week.id).map((match) => ({ kickoffAt: new Date(match.kickoff_at).getTime(), held: heldRow(match) }));
+    const deadline = iso(turnDeadline(kickoffs) ?? new Date(week.deadline_at).getTime());
+    const turn = byWeek.get(week.id);
+    if (!turn) {
+      missing.push({ id: randomUUID(), tournament_id: tournamentId, number: week.number - startMatchday + 1, gameweek_id: week.id, deadline_at: deadline, locked_at: null, settled_at: null });
+    } else if (!turn.locked_at && new Date(turn.deadline_at).getTime() !== new Date(deadline).getTime()) {
+      must(await db.from("survivor_turns").update({ deadline_at: deadline }).eq("id", turn.id));
+    }
+  }
+  if (missing.length > 0) must(await db.from("survivor_turns").insert(missing));
+}
+
+function shuffled<T>(items: T[]) {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other], copy[index]];
+  }
+  return copy;
+}
+
+/** Un turno di prova: partite inventate tra i 20 club. */
+async function createTestTurn(tournamentId: string, seasonId: string, number: number) {
+  const db = createAdminSupabase();
+  const clubs = shuffled(await loadClubs(seasonId));
+  const turnId = randomUUID();
+  must(await db.from("survivor_turns").insert({ id: turnId, tournament_id: tournamentId, number, gameweek_id: null, deadline_at: iso(NO_DEADLINE), locked_at: null, settled_at: null }));
+  const matches = Array.from({ length: Math.floor(clubs.length / 2) }, (_, index) => ({
+    id: randomUUID(),
+    turn_id: turnId,
+    position: index + 1,
+    home_club_id: clubs[index * 2].id,
+    away_club_id: clubs[index * 2 + 1].id,
+    home_goals: null,
+    away_goals: null,
+    held: false,
+  }));
+  must(await db.from("survivor_test_matches").insert(matches));
+}
+
+export async function createTournament(actorId: string, input: { name: string; isTest: boolean; seasonId: string; startMatchday: number | null }, now = Date.now()) {
+  const name = input.name.trim().slice(0, 60);
+  if (!name) throw fail("Dai un nome al torneo.", 400);
+  const db = createAdminSupabase();
+  const id = randomUUID();
+  must(await db.from("survivor_tournaments").insert({
+    id,
+    season_id: input.seasonId,
+    name,
+    start_matchday: input.isTest ? null : input.startMatchday,
+    // Il torneo di prova è subito giocabile, quello vero resta in bozza finché non lo apri.
+    status: input.isTest ? "open" : "draft",
+    prize_text: "",
+    is_test: input.isTest,
+    result: null,
+    created_at: iso(now),
+  }));
+  if (input.isTest) await createTestTurn(id, input.seasonId, 1);
+  await logEvent(id, "tournament.created", actorId);
+  return id;
+}
+
+export async function updateTournament(actorId: string, id: string, input: { name?: string; prizeText?: string; startMatchday?: number | null }, now = Date.now()) {
+  const snapshot = await loadSnapshot(id);
+  const patch: Record<string, unknown> = {};
+  if (input.name !== undefined) {
+    const name = input.name.trim().slice(0, 60);
+    if (!name) throw fail("Dai un nome al torneo.", 400);
+    patch.name = name;
+  }
+  if (input.prizeText !== undefined) patch.prize_text = input.prizeText.trim().slice(0, 300);
+  if (input.startMatchday !== undefined && input.startMatchday !== snapshot.tournament.startMatchday) {
+    if (snapshot.tournament.isTest) throw fail("Il torneo di prova non usa le giornate vere.");
+    if (snapshot.tournament.status !== "draft") throw fail("La giornata di partenza si cambia solo in bozza.");
+    patch.start_matchday = input.startMatchday;
+  }
+  if (Object.keys(patch).length === 0) return;
+  const db = createAdminSupabase();
+  must(await db.from("survivor_tournaments").update(patch).eq("id", id));
+  await logEvent(id, "tournament.updated", actorId, null, { at: iso(now) });
+}
+
+/** Apre le iscrizioni: da qui il torneo lo vedono tutti. */
+export async function openTournament(actorId: string, id: string, now = Date.now()) {
+  const snapshot = await loadSnapshot(id);
+  const { tournament } = snapshot;
+  if (tournament.status !== "draft") throw fail("Il torneo è già aperto.");
+  const db = createAdminSupabase();
+  if (!tournament.isTest) {
+    const start = tournament.startMatchday;
+    if (!start) throw fail("Scegli prima la giornata di partenza.", 400);
+    await syncRealTurns(id, tournament.seasonId, start);
+    const first = (await loadSnapshot(id)).turns.find((turn) => turn.number === 1);
+    if (!first || first.matches.length === 0 || now >= first.deadlineAt) {
+      // Niente turni lasciati a metà: si potrà scegliere un'altra giornata.
+      must(await db.from("survivor_turns").delete().eq("tournament_id", id));
+      throw fail("Quella giornata è già iniziata o non ha ancora il calendario: scegline una successiva.", 400);
+    }
+  }
+  must(await db.from("survivor_tournaments").update({ status: "open" }).eq("id", id));
+  await logEvent(id, "tournament.opened", actorId);
+}
+
+export async function deleteTournament(id: string) {
+  const snapshot = await loadSnapshot(id);
+  if (!snapshot.tournament.isTest && snapshot.tournament.status !== "draft" && snapshot.players.length > 0) {
+    throw fail("Un torneo vero con giocatori non si cancella.");
+  }
+  const db = createAdminSupabase();
+  must(await db.from("survivor_tournaments").delete().eq("id", id));
+}
+
+async function finish(tournamentId: string, result: Result, actorId: string | null) {
+  const db = createAdminSupabase();
+  must(await db.from("survivor_tournaments").update({ status: "finished", result }).eq("id", tournamentId));
+  await logEvent(tournamentId, "tournament.finished", actorId, null, result);
+}
+
+async function applySettlement(snapshot: Snapshot, turnId: string, plan: NonNullable<ReturnType<typeof settlement>>, now: number) {
+  const db = createAdminSupabase();
+  const turn = snapshot.turns.find((item) => item.id === turnId)!;
+  for (const outcome of ["won", "lost", "postponed"] as const) {
+    const ids = plan.outcomes.filter((item) => item.outcome === outcome).map((item) => item.pickId);
+    if (ids.length > 0) must(await db.from("survivor_picks").update({ outcome }).in("id", ids));
+  }
+  if (plan.eliminated.length > 0) {
+    must(await db.from("survivor_paths").update({ status: "out", eliminated_turn: turn.number }).in("id", plan.eliminated).eq("status", "alive"));
+    // Eventuali scelte rimaste nei turni dopo non devono consumare squadre.
+    const later = snapshot.turns.filter((item) => item.number > turn.number).map((item) => item.id);
+    if (later.length > 0) must(await db.from("survivor_picks").delete().in("path_id", plan.eliminated).in("turn_id", later));
+  }
+  // Per ultimo: se qualcosa si interrompe prima, il giro successivo riprova.
+  must(await db.from("survivor_turns").update({ settled_at: iso(now), locked_at: iso(turn.lockedAt ?? turn.deadlineAt) }).eq("id", turn.id));
+  await logEvent(snapshot.tournament.id, "turn.settled", null, null, { turn: turn.number, eliminated: plan.eliminated.length });
+}
+
+/**
+ * Porta avanti un torneo: chiude i turni scaduti, risolve quelli con i risultati e,
+ * quando c'è un vincitore, lo chiude. Si può chiamare quante volte si vuole.
+ */
+export async function advance(tournamentId: string, now = Date.now()) {
+  const settled: number[] = [];
+  let snapshot = await loadSnapshot(tournamentId);
+  const { tournament } = snapshot;
+  if (tournament.status !== "open") return { settled };
+  if (!tournament.isTest && tournament.startMatchday) {
+    await syncRealTurns(tournamentId, tournament.seasonId, tournament.startMatchday);
+    snapshot = await loadSnapshot(tournamentId);
+  }
+  const db = createAdminSupabase();
+  for (let guard = 0; guard <= SEASON_LAST_MATCHDAY; guard += 1) {
+    const judged = verdict(snapshot, now);
+    if (judged.state === "winner" || judged.state === "split") {
+      await finish(tournamentId, { state: judged.state, pathIds: judged.pathIds }, null);
+      break;
+    }
+    const turn = currentTurn(snapshot);
+    if (!turn || !turnClosed(turn, now)) break;
+    if (turn.lockedAt === null) {
+      must(await db.from("survivor_turns").update({ locked_at: iso(turn.deadlineAt), deadline_at: iso(turn.deadlineAt) }).eq("id", turn.id));
+    }
+    // Senza partite non si giudica nessuno.
+    const plan = turn.matches.length > 0 ? settlement(snapshot, turn, now) : null;
+    if (!plan) break;
+    await applySettlement(snapshot, turn.id, plan, now);
+    settled.push(turn.number);
+    if (tournament.isTest && !snapshot.turns.some((item) => item.number === turn.number + 1)) {
+      await createTestTurn(tournamentId, tournament.seasonId, turn.number + 1);
+    }
+    snapshot = await loadSnapshot(tournamentId);
+  }
+  return { settled };
+}
+
+export async function advanceAll(now = Date.now()) {
+  for (const row of await listTournamentRows()) {
+    // Quelli di prova li muove l'admin con i suoi tasti.
+    if (row.status === "open" && !row.is_test) await advance(row.id, now);
+  }
+}
+
+/** Rimette in gioco l'ultimo turno risolto, per correggere un risultato sbagliato. */
+export async function reopenLastTurn(actorId: string, tournamentId: string) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const turn = lastSettledTurn(snapshot);
+  if (!turn) throw fail("Non c'è nessun turno da riaprire.");
+  const db = createAdminSupabase();
+  const eliminated = snapshot.paths.filter((path) => path.eliminatedTurn === turn.number).map((path) => path.id);
+  if (eliminated.length > 0) must(await db.from("survivor_paths").update({ status: "alive", eliminated_turn: null }).in("id", eliminated));
+  const rebought = snapshot.rebuys.filter((rebuy) => rebuy.eliminatedTurn === turn.number).map((rebuy) => rebuy.id);
+  if (rebought.length > 0) must(await db.from("survivor_rebuys").delete().in("id", rebought));
+  must(await db.from("survivor_picks").update({ outcome: "pending" }).eq("turn_id", turn.id));
+  must(await db.from("survivor_turns").update({ settled_at: null }).eq("id", turn.id));
+  if (snapshot.tournament.isTest) {
+    const next = snapshot.turns.find((item) => item.number === turn.number + 1);
+    if (next) must(await db.from("survivor_turns").update({ locked_at: null }).eq("id", next.id));
+  }
+  must(await db.from("survivor_tournaments").update({ status: "open", result: null }).eq("id", tournamentId));
+  await logEvent(tournamentId, "turn.reopened", actorId, null, { turn: turn.number });
+}
+
+/** Campionato finito con più giocatori vivi: l'admin li dichiara vincitori alla pari. */
+export async function declareAliveWinners(actorId: string, tournamentId: string) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const alive = snapshot.paths.filter((path) => path.status === "alive" && !path.excluded).map((path) => path.id);
+  if (snapshot.tournament.status !== "open" || alive.length === 0) throw fail("Non ci sono percorsi in gioco da premiare.");
+  await finish(tournamentId, { state: alive.length > 1 ? "split" : "winner", pathIds: alive }, actorId);
+}
+
+// ---------- Giocatori ----------
+
+/** «Entra nella competizione». Se l'iscritto arrivava da un invito, sblocca il regalo di chi l'ha invitato. */
+export async function enterTournament(userId: string, tournamentId: string, now = Date.now()) {
+  const snapshot = await loadSnapshot(tournamentId);
+  if (snapshot.tournament.status !== "open") throw fail("Le iscrizioni non sono aperte.");
+  if (!beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: non si può più entrare.");
+  const known = snapshot.players.find((player) => player.userId === userId);
+  const playerId = known?.id ?? await addPlayer(tournamentId, userId, null, now);
+  const mine = snapshot.paths.filter((path) => path.playerId === playerId);
+  if (mine.every((path) => path.slot === REFERRAL_SLOT)) await addPath(playerId, 1, now);
+  await logEvent(tournamentId, "player.entered", userId);
+
+  const db = createAdminSupabase();
+  const invite = must(await db.from("survivor_invites").select("id, inviter_player_id, qualified_at").eq("tournament_id", tournamentId).eq("invitee_user_id", userId).maybeSingle()) as { id: string; inviter_player_id: string; qualified_at: string | null } | null;
+  if (!invite || invite.qualified_at) return;
+  const inviter = snapshot.players.find((player) => player.id === invite.inviter_player_id);
+  if (!inviter) return;
+  const unlocked = referralUnlocks({
+    inviterUserId: inviter.userId ?? inviter.id,
+    inviteeUserId: userId,
+    inviteeEnteredAt: now,
+    firstDeadline: startsAt(snapshot),
+    inviterSlots: snapshot.paths.filter((path) => path.playerId === inviter.id).map((path) => path.slot),
+  });
+  must(await db.from("survivor_invites").update({ qualified_at: iso(now) }).eq("id", invite.id));
+  if (unlocked && await addPath(inviter.id, REFERRAL_SLOT, now)) await logEvent(tournamentId, "referral.unlocked", userId);
+}
+
+export async function addSecondPath(userId: string, tournamentId: string, now = Date.now()) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const me = snapshot.players.find((player) => player.userId === userId);
+  if (!me) throw fail("Prima entra nella competizione.");
+  if (snapshot.tournament.status !== "open" || !beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: non si aggiungono percorsi.");
+  const slot = nextPaidSlot(snapshot.paths.filter((path) => path.playerId === me.id).map((path) => path.slot));
+  if (slot === null) throw fail("Hai già il massimo dei percorsi a pagamento.");
+  await addPath(me.id, slot, now);
+  await logEvent(tournamentId, "path.added", userId);
+}
+
+async function writePick(snapshot: Snapshot, pathId: string, clubId: string, now: number) {
+  const turn = currentTurn(snapshot);
+  const path = snapshot.paths.find((item) => item.id === pathId);
+  if (!path || !turn || snapshot.tournament.status !== "open") throw fail("In questo momento non si può scegliere.");
+  const problem = choiceProblem(snapshot, path, turn, clubId, now);
+  if (problem) throw fail(problem);
+  const db = createAdminSupabase();
+  const existing = snapshot.picks.find((pick) => pick.pathId === pathId && pick.turnId === turn.id);
+  const { error } = await db.from("survivor_picks").upsert({
+    id: existing?.id ?? randomUUID(),
+    path_id: pathId,
+    turn_id: turn.id,
+    club_id: clubId,
+    cycle: cycleFor(snapshot, pathId, turn.id),
+    outcome: "pending",
+    saved_at: iso(now),
+  }, { onConflict: "path_id,turn_id" });
+  if (error && /duplicate key/i.test(error.message)) throw fail("Hai già usato questa squadra in questo percorso.");
+  must({ data: null, error });
+}
+
+export async function savePick(userId: string, tournamentId: string, pathId: string, clubId: string, now = Date.now()) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const me = snapshot.players.find((player) => player.userId === userId);
+  if (!snapshot.paths.some((path) => path.id === pathId && path.playerId === me?.id)) throw fail("Questo percorso non è tuo.", 403);
+  if (snapshot.tournament.status === "draft") throw fail("Il torneo non è ancora aperto.");
+  await writePick(snapshot, pathId, clubId, now);
+}
+
+/** La scelta inserita dall'admin: stesse regole del giocatore. */
+export async function adminPick(actorId: string, tournamentId: string, pathId: string, clubId: string, now = Date.now()) {
+  await writePick(await loadSnapshot(tournamentId), pathId, clubId, now);
+  await logEvent(tournamentId, "pick.admin", actorId, pathId);
+}
+
+/** Il torneo da mostrare ai giocatori: quello richiesto, o il vero più recente, o la prova. */
+export async function playerScreen(userId: string, wanted: string | null, now = Date.now()) {
+  const rows = (await listTournamentRows()).filter((row) => row.status !== "draft");
+  const pick = rows.find((row) => row.id === wanted)
+    ?? rows.find((row) => !row.is_test && row.status === "open")
+    ?? rows.find((row) => row.status === "open")
+    ?? rows[0];
+  return {
+    tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),
+    view: pick ? playerView(await loadSnapshot(pick.id), userId, now) : null,
+  };
+}
+
+// ---------- Strumenti admin ----------
+
+export async function setPaid(actorId: string, tournamentId: string, pathId: string, paid: boolean) {
+  await ownPath(tournamentId, pathId);
+  const db = createAdminSupabase();
+  must(await db.from("survivor_paths").update({ paid, paid_at: paid ? iso(Date.now()) : null }).eq("id", pathId));
+  await logEvent(tournamentId, "path.paid", actorId, pathId, { paid });
+}
+
+export async function setExcluded(actorId: string, tournamentId: string, pathId: string, excluded: boolean) {
+  await ownPath(tournamentId, pathId);
+  const db = createAdminSupabase();
+  must(await db.from("survivor_paths").update({ excluded_at: excluded ? iso(Date.now()) : null }).eq("id", pathId));
+  await logEvent(tournamentId, "path.excluded", actorId, pathId, { excluded });
+}
+
+async function ownPath(tournamentId: string, pathId: string) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const path = snapshot.paths.find((item) => item.id === pathId);
+  if (!path) throw fail("Percorso non trovato.", 404);
+  return { snapshot, path };
+}
+
+export async function addRebuy(actorId: string, tournamentId: string, pathId: string, now = Date.now()) {
+  const { snapshot, path } = await ownPath(tournamentId, pathId);
+  const problem = rebuyCheck(snapshot, path, now);
+  if (problem) throw fail(problem);
+  const db = createAdminSupabase();
+  must(await db.from("survivor_rebuys").insert({ id: randomUUID(), path_id: pathId, eliminated_turn: path.eliminatedTurn, paid: false, paid_at: null, created_at: iso(now), created_by: actorId }));
+  must(await db.from("survivor_paths").update({ status: "alive", eliminated_turn: null }).eq("id", pathId));
+  await logEvent(tournamentId, "path.rebuy", actorId, pathId, { turn: path.eliminatedTurn });
+}
+
+export async function setRebuyPaid(actorId: string, tournamentId: string, rebuyId: string, paid: boolean) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const rebuy = snapshot.rebuys.find((item) => item.id === rebuyId);
+  if (!rebuy) throw fail("Rientro non trovato.", 404);
+  const db = createAdminSupabase();
+  must(await db.from("survivor_rebuys").update({ paid, paid_at: paid ? iso(Date.now()) : null }).eq("id", rebuyId));
+  await logEvent(tournamentId, "rebuy.paid", actorId, rebuy.pathId, { paid });
+}
+
+// ---------- Solo tornei di prova ----------
+
+async function testSnapshot(tournamentId: string) {
+  const snapshot = await loadSnapshot(tournamentId);
+  if (!snapshot.tournament.isTest) throw fail("Questo tasto vale solo nei tornei di prova.");
+  return snapshot;
+}
+
+const FAKE_NAMES = ["Bomber", "Catenaccio", "Il Mago", "Fuorigioco", "Zona Cesarini", "Rabona", "Cucchiaio", "Tridente", "Mezzala", "Libero", "Trequartista", "Panchinaro"];
+
+export async function addFakePlayers(tournamentId: string, count: number, now = Date.now()) {
+  const snapshot = await testSnapshot(tournamentId);
+  if (!beforeStart(now, startsAt(snapshot))) throw fail("A torneo iniziato non si aggiungono giocatori.");
+  const taken = snapshot.players.filter((player) => player.userId === null).length;
+  for (let index = taken; index < Math.min(taken + count, 40); index += 1) {
+    const name = `${FAKE_NAMES[index % FAKE_NAMES.length]}${index >= FAKE_NAMES.length ? ` ${Math.floor(index / FAKE_NAMES.length) + 1}` : ""} (finto)`;
+    await addPath(await addPlayer(tournamentId, null, name, now), 1, now);
+  }
+}
+
+/** Una squadra a caso per tutti i percorsi vivi che non hanno ancora scelto (anche i veri). */
+export async function randomPicks(tournamentId: string, onlyFake: boolean, now = Date.now()) {
+  const snapshot = await testSnapshot(tournamentId);
+  const turn = currentTurn(snapshot);
+  if (!turn || turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse.");
+  const fake = new Set(snapshot.players.filter((player) => player.userId === null).map((player) => player.id));
+  for (const path of snapshot.paths) {
+    if (path.status !== "alive" || path.excluded || (onlyFake && !fake.has(path.playerId))) continue;
+    if (snapshot.picks.some((pick) => pick.pathId === path.id && pick.turnId === turn.id)) continue;
+    const club = shuffled(snapshot.clubs).find((item) => choiceProblem(snapshot, path, turn, item.id, now) === null);
+    if (club) await writePick(snapshot, path.id, club.id, now);
+  }
+}
+
+export async function closeTestTurn(tournamentId: string, now = Date.now()) {
+  const snapshot = await testSnapshot(tournamentId);
+  const turn = currentTurn(snapshot);
+  if (!turn || turn.lockedAt !== null) throw fail("Non c'è un turno aperto da chiudere.");
+  const db = createAdminSupabase();
+  must(await db.from("survivor_turns").update({ locked_at: iso(now) }).eq("id", turn.id));
+}
+
+export type TestScore = "home" | "draw" | "away" | "held" | "clear";
+
+const SCORES: Record<TestScore, { home_goals: number | null; away_goals: number | null; held: boolean }> = {
+  home: { home_goals: 2, away_goals: 0, held: false },
+  draw: { home_goals: 1, away_goals: 1, held: false },
+  away: { home_goals: 0, away_goals: 2, held: false },
+  held: { home_goals: null, away_goals: null, held: true },
+  clear: { home_goals: null, away_goals: null, held: false },
+};
+
+export async function setTestScore(tournamentId: string, matchId: string, score: TestScore) {
+  const snapshot = await testSnapshot(tournamentId);
+  const turn = currentTurn(snapshot);
+  if (!turn?.matches.some((match) => match.id === matchId)) throw fail("Si cambiano solo i risultati del turno in corso.");
+  if (!SCORES[score]) throw fail("Risultato non valido.", 400);
+  const db = createAdminSupabase();
+  must(await db.from("survivor_test_matches").update(SCORES[score]).eq("id", matchId));
+}
+
+export async function randomResults(tournamentId: string) {
+  const snapshot = await testSnapshot(tournamentId);
+  const turn = currentTurn(snapshot);
+  if (!turn) throw fail("Non c'è un turno in corso.");
+  const db = createAdminSupabase();
+  for (const match of turn.matches) {
+    if (match.finished || match.held) continue;
+    const roll = Math.random();
+    must(await db.from("survivor_test_matches").update(SCORES[roll < 0.45 ? "home" : roll < 0.7 ? "draw" : "away"]).eq("id", match.id));
+  }
+}
+
+// ---------- Invito ----------
+
+/** Alla registrazione: ricorda chi ha invitato il nuovo iscritto. Vale solo quando entrerà. */
+export async function recordInvite(inviteeUserId: string, code: string, now = Date.now()) {
+  const db = createAdminSupabase();
+  const inviter = must(await db.from("survivor_players").select("id, tournament_id").eq("invite_code", code).maybeSingle()) as { id: string; tournament_id: string } | null;
+  if (!inviter) return;
+  const { error } = await db.from("survivor_invites").insert({
+    id: randomUUID(),
+    tournament_id: inviter.tournament_id,
+    inviter_player_id: inviter.id,
+    invitee_user_id: inviteeUserId,
+    registered_at: iso(now),
+    qualified_at: null,
+  });
+  if (error && !/duplicate key/i.test(error.message)) must({ data: null, error });
+}

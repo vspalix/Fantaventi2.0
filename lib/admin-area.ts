@@ -25,6 +25,12 @@ const MESSAGES: AdminGroup = {
 export const ADMIN_GROUPS: AdminGroup[] = [
   MATCHDAY,
   {
+    title: "FantaSurvivor",
+    sections: [
+      { href: "/admin/survivor", label: "FantaSurvivor", hint: "Tornei, pagamenti, prove" },
+    ],
+  },
+  {
     title: "Leghe",
     sections: [
       { href: "/admin/leghe", label: "Leghe", hint: "Squadre, formazioni, admin" },

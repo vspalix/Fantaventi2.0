@@ -128,6 +128,7 @@ export function playerView(snapshot: Snapshot, userId: string, now: number) {
     } : null,
     paths: mine.map((path) => pathView(snapshot, path, now)),
     board: boardView(snapshot, userId, now),
+    calendar: snapshot.turns.map((item) => ({ turn: item.number, matchday: item.matchday, matches: matchViews(snapshot, item.matches) })),
   };
 }
 

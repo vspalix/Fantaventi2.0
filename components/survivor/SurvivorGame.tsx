@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { SurvivorLogo } from "@/components/games/SurvivorLogo";
-import { SurvivorBoard, SurvivorTotals } from "@/components/survivor/SurvivorBoard";
+import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
+import { Entrants, fetchBoard, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { TeamBadge } from "@/components/TeamBadge";
 import { pushToast } from "@/lib/toast";
@@ -25,6 +26,17 @@ function pathState(path: PathView) {
   return path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`;
 }
 
+const REFRESH_MS = 60_000;
+
+const TABS = [
+  { id: "home", label: "Home", icon: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" },
+  { id: "turni", label: "Giornate", icon: "M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" },
+  { id: "statistiche", label: "Statistiche", icon: "M5 20v-7M12 20V4M19 20v-11M3 20h18" },
+  { id: "seriea", label: "Serie A", icon: "M4 6.5h16V20H4zM8 4v4M16 4v4M4 11h16" },
+] as const;
+
+type Tab = (typeof TABS)[number]["id"];
+
 export function SurvivorGame({ initial }: { initial: Screen }) {
   const [screen, setScreen] = useState(initial);
   const [selected, setSelected] = useState<string | null>(null);
@@ -37,6 +49,21 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   /** L'ultimo tabellone riletto in diretta, se più nuovo della schermata. */
   const [fresh, setFresh] = useState<{ id: string; board: Board } | null>(null);
   const view = screen.view;
+  const [tab, setTab] = useState<Tab>("home");
+  /** La squadra su cui è filtrata la sezione Giornate. */
+  const [team, setTeam] = useState("");
+
+  // Mentre si gioca il tabellone si rilegge da solo.
+  const liveId = view?.board.round?.live ? view.tournament.id : null;
+  useEffect(() => {
+    if (!liveId) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      // Un giro saltato non è un errore da mostrare: si riprova al prossimo.
+      fetchBoard(liveId, null).then((board) => setFresh({ id: liveId, board })).catch(() => {});
+    }, REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [liveId]);
 
   if (!view) {
     return (
@@ -96,14 +123,32 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
     }
   }
 
-  const board = <SurvivorBoard key={tournament.id} tournamentId={tournament.id} initial={view.board} onFresh={(next) => setFresh({ id: tournament.id, board: next })} />;
   const latest = fresh?.id === tournament.id ? fresh.board : view.board;
   // Come stanno andando i propri percorsi nel turno in corso, prima del verdetto.
   const inCourse = [latest.round, view.board.round].find((round) => round?.live && round.turn === turn?.number) ?? null;
   const chosen = path ? pending[path.id] ?? path.pick?.id ?? null : null;
+  const picking = Boolean(path && path.alive && !path.excluded && turn && !turn.closed && !tournament.finished);
+  const open = (next: Tab) => {
+    setTab(next);
+    window.scrollTo(0, 0);
+  };
 
   return (
     <div className="stack sv">
+      <nav className="tabbar sv-tabbar" aria-label="Sezioni di FantaSurvivor">
+        {TABS.map((item) => (
+          <button key={item.id} type="button" data-active={tab === item.id} aria-current={tab === item.id ? "page" : undefined} onClick={() => open(item.id)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "turni" ? <SurvivorTurns key={tournament.id} tournamentId={tournament.id} latest={latest} team={team} onTeam={setTeam} /> : null}
+      {tab === "statistiche" ? <SurvivorStats board={latest} /> : null}
+      {tab === "seriea" ? <SurvivorSerieA key={tournament.id} calendar={view.calendar} current={turn?.number ?? null} latest={latest} /> : null}
+
+      {tab !== "home" ? null : <>
       {screen.tournaments.length > 1 ? (
         <nav className="sv-chips" aria-label="Tornei">
           {screen.tournaments.map((item) => (
@@ -160,8 +205,6 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           })}
         </div>
       ) : null}
-      {view.board.round?.live ? board : null}
-
       {tournament.finished ? (
         <section className="card stack sv-winner">
           <h2>{tournament.split ? "Montepremi diviso" : "Abbiamo un vincitore"}</h2>
@@ -185,9 +228,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         </section>
       ) : null}
 
-      {view.entered && path ? (
+      {view.entered && path && (picking || !path.alive || path.excluded || path.history.length > 0) ? (
             <section className="card stack">
-              <h2>{path.alive && !path.excluded && turn && !turn.closed && !tournament.finished ? "Scegli la squadra" : path.label}</h2>
+              <h2>{picking ? "Scegli la squadra" : view.paths.length > 1 ? `Squadre usate · ${path.label}` : "Squadre usate"}</h2>
               {path.alive && !path.excluded ? null : (
                 <p className="sv-dead">
                   {path.excluded ? "Escluso dal torneo." : `Eliminato al turno ${path.eliminatedTurn}.`}
@@ -195,15 +238,11 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 </p>
               )}
 
-              {path.alive && !path.excluded && turn && !tournament.finished ? (
+              {picking && turn ? (
                 <>
                   <p>
-                    {turn.closed
-                      ? path.pick ? `Scelte chiuse. La tua squadra: ${path.pick.name}.` : "Scelte chiuse: non hai scelto."
-                      : <>
-                        {view.paths.length > 1 ? `${path.label}. ` : ""}
-                        {turn.deadlineAt ? `Si chiude ${WHEN.format(turn.deadlineAt)}.` : "Si chiude quando lo decide l'organizzatore."}
-                      </>}
+                    {view.paths.length > 1 ? `${path.label}. ` : ""}
+                    {turn.deadlineAt ? `Si chiude ${WHEN.format(turn.deadlineAt)}.` : "Si chiude quando lo decide l'organizzatore."}
                   </p>
                   {path.choices.length > 0 && turn ? (
                     <div className="cs sv-pick">
@@ -279,7 +318,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         </section>
       ) : null}
 
-      {view.board.round?.live ? null : board}
+      {latest.round && (latest.round.live || tournament.finished) ? <TurnPicks round={latest.round} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} /> : null}
+      {!latest.round && latest.entrants.length > 0 ? <Entrants board={latest} /> : null}
+      {latest.round && !latest.round.live && !tournament.finished ? <p className="muted">Le scelte degli altri compaiono alla chiusura. I turni passati sono in «Giornate».</p> : null}
 
       <details className="card sv-rules">
         <summary>Regole</summary>
@@ -292,6 +333,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           <li>Quote e rientri si gestiscono con l&apos;organizzatore.</li>
         </ul>
       </details>
+      </>}
     </div>
   );
 }

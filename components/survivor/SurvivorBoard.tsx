@@ -1,27 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { MatchDays } from "@/components/serie-a/MatchDays";
+import { useState } from "react";
 import { TeamBadge } from "@/components/TeamBadge";
-import { pushToast } from "@/lib/toast";
-import type { Board, BoardEntry, BoardTeam, RoundBoard, RowState } from "@/lib/survivor/board";
+import type { Board, BoardTeam, RoundBoard } from "@/lib/survivor/board";
 
-const REFRESH_MS = 60_000;
-const PAGE = 40;
+// I pezzi della Home: quanti sono ancora vivi e le scelte del turno, in poco spazio.
 
-const STATES: { id: RowState; label: string }[] = [
-  { id: "passed", label: "Passati" },
-  { id: "out", label: "Eliminati" },
-  { id: "waiting", label: "In attesa" },
-];
-
+export const STANDING = { ahead: "sta vincendo", level: "sta pareggiando", behind: "sta perdendo" } as const;
 const TEAM_STATE = { won: "ha vinto", lost: "eliminati", pending: "in attesa", postponed: "rinviata: passano" } as const;
+const SHOWN_TEAMS = 8;
 
-const STANDING = { ahead: "sta vincendo", level: "sta pareggiando", behind: "sta perdendo" } as const;
-
-const percent = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
-
-const people = (count: number) => (count === 1 ? "1 persona" : `${count} persone`);
+export const share = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
 export function Skull({ className }: { className?: string }) {
   return (
@@ -31,318 +20,89 @@ export function Skull({ className }: { className?: string }) {
   );
 }
 
-/** In alto: quanti vanno avanti e quanti sono caduti. Si contano i percorsi. */
+/** Quanti percorsi sono ancora vivi e quanti caduti, con la barra che si svuota. */
 export function SurvivorTotals({ board }: { board: Board }) {
+  const total = board.alive + board.out;
   return (
-    <div className="sv-totals">
-      <div data-kind="alive">
-        <strong>{board.alive}</strong>
-        <small>in gioco</small>
+    <div className="card sv-life">
+      <div className="sv-life-numbers">
+        <p data-kind="alive"><strong>{board.alive}</strong> <small>in gioco</small></p>
+        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "eliminato" : "eliminati"}</small></p>
       </div>
-      <div data-kind="out">
-        <Skull className="sv-skull" />
-        <strong>{board.out}</strong>
-        <small>{board.out === 1 ? "eliminato" : "eliminati"}</small>
-      </div>
+      {total > 0 ? (
+        <>
+          <div className="sv-split" aria-hidden="true">
+            <i data-kind="alive" style={{ width: `${(board.alive / total) * 100}%` }} />
+          </div>
+          <small className="sv-life-note">{board.out === 0 ? "Tutti ancora vivi" : `Resiste il ${share(board.alive, total)}%`}</small>
+        </>
+      ) : null}
     </div>
   );
 }
 
-export function SurvivorBoard({ tournamentId, initial, onFresh }: {
-  tournamentId: string;
-  initial: Board;
-  /** Un tabellone riletto: i totali in alto seguono. */
-  onFresh: (board: Board) => void;
-}) {
-  const [board, setBoard] = useState(initial);
-  const [loading, setLoading] = useState(false);
-  const [state, setState] = useState<RowState | "all">("all");
-  const [team, setTeam] = useState("");
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(PAGE);
-  const asked = useRef(initial.round?.turn ?? null);
-  const list = useRef<HTMLDivElement>(null);
-
-  // La schermata ricaricata (una scelta salvata, un'iscrizione) porta un tabellone nuovo.
-  useEffect(() => {
-    setBoard((current) => (current.round?.turn === initial.round?.turn || asked.current === null ? initial : current));
-  }, [initial]);
-
-  async function load(turn: number | null, quiet: boolean) {
-    asked.current = turn;
-    if (!quiet) setLoading(true);
-    try {
-      const response = await fetch(`/api/survivor?tabellone=1&torneo=${encodeURIComponent(tournamentId)}${turn ? `&turno=${turn}` : ""}`);
-      const data = await response.json() as { board?: Board; error?: string };
-      if (!response.ok || !data.board) throw new Error(data.error || "Non riesco a leggere il turno.");
-      // Conta solo l'ultimo turno richiesto.
-      if (asked.current !== turn) return;
-      setBoard(data.board);
-      onFresh(data.board);
-    } catch (error) {
-      if (!quiet) pushToast("err", error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Connessione assente. Riprova.");
-    } finally {
-      if (!quiet) setLoading(false);
-    }
-  }
-
-  const live = board.round?.live ?? false;
-  const turn = board.round?.turn ?? null;
-  useEffect(() => {
-    if (!live) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load(turn, true);
-    }, REFRESH_MS);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, turn, tournamentId]);
-
-  const round = board.round;
-  if (!round) {
-    return board.entrants.length > 0 ? (
-      <section className="card stack">
-        <h2>Chi partecipa</h2>
-        <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>
-        <Entrants board={board} />
-      </section>
-    ) : null;
-  }
-
-  const filter = (next: Partial<{ state: RowState | "all"; team: string }>) => {
-    if (next.state !== undefined) setState(next.state);
-    if (next.team !== undefined) setTeam(next.team);
-    setLimit(PAGE);
-  };
-
-  const shown = round.entries.filter((entry) =>
-    (state === "all" || entry.state === state)
-    && (!team || entry.clubId === team)
-    && entry.name.toLowerCase().includes(query.trim().toLowerCase()));
-
-  return (
-    <>
-    <section className="card stack sv-board" aria-busy={loading}>
-      <div className="sv-board-title">
-        <h2>Turno {round.turn}{round.matchday ? ` · Giornata ${round.matchday}` : ""}</h2>
-        {round.live ? <span className="sv-live">In corso</span> : null}
-      </div>
-
-      {board.rounds.length > 1 ? (
-        <div className="sv-chips" aria-label="Turni">
-          {board.rounds.map((item) => (
-            <button key={item.turn} type="button" className="chip" data-active={item.turn === round.turn} disabled={loading} onClick={() => { filter({ team: "" }); void load(item.turn, false); }}>
-              Turno {item.turn}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {round.live ? <Now round={round} /> : null}
-      <Lights board={board} />
-
-      <h3>Le scelte di questo turno</h3>
-      <Histogram round={round} selected={team} onPick={(id) => {
-        const next = id === team ? "" : id;
-        filter({ team: next, state: "all" });
-        if (next) list.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-      }} />
-
-      <details className="sv-fixtures">
-        <summary>Partite, orari e risultati</summary>
-        <div className="cs">
-          <MatchDays matches={round.matches} />
-        </div>
-      </details>
-
-    </section>
-    <Usage board={board} />
-    <section className="card stack">
-      <div ref={list} className="sv-detail stack">
-        <h3>Chi ha scelto cosa</h3>
-        <div className="sv-chips">
-          <button type="button" className="chip" data-active={state === "all"} onClick={() => filter({ state: "all" })}>Tutti {round.entries.length}</button>
-          {STATES.filter((item) => item.id !== "waiting" || round.waiting > 0).map((item) => (
-            <button key={item.id} type="button" className="chip" data-active={state === item.id} onClick={() => filter({ state: item.id })}>
-              {item.label} {round[item.id]}
-            </button>
-          ))}
-        </div>
-        <div className="sv-filters">
-          <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} placeholder="Cerca un partecipante" aria-label="Cerca un partecipante" />
-          <select value={team} onChange={(event) => filter({ team: event.target.value })} aria-label="Filtra per squadra">
-            <option value="">Tutte le squadre</option>
-            {[...round.teams].sort((a, b) => a.name.localeCompare(b.name, "it")).map((item) => <option key={item.id} value={item.id}>{item.name} ({item.people})</option>)}
-          </select>
-        </div>
-
-        {shown.length === 0 ? <p className="muted">Nessuno con questi filtri.</p> : <Rows entries={shown.slice(0, limit)} teams={round.teams} />}
-        {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({shown.length - limit})</button> : null}
-      </div>
-    </section>
-    {/* Al primo turno sarebbe la copia dell'istogramma. */}
-    {board.rounds.length > 1 ? <Favourites board={board} /> : null}
-    </>
-  );
-}
-
-/** Il turno in corso in quattro numeri. */
-function Now({ round }: { round: RoundBoard }) {
+/** Com'è messo il turno: passati, in attesa, fuori. */
+export function TurnBar({ round }: { round: RoundBoard }) {
+  const total = round.passed + round.waiting + round.out;
+  if (total === 0) return null;
   const playing = round.playingAhead + round.playingBehind;
+  const parts = [
+    { kind: "passed", value: round.passed, label: "passati" },
+    { kind: "waiting", value: round.waiting, label: "in attesa" },
+    { kind: "out", value: round.out, label: "fuori" },
+  ].filter((part) => part.value > 0);
   return (
-    <dl className="sv-now">
-      <div data-kind="passed"><dt>Già passati</dt><dd>{round.passed}</dd></div>
-      <div data-kind="out"><dt>Già eliminati</dt><dd>{round.out}</dd></div>
-      <div data-kind="playing">
-        <dt>In campo ora</dt>
-        <dd>{playing}</dd>
-        {playing > 0 ? <small>{round.playingAhead} vincono · {round.playingBehind} no</small> : null}
+    <div className="sv-turnbar">
+      <div className="sv-split" aria-hidden="true">
+        {parts.map((part) => <i key={part.kind} data-kind={part.kind} style={{ width: `${(part.value / total) * 100}%` }} />)}
       </div>
-      <div><dt>In attesa</dt><dd>{round.waiting - playing}</dd></div>
-    </dl>
+      <p>{parts.map((part) => <span key={part.kind} data-kind={part.kind}><b>{part.value}</b> {part.label}</span>)}</p>
+      {playing > 0 ? <p className="sv-onair">In campo ora: {round.playingAhead} stanno vincendo, {round.playingBehind} no.</p> : null}
+    </div>
   );
 }
 
-/** Una luce per percorso: chi cade si spegne. */
-function Lights({ board }: { board: Board }) {
-  if (board.lights.length === 0) return null;
+export function RoundTitle({ round }: { round: RoundBoard }) {
   return (
-    <figure className="sv-lamps">
-      <div className="sv-lights" role="img" aria-label={`${board.alive} percorsi accesi, ${board.out} spenti`}>
-        {board.lights.map((light) => <i key={light.id} data-alive={light.alive} data-mine={light.mine} />)}
-      </div>
-      <figcaption>Una luce per percorso: spenta, eliminato.{board.lights.some((light) => light.mine) ? " Le tue sono quelle più grandi." : ""}</figcaption>
-    </figure>
+    <div className="sv-board-title">
+      <h2>Turno {round.turn}{round.matchday ? ` · Giornata ${round.matchday}` : ""}</h2>
+      {round.live ? <span className="sv-live">In corso</span> : null}
+    </div>
   );
 }
 
-/** Chi è ancora in gioco, quali squadre ha già speso e quali può ancora scegliere. */
-function Usage({ board }: { board: Board }) {
+function teamNote(team: BoardTeam) {
+  if (team.playing) return `${team.playing.halfTime ? "intervallo, " : ""}${STANDING[team.playing.standing]} · ${team.playing.score}`;
+  return `${TEAM_STATE[team.outcome]}${team.match ? ` · ${team.match}` : ""}`;
+}
+
+/** Le scelte di tutti nel turno: una riga per squadra, la barra sta sullo sfondo. */
+export function TurnPicks({ round, onTeam }: { round: RoundBoard; onTeam: (clubId: string) => void }) {
   const [all, setAll] = useState(false);
-  const { paths, teams } = board.usage;
-  const used = teams.filter((team) => team.used > 0);
-  if (paths === 0 || used.length === 0) return null;
-  const unused = teams.filter((team) => team.used === 0);
-  return (
-    <section className="card stack">
-      <h2>Chi ha ancora cosa</h2>
-      <p className="muted">Percorsi ancora in gioco: {paths}. La barra dice quanti l&apos;hanno già usata.</p>
-      <ul className="sv-bars">
-        {used.slice(0, all ? undefined : 6).map((team) => (
-          <li key={team.id}>
-            <div className="sv-bar">
-              <span className="sv-bar-name">
-                <TeamBadge teamName={team.name} size={22} />
-                <strong>{team.name}</strong>
-              </span>
-              <span className="sv-bar-count">{percent(team.used, paths)}% usata</span>
-              <span className="sv-bar-track"><i style={{ width: `${percent(team.used, paths)}%` }} /></span>
-              <small>
-                {paths === team.used
-                  ? "Nessuno può più sceglierla"
-                  : `${100 - percent(team.used, paths)}% ce l'ha ancora (${paths - team.used === 1 ? "1 percorso" : `${paths - team.used} percorsi`})`}
-              </small>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {used.length > 6 ? <button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Mostra meno" : `Tutte le squadre usate (${used.length})`}</button> : null}
-      {unused.length > 0 ? <p className="muted">Ancora di tutti: {unused.map((team) => team.name).join(", ")}.</p> : null}
-    </section>
-  );
-}
-
-function Favourites({ board }: { board: Board }) {
-  const [all, setAll] = useState(false);
-  const most = Math.max(1, ...board.favourites.map((team) => team.picks));
-  return (
-    <section className="card stack">
-      <h2>Le più scelte finora</h2>
-      <ul className="sv-bars">
-        {board.favourites.slice(0, all ? undefined : 5).map((team) => (
-          <li key={team.id}>
-            <div className="sv-bar">
-              <span className="sv-bar-name">
-                <TeamBadge teamName={team.name} size={22} />
-                <strong>{team.name}</strong>
-              </span>
-              <span className="sv-bar-count">{team.picks === 1 ? "1 scelta" : `${team.picks} scelte`}</span>
-              <span className="sv-bar-track"><i style={{ width: `${(team.picks / most) * 100}%` }} /></span>
-              {team.out > 0 ? <small><Skull className="sv-skull" />{team.out === 1 ? "1 eliminazione" : `${team.out} eliminazioni`}</small> : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {board.favourites.length > 5 ? <button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Mostra meno" : `Tutte le squadre (${board.favourites.length})`}</button> : null}
-    </section>
-  );
-}
-
-function Histogram({ round, selected, onPick }: { round: RoundBoard; selected: string; onPick: (clubId: string) => void }) {
   const most = Math.max(1, ...round.teams.map((team) => team.people));
   return (
-    <>
+    <section className="card stack sv-turn">
+      <RoundTitle round={round} />
+      <TurnBar round={round} />
       {round.teams.length === 0 ? <p className="muted">Nessuno ha scelto in questo turno.</p> : (
-        <ul className="sv-bars" aria-label="Squadre scelte">
-          {round.teams.map((team) => (
+        <ul className="sv-teams" aria-label="Squadre scelte e quante persone">
+          {round.teams.slice(0, all ? undefined : SHOWN_TEAMS).map((team) => (
             <li key={team.id}>
-              <button type="button" data-outcome={team.outcome} data-standing={team.playing?.standing} aria-pressed={selected === team.id} onClick={() => onPick(team.id)}>
-                <span className="sv-bar-name">
-                  <TeamBadge teamName={team.name} size={22} />
+              <button type="button" data-outcome={team.outcome} data-standing={team.playing?.standing} onClick={() => onTeam(team.id)}>
+                <i style={{ width: `${(team.people / most) * 100}%` }} aria-hidden="true" />
+                <TeamBadge teamName={team.name} size={22} />
+                <span>
                   <strong>{team.name}</strong>
+                  <small>{team.outcome === "lost" ? <Skull className="sv-skull" /> : null}{teamNote(team)}</small>
                 </span>
-                <span className="sv-bar-count">{people(team.people)}</span>
-                <span className="sv-bar-track"><i style={{ width: `${(team.people / most) * 100}%` }} /></span>
-                <small>
-                  {team.outcome === "lost" ? <Skull className="sv-skull" /> : team.outcome === "won" ? "✓ " : ""}
-                  {team.playing ? `${team.playing.halfTime ? "intervallo" : "in campo"}: ${STANDING[team.playing.standing]} · ${team.playing.score}` : TEAM_STATE[team.outcome]}
-                  {team.match ? ` · ${team.match}` : ""}
-                  {team.paths !== team.people ? ` · ${team.paths} percorsi` : ""}
-                </small>
+                <b>{team.people}<small>{team.people === 1 ? "persona" : "persone"}</small></b>
               </button>
             </li>
           ))}
         </ul>
       )}
+      {round.teams.length > SHOWN_TEAMS ? <button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Mostra meno" : `Tutte le squadre scelte (${round.teams.length})`}</button> : null}
       {round.noPick > 0 ? <p className="sv-dead">{round.noPick === 1 ? "1 percorso non ha scelto: eliminato." : `${round.noPick} percorsi non hanno scelto: eliminati.`}</p> : null}
-    </>
-  );
-}
-
-const ENTRY_STATE = { passed: "passa", out: "eliminato", waiting: "in attesa" } as const;
-
-function Rows({ entries, teams }: { entries: BoardEntry[]; teams: BoardTeam[] }) {
-  const names = new Map(teams.map((team) => [team.id, team.name]));
-  return (
-    <ul className="sv-rows">
-      {entries.map((entry) => (
-        <li key={entry.id} data-state={entry.state} data-mine={entry.mine}>
-          <span>
-            <strong>{entry.name}{entry.mine ? " (tu)" : ""}</strong>
-            <small>{entry.label}</small>
-          </span>
-          <span>
-            <b>{entry.clubId ? names.get(entry.clubId) : "Non ha scelto"}</b>
-            <small>{entry.state === "out" ? <Skull className="sv-skull" /> : null}{entry.standing ? STANDING[entry.standing] : ENTRY_STATE[entry.state]}</small>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Entrants({ board }: { board: Board }) {
-  const [limit, setLimit] = useState(PAGE);
-  return (
-    <>
-      <ul className="sv-rows">
-        {board.entrants.slice(0, limit).map((item, index) => (
-          <li key={index} data-mine={item.mine}>
-            <span><strong>{item.name}{item.mine ? " (tu)" : ""}</strong></span>
-            <span><small>{item.paths === 1 ? "1 percorso" : `${item.paths} percorsi`}</small></span>
-          </li>
-        ))}
-      </ul>
-      {board.entrants.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({board.entrants.length - limit})</button> : null}
-    </>
+    </section>
   );
 }

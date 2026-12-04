@@ -63,8 +63,6 @@ export type Board = {
   favourites: BoardFavourite[];
   /** Tra i percorsi ancora in gioco, quanti hanno già usato ogni squadra (solo turni chiusi). */
   usage: { paths: number; teams: { id: string; name: string; short: string; used: number }[] };
-  /** Una luce per percorso: prima le accese, le proprie in testa. */
-  lights: { id: string; alive: boolean; mine: boolean }[];
   /** Finché non c'è un turno chiuso: solo chi partecipa. */
   entrants: { name: string; mine: boolean; paths: number }[];
 };
@@ -266,10 +264,6 @@ export function boardView(snapshot: Snapshot, userId: string | null, now: number
   const fallen = new Set(latest?.entries.filter((entry) => entry.state === "out").map((entry) => entry.id));
   const standing = counted.filter((path) => path.status === "alive" && !fallen.has(path.id));
   const alive = standing.length;
-  const lit = new Set(standing.map((path) => path.id));
-  const own = new Set(snapshot.players.filter((player) => userId !== null && player.userId === userId).map((player) => player.id));
-  const lights = counted.map((path) => ({ id: path.id, alive: lit.has(path.id), mine: own.has(path.playerId) }))
-    .sort((left, right) => Number(right.alive) - Number(left.alive) || Number(right.mine) - Number(left.mine));
 
   const entrants = shown.length > 0 ? [] : snapshot.players.flatMap((player) => {
     const paths = counted.filter((path) => path.playerId === player.id).length;
@@ -283,7 +277,6 @@ export function boardView(snapshot: Snapshot, userId: string | null, now: number
     round,
     favourites: favourites(snapshot, shown),
     usage: usage(snapshot, standing, shown),
-    lights,
     entrants,
   };
 }

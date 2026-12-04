@@ -170,8 +170,7 @@ export function runSurvivorChecks() {
   same("Sky: non si legge prima dell'inizio", skyTurns(snapshot, 50).length, 0);
   const live = withSkyScores(snapshot, scores, 200);
   const board = boardView(live, "bruno", 200);
-  same("In diretta: chi perde a fine partita si spegne", [board.alive, board.out, board.lights.map((light) => light.alive)], [3, 1, [true, true, true, false]]);
-  same("In diretta: la propria luce è la prima", [board.lights[0].id, board.lights[0].mine], ["p-bruno", true]);
+  same("In diretta: chi perde a fine partita si spegne", [board.alive, board.out], [3, 1]);
   same("In diretta: passati, caduti, in campo", [board.round?.passed, board.round?.out, board.round?.playingAhead, board.round?.playingBehind], [1, 1, 1, 1]);
   same("In diretta: il parziale è segnato in corso", matchViews(live, live.turns[0].matches).map((item) => [item.homeGoals, item.awayGoals, item.live]), [[0, 2, false], [1, 0, true], [1, 1, true]]);
   same("Il parziale non tocca i risultati ufficiali", live.turns[0].matches.every((item) => !item.finished && item.homeGoals === null), true);

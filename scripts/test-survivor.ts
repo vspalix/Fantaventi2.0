@@ -2,6 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
+import { untilText } from "../lib/survivor/when";
 import { finishedScores, readScores } from "../lib/server/provisional-votes";
 import {
   beforeStart,
@@ -116,6 +117,12 @@ export function runSurvivorChecks() {
   same("Gol provvisori: solo a partita finita", finishedScores(listed, page, 4), { m1: [2, 0] });
   same("Gol provvisori salvati e riletti", readScores(JSON.stringify({ votes: [], scores: { m1: [2, 0], m2: [1] } })), { m1: [2, 0] });
   same("Lettura vecchia senza gol", [readScores(JSON.stringify({ votes: [] })), readScores("non è json")], [{}, {}]);
+
+  const close = Date.UTC(2026, 11, 11, 19, 44);
+  same("Si cambia fino a: oggi", untilText(close, Date.UTC(2026, 11, 11, 8)), "alle 20:44 di oggi");
+  same("Si cambia fino a: domani, contando i giorni italiani", untilText(close, Date.UTC(2026, 11, 9, 23, 30)), "alle 20:44 di domani");
+  same("Si cambia fino a: il nome del giorno", untilText(close, Date.UTC(2026, 11, 7, 8)), "alle 20:44 di venerdì");
+  same("Si cambia fino a: oltre sei giorni c'è la data", untilText(close, Date.UTC(2026, 11, 1, 8)), "alle 20:44 di venerdì 11 dicembre");
 
   same("Prima volta: si sceglie", gameLanding(undefined), "chooser");
   same("Scelto Survivor: si resta lì", gameLanding("survivor"), "survivor");

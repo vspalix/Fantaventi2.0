@@ -3305,20 +3305,35 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .sv-chips .chip { min-height: 36px; display: inline-flex; align-items: center; color: var(--text); border: 1px solid var(--line); }
 .sv-chips .chip[data-active="true"] { color: var(--accent-ink); }
-.sv-paths { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-.sv-paths button { display: grid; gap: 2px; min-height: 56px; padding: 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-.sv-paths button small { color: var(--ok); font-size: var(--fs-xs); }
-.sv-paths button[data-out="true"] small { color: var(--danger); }
-.sv-paths button[aria-selected="true"] { border-color: var(--accent); box-shadow: var(--glow); }
+.sv-mine { display: grid; gap: 8px; }
+.sv-mine button { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 58px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); text-align: left; }
+.sv-mine button[aria-selected="true"] { border-color: var(--accent); }
+.sv-mine span { display: grid; gap: 2px; flex: none; }
+.sv-mine small { color: var(--ok); font-size: var(--fs-sm); }
+.sv-mine button[data-out="true"] small { color: var(--danger); }
+.sv-mine b { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; overflow-wrap: anywhere; }
+.sv-mine em { color: var(--muted); font-style: normal; }
 .sv-alive { color: var(--ok); }
 .card p.sv-alive, .sv p.sv-alive { color: var(--ok); }
 .card p.sv-dead, .sv p.sv-dead, .sv-dead { color: var(--danger); }
-.sv-pick { display: grid; gap: 8px; }
-.sv-pick .cs-match { gap: 6px; padding: 8px; background: var(--surface-2); }
-.sv-club { align-content: start; min-height: 74px; padding: 8px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-.sv-club small { color: var(--muted); font-size: var(--fs-xs); }
-.sv-club[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); box-shadow: var(--glow); }
-.sv-club:disabled { opacity: 0.35; cursor: not-allowed; }
+/* La scelta sta quasi tutta in uno schermo: una riga per partita. */
+.sv-pick { display: grid; gap: 6px; }
+.sv-pick .cs-day { gap: 4px; }
+.sv-pick .cs-day ul { gap: 4px; }
+.sv-pick .cs-match { gap: 4px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
+.sv-pick .cs-middle { min-width: 46px; }
+.sv-pick .cs-time { padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--muted); }
+.sv-pick button.cs-team { display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-height: 44px; padding: 4px 8px; border-radius: 11px; border: 1px solid transparent; background: var(--surface); color: var(--text); text-align: left; }
+.sv-pick button.cs-team[data-side="away"] { flex-direction: row-reverse; text-align: right; }
+.sv-pick button.cs-team .team-badge { flex: none; width: 22px; height: 22px; }
+.sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-pick button.cs-team .team-badge + span { max-width: none; }
+.sv-pick button.cs-team small { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+.sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
+.sv-pick button.cs-team[data-blocked="true"] { opacity: 0.35; cursor: not-allowed; }
+.sv-confirm { justify-items: center; text-align: center; }
+.sv-confirm h2 { text-wrap: balance; }
+.sv-confirm .team-badge { width: 56px; height: 56px; }
 .sv-history { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
 .sv-history li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: var(--fs-sm); }
 .sv-history li small { color: var(--muted); }

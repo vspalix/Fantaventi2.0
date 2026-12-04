@@ -208,7 +208,12 @@ export function SiteHeader({
           </Link>
         )}
 
-        {email ? <InboxBell /> : pathname.startsWith("/accesso") ? <span /> : (
+        {email ? (
+          <div className="head-tools">
+            <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link>
+            <InboxBell />
+          </div>
+        ) : pathname.startsWith("/accesso") ? <span /> : (
           <Link className="primary dash-login" href="/accesso">Accedi</Link>
         )}
       </div>

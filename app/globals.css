@@ -3472,3 +3472,11 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-matches div { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr 1.4fr; gap: 6px; }
 .sv-matches div button { min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-weight: 700; }
 .sv-matches div button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+/* In alto a destra, nelle schermate di FantaVenti: cambio gioco e notifiche. */
+.head-tools { grid-area: profile; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.head-tools .head-games { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 14px; font-size: var(--fs-sm); white-space: nowrap; text-decoration: none; }
+@media (max-width: 480px) {
+  .head-tools { gap: 6px; }
+  .head-tools .head-games { max-width: 76px; padding: 0 8px; font-size: var(--fs-xs); line-height: 1.15; text-align: center; white-space: normal; }
+}

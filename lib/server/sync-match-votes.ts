@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { fetchFantacalcioMatchweek, votesForClubs, type FantacalcioPlayerVote } from "@/lib/server/fantacalcio-live";
 import { schemaHint, scoreOfficialGameweek, refreshProvisionalScores } from "@/lib/server/live-score";
-import { saveProvisionalVotes, type ProvisionalVote } from "@/lib/server/provisional-votes";
+import { finishedScores, saveProvisionalVotes, type ProvisionalScores, type ProvisionalVote } from "@/lib/server/provisional-votes";
 import { refreshSerieAKickoffs } from "@/lib/server/kickoff-refresh";
 import { reportError } from "@/lib/server/error-report";
 import { awardWeekBadges, sendMatchAlerts } from "@/lib/server/engagement-tick";
@@ -9,7 +9,7 @@ import { readSystemSettings } from "@/lib/server/system-settings";
 import { sendTelegramMessage } from "@/lib/server/telegram-alert";
 import { assertRealJobs, logSkippedJob, realJobsAllowed } from "@/lib/outbound";
 import { voteReportText, type VoteReport } from "@/lib/server/vote-report";
-import { emptyReport, runManualRead, runVoteCycle, type ClockDeps, type CycleReport, type VotePage } from "@/lib/server/vote-engine";
+import { emptyReport, runManualRead, runVoteCycle, SOURCE_FINISHED, type ClockDeps, type CycleReport, type VotePage } from "@/lib/server/vote-engine";
 import { planVoteClock, type ClockSnapshot, type VotePlan } from "@/lib/server/vote-schedule";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -78,6 +78,7 @@ async function projectPublishedVotes(
   admin: ReturnType<typeof createAdminSupabase>,
   gameweekId: string,
   votes: FantacalcioPlayerVote[],
+  scores: ProvisionalScores,
 ) {
   const refs = [...new Set(votes.map((vote) => vote.externalRef))];
   const players = await admin.from("players").select("id, external_ref").in("external_ref", refs);
@@ -103,7 +104,7 @@ async function projectPublishedVotes(
   }
   if (known.length === 0) return;
   // Prima si salvano i voti (le schermate leggono questi), poi i totali provvisori.
-  await saveProvisionalVotes(gameweekId, known);
+  await saveProvisionalVotes(gameweekId, known, scores);
   await refreshProvisionalScores(gameweekId);
 }
 
@@ -339,7 +340,7 @@ function clockDeps(): ClockDeps {
       const lineups = await admin.from("lineups").update({ status: "locked", locked_at: stamp }).eq("gameweek_id", week.id).eq("status", "draft");
       if (lineups.error) throw new Error(lineups.error.message);
     },
-    writeProjection: (week, votes) => projectPublishedVotes(admin, week.id, votes),
+    writeProjection: (week, votes, scores) => projectPublishedVotes(admin, week.id, votes, finishedScores(week.matches, scores, SOURCE_FINISHED)),
     async writeOfficial(week, match, page: VotePage, sink) {
       const votes = votesForClubs(page.votes, match.home, match.away);
       const written = await writeMatchVotes(admin, week.id, { id: match.id }, votes, true, sink);

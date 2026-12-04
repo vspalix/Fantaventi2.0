@@ -21,7 +21,7 @@ export function GameChooser({ fantaventiLogo }: { fantaventiLogo: string }) {
       <button type="button" className="card game-tile" onClick={() => open("survivor")}>
         <SurvivorLogo className="game-logo" />
         <strong>FantaSurvivor</strong>
-        <small>Scegli chi vince. Ne resta in piedi uno solo.</small>
+        <small>Scegli chi vince. Vince l&apos;ultimo rimasto.</small>
       </button>
     </div>
   );

@@ -44,6 +44,37 @@ export function readSnapshot(text: string | null | undefined): ProvisionalVote[]
   }
 }
 
+/** Gol delle partite che la fonte segna finite, per codice della partita. */
+export type ProvisionalScores = Record<string, [number, number]>;
+
+export function readScores(text: string | null | undefined): ProvisionalScores {
+  if (!text) return {};
+  try {
+    const body = JSON.parse(text) as { scores?: unknown };
+    if (!body.scores || typeof body.scores !== "object") return {};
+    return Object.fromEntries(Object.entries(body.scores as Record<string, unknown>).flatMap(([id, goals]) =>
+      Array.isArray(goals) && goals.length === 2 && goals.every((value) => Number.isInteger(value))
+        ? [[id, [goals[0], goals[1]] as [number, number]]]
+        : []));
+  } catch {
+    return {};
+  }
+}
+
+/** Dalla pagina della fonte: solo le partite segnate finite e con tutti e due i gol. */
+export function finishedScores(
+  matches: { id: string; home: string; away: string }[],
+  scores: { homeSlug: string; awaySlug: string; homeGoals: number | null; awayGoals: number | null; status: number | null }[],
+  finishedStatus: number,
+): ProvisionalScores {
+  return Object.fromEntries(matches.flatMap((match) => {
+    const score = scores.find((item) => item.homeSlug === match.home && item.awaySlug === match.away);
+    return score && score.status === finishedStatus && score.homeGoals !== null && score.awayGoals !== null
+      ? [[match.id, [score.homeGoals, score.awayGoals] as [number, number]]]
+      : [];
+  }));
+}
+
 /** La lettura più recente vince. Chi non compare nella nuova pagina tiene il voto di prima. */
 export function mergeSnapshot(previous: ProvisionalVote[], next: ProvisionalVote[]) {
   const byId = new Map(previous.map((vote) => [vote.playerId, vote]));
@@ -93,12 +124,15 @@ export async function loadProvisionalVotes(gameweekId: string) {
   return readSnapshot((await storedRow(gameweekId))?.source_note);
 }
 
-export async function saveProvisionalVotes(gameweekId: string, votes: ProvisionalVote[]) {
+export async function saveProvisionalVotes(gameweekId: string, votes: ProvisionalVote[], scores: ProvisionalScores = {}) {
   const admin = createAdminSupabase();
   const write = async () => {
     const current = await storedRow(gameweekId);
     const body = {
-      source_note: JSON.stringify({ votes: mergeSnapshot(readSnapshot(current?.source_note), votes) }),
+      source_note: JSON.stringify({
+        votes: mergeSnapshot(readSnapshot(current?.source_note), votes),
+        scores: { ...readScores(current?.source_note), ...scores },
+      }),
       imported_at: new Date().toISOString(),
     };
     return current

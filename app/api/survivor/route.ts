@@ -3,13 +3,19 @@ import { apiError } from "@/lib/server/api-error";
 import { assertServiceEnv } from "@/lib/server/catalog";
 import { assertWritesOpen } from "@/lib/server/maintenance";
 import { requireSessionUser } from "@/lib/server/session";
-import { addSecondPath, enterTournament, playerScreen, savePick } from "@/lib/server/survivor/service";
+import { addSecondPath, enterTournament, playerBoard, playerScreen, savePick } from "@/lib/server/survivor/service";
 
 export async function GET(request: Request) {
   try {
     assertServiceEnv();
     const user = await requireSessionUser();
-    return NextResponse.json(await playerScreen(user.id, new URL(request.url).searchParams.get("torneo")));
+    const query = new URL(request.url).searchParams;
+    const torneo = query.get("torneo");
+    // Solo il tabellone: un turno passato, o l'aggiornamento mentre si gioca.
+    if (query.has("tabellone")) {
+      return NextResponse.json({ board: await playerBoard(user.id, torneo ?? "", Number(query.get("turno")) || null) });
+    }
+    return NextResponse.json(await playerScreen(user.id, torneo));
   } catch (error) {
     return apiError("API /api/survivor (GET)", error);
   }

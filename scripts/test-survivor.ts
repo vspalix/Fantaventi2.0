@@ -2,6 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
+import { finishedScores, readScores } from "../lib/server/provisional-votes";
 import {
   beforeStart,
   clubChoices,
@@ -106,6 +107,15 @@ export function runSurvivorChecks() {
   same("Tutti caduti ma si può rientrare: si aspetta", tournamentVerdict([out("1", "a", 3, true), out("2", "b", 3, true)], false), { state: "waiting_rebuys" });
   same("L'escluso non conta", tournamentVerdict([path_("1", "a"), path_("2", "b", { excluded: true })], false), { state: "winner", pathIds: ["1"] });
   same("Finiti i turni con due vivi: decide l'admin", tournamentVerdict([path_("1", "a"), path_("2", "b")], true), { state: "out_of_turns", pathIds: ["1", "2"] });
+
+  const listed = [{ id: "m1", home: "inter", away: "milan" }, { id: "m2", home: "roma", away: "como" }];
+  const page = [
+    { homeSlug: "inter", awaySlug: "milan", homeGoals: 2, awayGoals: 0, status: 4 },
+    { homeSlug: "roma", awaySlug: "como", homeGoals: 1, awayGoals: 0, status: 2 },
+  ];
+  same("Gol provvisori: solo a partita finita", finishedScores(listed, page, 4), { m1: [2, 0] });
+  same("Gol provvisori salvati e riletti", readScores(JSON.stringify({ votes: [], scores: { m1: [2, 0], m2: [1] } })), { m1: [2, 0] });
+  same("Lettura vecchia senza gol", [readScores(JSON.stringify({ votes: [] })), readScores("non è json")], [{}, {}]);
 
   same("Prima volta: si sceglie", gameLanding(undefined), "chooser");
   same("Scelto Survivor: si resta lì", gameLanding("survivor"), "survivor");

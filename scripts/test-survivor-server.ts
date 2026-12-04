@@ -37,6 +37,7 @@ function tables(): Tables {
     survivor_rebuys: [],
     survivor_picks: [],
     survivor_events: [],
+    vote_imports: [],
   };
 }
 
@@ -94,15 +95,30 @@ async function main() {
   snap = await loadSnapshot(real);
   check("La scelta cambiata resta una sola", snap.picks.filter((pick) => pick.pathId === idOf("anna", 1)).map((pick) => pick.clubId), ["club-3"]);
   const before = playerView(snap, "bruno", NOW);
-  check("Prima della chiusura le scelte altrui non partono", before.standings.flatMap((row) => row.paths).filter((path) => path.pick).length, 0);
+  check("Prima della chiusura le scelte altrui non partono", [before.board.round, before.board.rounds.length], [null, 0]);
   check("A turno non risolto Bruno vede solo la sua", before.paths.map((path) => path.pick?.id), ["club-5"]);
 
   const lock1 = NOW + 7 * DAY;
   await refused("Alla chiusura non si cambia più", () => service.savePick("bruno", real, idOf("bruno", 1), "club-7", lock1));
   await refused("A torneo iniziato non si entra", () => service.enterTournament("carla", real, lock1));
-  check("Dopo la chiusura le scelte si vedono", playerView(await loadSnapshot(real), "bruno", lock1).standings.flatMap((row) => row.paths).filter((path) => path.pick).length, 4);
+  check("Dopo la chiusura le scelte si vedono", playerView(await loadSnapshot(real), "bruno", lock1).board.round?.entries.filter((entry) => entry.clubId).length, 4);
   await service.advance(real, lock1);
   check("Senza risultati non si elimina nessuno", (await loadSnapshot(real)).paths.every((path) => path.status === "alive"), true);
+
+  // Lettura di fine partita: il tabellone si colora, ma il verdetto aspetta i risultati ufficiali.
+  const { saveProvisionalVotes } = await import("../lib/server/provisional-votes");
+  await saveProvisionalVotes("week-20", [], { "week-20-m1": [0, 1] });
+  await saveProvisionalVotes("week-20", []);
+  let live = playerView(await loadSnapshot(real), "bruno", lock1).board;
+  check("In diretta: chi ha perso è già tra i caduti", [live.round?.live, live.alive, live.out], [true, 2, 2]);
+  check("In diretta: istogramma con persone, percorsi ed esito", live.round?.teams.map((team) => [team.short, team.people, team.paths, team.outcome, team.match]), [
+    ["S3", 1, 2, "lost", "S3 0-1 S4"],
+    ["S4", 1, 1, "won", "S3 0-1 S4"],
+    ["S5", 1, 1, "pending", null],
+  ]);
+  check("In diretta: passati, eliminati e in attesa", [live.round?.passed, live.round?.out, live.round?.waiting], [1, 2, 1]);
+  await service.advance(real, lock1);
+  check("Il risultato provvisorio non elimina nessuno", (await loadSnapshot(real)).paths.every((path) => path.status === "alive"), true);
 
   // Turno 1: vincono le squadre dispari in casa. club-3 e club-5 vincono, club-4 perde.
   for (const match of fake.tables.real_matches.filter((row) => row.gameweek_id === "week-20")) {
@@ -113,6 +129,8 @@ async function main() {
   check("Fuori solo chi aveva la squadra sconfitta", snap.paths.filter((path) => path.status === "out").map((path) => [path.id === idOf("anna", 3), path.eliminatedTurn]), [[true, 1]]);
 
   await service.addRebuy("admin", real, idOf("anna", 3), lock1 + DAY);
+  live = await service.playerBoard("anna", real, 1, lock1 + DAY);
+  check("Turno passato: il rientro non cancella l'eliminazione", [live.round?.turn, live.round?.live, live.round?.passed, live.round?.out, live.alive, live.out], [1, false, 3, 1, 4, 0]);
   snap = await loadSnapshot(real);
   check("Il rientro rimette in gioco e resta da pagare", [snap.paths.every((path) => path.status === "alive"), snap.rebuys.map((rebuy) => [rebuy.eliminatedTurn, rebuy.paid])], [true, [[1, false]]]);
   await refused("La stessa squadra non torna", () => service.savePick("anna", real, idOf("anna", 1), "club-3", lock1 + DAY));
@@ -133,6 +151,9 @@ async function main() {
   await service.advance(real, lock3);
   snap = await loadSnapshot(real);
   check("Scaduti i rientri vince Bruno", [snap.tournament.status, snap.tournament.result], ["finished", { state: "winner", pathIds: [idOf("bruno", 1)] }]);
+
+  const favourites = (await service.playerBoard("anna", real, null, lock3)).favourites;
+  check("Le più scelte sommano i turni chiusi", [favourites[0].short, favourites[0].picks, favourites.reduce((sum, team) => sum + team.picks, 0), favourites.reduce((sum, team) => sum + team.out, 0)], ["S3", 2, 7, 3]);
 
   await service.reopenLastTurn("admin", real);
   snap = await loadSnapshot(real);
@@ -165,6 +186,22 @@ async function main() {
   }
   snap = await loadSnapshot(test);
   check("Prova: si arriva a un vincitore", [snap.tournament.status, (snap.tournament.result?.pathIds.length ?? 0) > 0], ["finished", true]);
+
+  // ---------- Tanta gente ----------
+  const crowd = await service.createTournament("admin", { name: "Folla", isTest: true, seasonId: SEASON, startMatchday: null }, NOW);
+  await service.addFakePlayers(crowd, 300, NOW);
+  await service.randomPicks(crowd, false, NOW);
+  await service.closeTestTurn(crowd, NOW);
+  for (const match of (await loadSnapshot(crowd)).turns[0].matches) await service.setTestScore(crowd, match.id, "home");
+  const board = (await service.playerScreen("carla", crowd, NOW + 1)).view?.board;
+  const passed = board?.round?.passed ?? -1;
+  check("300 giocatori: ognuno compare nel tabellone", [board?.round?.entries.length, board?.alive, passed + (board?.out ?? 0)], [300, passed, 300]);
+  check("300 giocatori: le persone dell'istogramma tornano", board?.round?.teams.reduce((sum, team) => sum + team.people, 0), 300);
+  await service.advance(crowd, NOW + 1);
+  snap = await loadSnapshot(crowd);
+  check("300 giocatori: il verdetto vale per tutti", [snap.paths.filter((path) => path.status === "alive").length, snap.picks.filter((pick) => pick.outcome === "pending").length], [passed, 0]);
+  check("300 giocatori: il pannello admin si prepara", adminView(snap, NOW + 1).players.length, 300);
+  await service.deleteTournament(crowd);
 
   const seen = JSON.stringify(await service.playerScreen("carla", real, NOW));
   check("Ai giocatori non arrivano le email", seen.includes("@"), false);

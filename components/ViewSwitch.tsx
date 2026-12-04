@@ -15,7 +15,7 @@ function SwapIcon() {
  * Il passaggio tra il gioco e l'area admin, come tra ospite e host: si vede un altro menu.
  * La pagina si ricarica per intero, così intestazione e permessi sono quelli giusti.
  */
-export function ViewSwitch({ to, className = "" }: { to: "host" | "player"; className?: string }) {
+export function ViewSwitch({ to, className = "", href }: { to: "host" | "player"; className?: string; href?: string }) {
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 
   // Tornando indietro con il browser la pagina può riapparire com'era: la schermata di passaggio va tolta.
@@ -35,7 +35,7 @@ export function ViewSwitch({ to, className = "" }: { to: "host" | "player"; clas
         body: JSON.stringify({ mode: to }),
       });
       if (!response.ok) return setState("failed");
-      window.location.assign(to === "host" ? "/admin" : "/");
+      window.location.assign(href ?? (to === "host" ? "/admin" : "/"));
     } catch {
       setState("failed");
     }

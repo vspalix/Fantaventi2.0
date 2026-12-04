@@ -1,0 +1,225 @@
+// Il tabellone del turno: chi va avanti, chi è caduto, quali squadre sono state scelte.
+// Le scelte degli altri entrano qui solo a turno chiuso.
+import { currentTurn, turnClosed, type Path, type Pick, type Snapshot, type Turn, type TurnMatch } from "./engine";
+import { pickOutcome, type PickOutcome } from "./rules";
+import { pathLabel } from "./labels";
+
+export type RowState = "passed" | "out" | "waiting";
+
+export type BoardEntry = {
+  /** Il percorso. */
+  id: string;
+  playerId: string;
+  name: string;
+  mine: boolean;
+  label: string;
+  clubId: string | null;
+  state: RowState;
+};
+
+export type BoardTeam = {
+  id: string;
+  name: string;
+  short: string;
+  /** Persone diverse che l'hanno scelta. */
+  people: number;
+  paths: number;
+  outcome: PickOutcome;
+  /** «Inter 2-0 Milan» appena la partita è finita. */
+  match: string | null;
+};
+
+export type RoundBoard = {
+  turn: number;
+  matchday: number | null;
+  /** Chiuso ma non ancora giudicato: i colori possono ancora cambiare. */
+  live: boolean;
+  passed: number;
+  out: number;
+  waiting: number;
+  noPick: number;
+  teams: BoardTeam[];
+  entries: BoardEntry[];
+  matches: MatchView[];
+};
+
+/** Quante volte una squadra è stata scelta nei turni chiusi, e quante è costata l'eliminazione. */
+export type BoardFavourite = { id: string; name: string; short: string; picks: number; out: number };
+
+export type Board = {
+  /** Percorsi ancora in gioco e percorsi caduti, adesso. */
+  alive: number;
+  out: number;
+  /** I turni con le scelte visibili, dal più recente. */
+  rounds: { turn: number; live: boolean }[];
+  round: RoundBoard | null;
+  favourites: BoardFavourite[];
+  /** Finché non c'è un turno chiuso: solo chi partecipa. */
+  entrants: { name: string; mine: boolean; paths: number }[];
+};
+
+/** La partita come la mostra il calendario Serie A. */
+export type MatchView = {
+  id: string;
+  kickoffAt: number | null;
+  homeId: string;
+  awayId: string;
+  home: string;
+  away: string;
+  homeName: string;
+  awayName: string;
+  homeGoals: number | null;
+  awayGoals: number | null;
+  held: boolean;
+};
+
+export function matchViews(snapshot: Snapshot, matches: TurnMatch[]): MatchView[] {
+  const clubs = new Map(snapshot.clubs.map((club) => [club.id, club]));
+  return matches.map(shownMatch).map((match) => ({
+    id: match.id,
+    kickoffAt: match.kickoffAt,
+    homeId: match.homeClubId,
+    awayId: match.awayClubId,
+    home: clubs.get(match.homeClubId)?.short ?? "?",
+    away: clubs.get(match.awayClubId)?.short ?? "?",
+    homeName: clubs.get(match.homeClubId)?.name ?? "Squadra",
+    awayName: clubs.get(match.awayClubId)?.name ?? "Squadra",
+    homeGoals: match.homeGoals,
+    awayGoals: match.awayGoals,
+    held: match.held,
+  }));
+}
+
+/** Il risultato da mostrare: quello ufficiale, o quello a partita finita in attesa del verdetto. */
+function shownMatch(match: TurnMatch): TurnMatch {
+  if (match.finished || match.held || !match.live) return match;
+  return { ...match, homeGoals: match.live[0], awayGoals: match.live[1], finished: true };
+}
+
+const STATE: Record<PickOutcome, RowState> = { won: "passed", postponed: "passed", lost: "out", pending: "waiting" };
+
+function indexed(snapshot: Snapshot) {
+  const picks = new Map<string, Pick>(snapshot.picks.map((pick) => [`${pick.pathId}:${pick.turnId}`, pick]));
+  const rebought = new Set(snapshot.rebuys.map((rebuy) => `${rebuy.pathId}:${rebuy.eliminatedTurn}`));
+  const players = new Map(snapshot.players.map((player) => [player.id, player]));
+  return { picks, rebought, players };
+}
+
+/** Com'è andato un percorso in un turno chiuso; null se in quel turno non c'era. */
+function entryFor(index: ReturnType<typeof indexed>, path: Path, turn: Turn, matches: TurnMatch[]) {
+  const pick = index.picks.get(`${path.id}:${turn.id}`);
+  const fellHere = path.eliminatedTurn === turn.number || index.rebought.has(`${path.id}:${turn.number}`);
+  if (turn.settledAt !== null) {
+    if (!pick && !fellHere) return null;
+    return { clubId: pick?.clubId ?? null, state: fellHere ? "out" as const : "passed" as const, outcome: pick?.outcome ?? null };
+  }
+  if (!pick && path.status !== "alive") return null;
+  const outcome = pick ? pickOutcome(pick.clubId, matches) : null;
+  return { clubId: pick?.clubId ?? null, state: outcome ? STATE[outcome] : "out" as const, outcome };
+}
+
+function roundBoard(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn: Turn, userId: string | null): RoundBoard {
+  const clubs = new Map(snapshot.clubs.map((club) => [club.id, club]));
+  const matches = turn.matches.map(shownMatch);
+  const entries: BoardEntry[] = [];
+  const teams = new Map<string, { people: Set<string>; paths: number; outcome: PickOutcome }>();
+
+  for (const path of snapshot.paths) {
+    if (path.excluded) continue;
+    const found = entryFor(index, path, turn, matches);
+    const player = index.players.get(path.playerId);
+    if (!found || !player) continue;
+    entries.push({
+      id: path.id,
+      playerId: player.id,
+      name: player.name,
+      mine: userId !== null && player.userId === userId,
+      label: pathLabel(path.slot),
+      clubId: found.clubId,
+      state: found.state,
+    });
+    if (!found.clubId) continue;
+    const team = teams.get(found.clubId) ?? { people: new Set<string>(), paths: 0, outcome: found.outcome ?? "pending" };
+    team.people.add(player.id);
+    team.paths += 1;
+    teams.set(found.clubId, team);
+  }
+
+  const count = (state: RowState) => entries.filter((entry) => entry.state === state).length;
+  return {
+    turn: turn.number,
+    matchday: turn.matchday,
+    live: turn.settledAt === null,
+    passed: count("passed"),
+    out: count("out"),
+    waiting: count("waiting"),
+    noPick: entries.filter((entry) => entry.clubId === null).length,
+    matches: matchViews(snapshot, turn.matches),
+    teams: [...teams].map(([id, team]) => {
+      const match = matches.find((item) => item.homeClubId === id || item.awayClubId === id);
+      const short = (clubId: string) => clubs.get(clubId)?.short ?? "?";
+      return {
+        id,
+        name: clubs.get(id)?.name ?? "Squadra",
+        short: short(id),
+        people: team.people.size,
+        paths: team.paths,
+        outcome: team.outcome,
+        match: match && match.finished && !match.held && match.homeGoals !== null && match.awayGoals !== null
+          ? `${short(match.homeClubId)} ${match.homeGoals}-${match.awayGoals} ${short(match.awayClubId)}`
+          : null,
+      };
+    }).sort((left, right) => right.people - left.people || right.paths - left.paths || left.name.localeCompare(right.name, "it")),
+    entries: entries.sort((left, right) => Number(right.mine) - Number(left.mine) || left.name.localeCompare(right.name, "it") || left.label.localeCompare(right.label, "it")),
+  };
+}
+
+function favourites(snapshot: Snapshot, shown: Turn[]): BoardFavourite[] {
+  const counted = new Set(snapshot.paths.filter((path) => !path.excluded).map((path) => path.id));
+  const turns = new Map(shown.map((turn) => [turn.id, turn.settledAt === null ? turn.matches.map(shownMatch) : null]));
+  const totals = new Map<string, { picks: number; out: number }>();
+  for (const pick of snapshot.picks) {
+    const matches = turns.get(pick.turnId);
+    if (matches === undefined || !counted.has(pick.pathId)) continue;
+    const outcome = matches ? pickOutcome(pick.clubId, matches) : pick.outcome;
+    const total = totals.get(pick.clubId) ?? { picks: 0, out: 0 };
+    total.picks += 1;
+    if (outcome === "lost") total.out += 1;
+    totals.set(pick.clubId, total);
+  }
+  const clubs = new Map(snapshot.clubs.map((club) => [club.id, club]));
+  return [...totals].map(([id, total]) => ({ id, name: clubs.get(id)?.name ?? "Squadra", short: clubs.get(id)?.short ?? "?", ...total }))
+    .sort((left, right) => right.picks - left.picks || left.name.localeCompare(right.name, "it"));
+}
+
+export function boardView(snapshot: Snapshot, userId: string | null, now: number, wantedTurn: number | null = null): Board {
+  const index = indexed(snapshot);
+  const current = currentTurn(snapshot);
+  // Oltre il turno da giudicare non si guarda: lì non si sa ancora chi c'è.
+  const shown = snapshot.turns
+    .filter((turn) => (current === null || turn.number <= current.number) && (turn.settledAt !== null || turnClosed(turn, now)))
+    .sort((left, right) => right.number - left.number);
+  const turn = shown.find((item) => item.number === wantedTurn) ?? shown[0] ?? null;
+  const round = turn ? roundBoard(snapshot, index, turn, userId) : null;
+
+  const counted = snapshot.paths.filter((path) => !path.excluded);
+  const live = shown[0] && shown[0].settledAt === null ? shown[0] : null;
+  const latest = live ? (live === turn ? round! : roundBoard(snapshot, index, live, userId)) : null;
+  // Nel turno in corso chi ha già perso (o non ha scelto) è tra i caduti, anche se il verdetto arriva dopo.
+  const fallen = new Set(latest?.entries.filter((entry) => entry.state === "out").map((entry) => entry.id));
+  const alive = counted.filter((path) => path.status === "alive" && !fallen.has(path.id)).length;
+
+  const entrants = shown.length > 0 ? [] : snapshot.players.flatMap((player) => {
+    const paths = counted.filter((path) => path.playerId === player.id).length;
+    return paths > 0 ? [{ name: player.name, mine: userId !== null && player.userId === userId, paths }] : [];
+  }).sort((left, right) => left.name.localeCompare(right.name, "it"));
+
+  return {
+    alive,
+    out: counted.length - alive,
+    rounds: shown.map((item) => ({ turn: item.number, live: item.settledAt === null })),
+    round,
+    favourites: favourites(snapshot, shown),
+    entrants,
+  };
+}

@@ -1,4 +1,5 @@
 // FantaSurvivor: letture. Di FantaVenti si leggono soltanto profili, club, giornate e partite.
+import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
 import { inParallel, readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { NO_DEADLINE, type Club, type Snapshot, type Tournament, type Turn, type TurnMatch } from "@/lib/survivor/engine";
@@ -123,10 +124,16 @@ async function loadTurns(tournament: Tournament): Promise<Turn[]> {
     }
   } else {
     const gameweekIds = rows.flatMap((row) => (row.gameweek_id ? [row.gameweek_id] : []));
-    const [real, weeks] = await Promise.all([
+    // I gol provvisori servono solo ai turni chiusi e non ancora giudicati.
+    const waiting = rows.flatMap((row) => (row.gameweek_id && !row.settled_at && (row.locked_at || new Date(row.deadline_at).getTime() <= Date.now()) ? [row.gameweek_id] : []));
+    const [real, weeks, readings] = await Promise.all([
       loadRealMatches(gameweekIds),
       db.from("gameweeks").select("id, number").eq("season_id", tournament.seasonId),
+      waiting.length > 0
+        ? db.from("vote_imports").select("source_note").in("gameweek_id", waiting).eq("source", PROVISIONAL_SOURCE)
+        : Promise.resolve({ data: [], error: null }),
     ]);
+    const live = new Map((must(readings) as { source_note: string }[]).flatMap((row) => Object.entries(readScores(row.source_note))));
     for (const week of must(weeks) as { id: string; number: number }[]) numbers.set(week.id, week.number);
     const turnOf = new Map(rows.map((row) => [row.gameweek_id, row.id]));
     for (const match of [...real].sort((a, b) => a.kickoff_at.localeCompare(b.kickoff_at))) {
@@ -139,6 +146,7 @@ async function loadTurns(tournament: Tournament): Promise<Turn[]> {
         finished: match.status === "finished",
         held: heldRow(match),
         kickoffAt: new Date(match.kickoff_at).getTime(),
+        live: match.status === "finished" ? null : live.get(match.id) ?? null,
       });
     }
   }

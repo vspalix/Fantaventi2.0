@@ -1,27 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { TeamBadge } from "@/components/TeamBadge";
+import { MatchDays } from "@/components/serie-a/MatchDays";
 import { rivalPicks, type ClubPick } from "@/lib/calendar-rivals";
-import type { MyCalendarPlayers, SerieAMatch, SerieARound } from "@/lib/server/serie-a-calendar";
+import type { MyCalendarPlayers, SerieARound } from "@/lib/server/serie-a-calendar";
 import type { PlayerRole } from "@/lib/types";
 
 const ROLE: Record<PlayerRole, string> = { GK: "P", DEF: "D", MID: "C", FWD: "A" };
-
-const dayName = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Rome" });
-const hour = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
-
-/** Le partite sono già in ordine di orario: si aprono i giorni man mano. */
-function byDay(matches: SerieAMatch[]) {
-  const days: { name: string; matches: SerieAMatch[] }[] = [];
-  for (const match of matches) {
-    const name = dayName.format(new Date(match.kickoffAt));
-    const last = days[days.length - 1];
-    if (last?.name === name) last.matches.push(match);
-    else days.push({ name, matches: [match] });
-  }
-  return days;
-}
 
 function RivalsIcon() {
   return (
@@ -107,46 +92,23 @@ export function SerieACalendar({
         </select>
         <button className="ghost" type="button" aria-label="Giornata successiva" disabled={index >= rounds.length - 1} onClick={() => { const next = rounds[index + 1]; if (next) setNumber(next.number); }}>›</button>
       </div>
-      {!current || current.matches.length === 0 ? <p className="small muted">Nessun incontro in questa giornata.</p> : byDay(current.matches).map((day) => (
-        <section className="cs-day" key={day.name}>
-          <h2>{day.name}</h2>
-          <ul>
-            {day.matches.map((match) => {
-              const scored = match.homeGoals != null && match.awayGoals != null;
-              const home = ofClub(match.homeClubId);
-              const away = ofClub(match.awayClubId);
-              const homePick = picks.get(match.homeClubId);
-              const awayPick = picks.get(match.awayClubId);
-              return (
-                <li className="cs-match" key={match.id}>
-                  <div className="cs-team">
-                    <TeamBadge teamName={match.home} size={30} />
-                    <span>{match.homeName}</span>
-                  </div>
-                  <div className="cs-middle">
-                    {scored ? (
-                      <>
-                        <strong className="cs-score">{match.homeGoals} – {match.awayGoals}</strong>
-                        <small>Finale</small>
-                      </>
-                    ) : <strong className="cs-time">{hour.format(new Date(match.kickoffAt))}</strong>}
-                  </div>
-                  <div className="cs-team">
-                    <TeamBadge teamName={match.away} size={30} />
-                    <span>{match.awayName}</span>
-                  </div>
-                  {home.length > 0 || away.length > 0 || homePick || awayPick ? (
-                    <div className="cs-mine" aria-label="I calciatori scelti in questa partita">
-                      <Side players={home} starters={starters} rival={homePick} />
-                      <Side players={away} starters={starters} rival={awayPick} />
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+      {!current || current.matches.length === 0 ? <p className="small muted">Nessun incontro in questa giornata.</p> : (
+        <MatchDays
+          matches={current.matches}
+          below={(match) => {
+            const home = ofClub(match.homeClubId);
+            const away = ofClub(match.awayClubId);
+            const homePick = picks.get(match.homeClubId);
+            const awayPick = picks.get(match.awayClubId);
+            return home.length > 0 || away.length > 0 || homePick || awayPick ? (
+              <div className="cs-mine" aria-label="I calciatori scelti in questa partita">
+                <Side players={home} starters={starters} rival={homePick} />
+                <Side players={away} starters={starters} rival={awayPick} />
+              </div>
+            ) : null;
+          }}
+        />
+      )}
     </section>
   );
 }

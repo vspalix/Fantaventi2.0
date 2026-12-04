@@ -22,16 +22,17 @@ function unpaid(path: PlayerPath) {
 const FILTERS = [
   { id: "all", label: "Tutti", match: () => true },
   { id: "unpaid", label: "Da pagare", match: (player: Player) => player.paths.some(unpaid) },
-  { id: "alive", label: "In piedi", match: (player: Player) => player.paths.some((path) => path.alive && !path.excluded) },
+  { id: "alive", label: "In gioco", match: (player: Player) => player.paths.some((path) => path.alive && !path.excluded) },
   { id: "out", label: "Fuori", match: (player: Player) => player.paths.every((path) => !path.alive || path.excluded) },
   { id: "rebuy", label: "Possono rientrare", match: (player: Player) => player.paths.some((path) => path.canRebuy) },
   { id: "nopick", label: "Senza scelta", match: (player: Player) => player.paths.some((path) => path.options.length > 0 && !path.pickClubId) },
 ] as const;
 
-export function SurvivorDesk({ initial }: { initial: AdminView }) {
+/** `homeOnly`: solo il riepilogo, per la prima pagina del pannello. */
+export function SurvivorDesk({ initial, homeOnly = false }: { initial: AdminView; homeOnly?: boolean }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
-  const [tab, setTab] = useState<"players" | "turn" | "settings">(initial.players.length === 0 ? "settings" : "players");
+  const [tab, setTab] = useState<"home" | "players" | "turn" | "settings">(initial.players.length === 0 && !homeOnly ? "settings" : "home");
   const [busy, setBusy] = useState(false);
   const { tournament } = view;
 
@@ -50,13 +51,6 @@ export function SurvivorDesk({ initial }: { initial: AdminView }) {
     }
   };
 
-  const paths = view.players.flatMap((player) => player.paths);
-  const tiles = [
-    { label: "Giocatori", value: view.players.length },
-    { label: "Percorsi in piedi", value: paths.filter((path) => path.alive && !path.excluded).length },
-    { label: "Da pagare", value: paths.filter(unpaid).length },
-  ];
-
   return (
     <div className="stack sv" aria-busy={busy}>
       <p className="sv-status">
@@ -71,20 +65,93 @@ export function SurvivorDesk({ initial }: { initial: AdminView }) {
         </button>
       ) : null}
 
-      <div className="sv-tiles">
-        {tiles.map((tile) => <div key={tile.label}><strong>{tile.value}</strong><small>{tile.label}</small></div>)}
-      </div>
+      {homeOnly ? null : (
+        <div className="sv-seg" role="tablist">
+          {([["home", "Riepilogo"], ["players", "Giocatori"], ["turn", "Turno"], ["settings", "Impostazioni"]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+      )}
 
-      <div className="sv-seg" role="tablist">
-        {([["players", "Giocatori"], ["turn", "Turno"], ["settings", "Impostazioni"]] as const).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
-        ))}
-      </div>
-
+      {tab === "home" ? <Overview view={view} busy={busy} act={act} /> : null}
       {tab === "players" ? <Players view={view} busy={busy} act={act} /> : null}
       {tab === "turn" ? <TurnPanel view={view} busy={busy} act={act} /> : null}
       {tab === "settings" ? <Settings view={view} busy={busy} act={act} /> : null}
     </div>
+  );
+}
+
+/** Chi deve ancora pagare, chi può rientrare, chi non ha scelto. */
+function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Act }) {
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(20);
+  const all = view.players.flatMap((player) => player.paths.map((path) => ({ player, path })));
+  const counted = all.filter((item) => !item.path.excluded);
+  const alive = counted.filter((item) => item.path.alive).length;
+
+  // Una riga per ogni cifra da incassare: la quota e ogni rientro.
+  const due = all.filter((item) => !item.path.excluded).flatMap(({ player, path }) => [
+    ...(path.label !== "Percorso regalo" && !path.paid
+      ? [{ key: path.id, player, path, what: `${path.label} · quota`, body: { action: "paid", pathId: path.id, paid: true } }]
+      : []),
+    ...path.rebuys.filter((rebuy) => !rebuy.paid).map((rebuy) => ({
+      key: rebuy.id, player, path, what: `${path.label} · rientro dal turno ${rebuy.eliminatedTurn}`, body: { action: "rebuyPaid", rebuyId: rebuy.id, paid: true },
+    })),
+  ]);
+  const needle = query.trim().toLowerCase();
+  const shown = due.filter((item) => !needle || `${item.player.name} ${item.player.email ?? ""}`.toLowerCase().includes(needle));
+  const rebuys = all.filter((item) => item.path.canRebuy);
+  const missing = all.filter((item) => item.path.options.length > 0 && !item.path.pickClubId);
+
+  return (
+    <>
+      <div className="sv-tiles">
+        {([["Giocatori", view.players.length], ["In gioco", alive], ["Eliminati", counted.length - alive], ["Da incassare", due.length]] as const).map(([label, value]) => (
+          <div key={label}><strong>{value}</strong><small>{label}</small></div>
+        ))}
+      </div>
+
+      <section className="card stack">
+        <h2>Chi deve pagare</h2>
+        {due.length === 0 ? <p className="sv-alive">{view.players.length === 0 ? "Ancora nessun iscritto." : "Hanno pagato tutti."}</p> : null}
+        {due.length > 6 ? <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(20); }} placeholder="Cerca per nome o email" aria-label="Cerca chi deve pagare" /> : null}
+        <ul className="sv-todo">
+          {shown.slice(0, limit).map((item) => (
+            <li key={item.key}>
+              <span>
+                <strong>{item.player.name}</strong>
+                <small>{item.what}{item.player.email ? ` · ${item.player.email}` : ""}</small>
+              </span>
+              <button type="button" className="primary" disabled={busy} onClick={() => void act(item.body, `${item.player.name}: pagato`)}>Pagato</button>
+              <button type="button" className="danger" disabled={busy} onClick={() => void act({ action: "exclude", pathId: item.path.id, excluded: true }, "Escluso", `Escludere ${item.player.name} (${item.path.label})? Potrai riammetterlo da Giocatori.`)}>Escludi</button>
+            </li>
+          ))}
+        </ul>
+        {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 20)}>Mostra altri ({shown.length - limit})</button> : null}
+      </section>
+
+      {rebuys.length > 0 ? (
+        <section className="card stack">
+          <h2>Possono rientrare ({rebuys.length})</h2>
+          <ul className="sv-todo">
+            {rebuys.map(({ player, path }) => (
+              <li key={path.id}>
+                <span><strong>{player.name}</strong><small>{path.label} · fuori al turno {path.eliminatedTurn}</small></span>
+                <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "rebuy", pathId: path.id }, "Rientro registrato", `Far rientrare ${player.name} (${path.label})?`)}>Fai rientrare</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {view.turn && !view.turn.closed && view.tournament.status === "open" ? (
+        <section className="card stack">
+          <h2>Devono ancora scegliere ({missing.length})</h2>
+          <p>{view.turn.deadlineAt ? `Si chiude ${WHEN.format(view.turn.deadlineAt)}.` : "Chiudi tu le scelte da «Turno»."}</p>
+          {missing.length > 0 ? <p className="sv-names">{missing.slice(0, 40).map((item) => item.player.name).join(", ")}{missing.length > 40 ? ` e altri ${missing.length - 40}` : ""}</p> : null}
+        </section>
+      ) : null}
+    </>
   );
 }
 
@@ -97,6 +164,8 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
   const shown = view.players.filter((player) =>
     active.match(player) && (!needle || `${player.name} ${player.email ?? ""}`.toLowerCase().includes(needle)));
   const names = new Map(view.clubs.map((club) => [club.id, club.name]));
+  // Con centinaia di iscritti la pagina resta leggera: il resto si trova con la ricerca.
+  const [limit, setLimit] = useState(50);
 
   return (
     <>
@@ -110,7 +179,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
       </div>
       {shown.length === 0 ? <p className="muted">{view.players.length === 0 ? "Ancora nessun iscritto." : "Nessuno con questi filtri."}</p> : null}
       <ul className="user-list">
-        {shown.map((player) => (
+        {shown.slice(0, limit).map((player) => (
           <li key={player.id} data-open={open === player.id}>
             <button type="button" className="user-head" aria-expanded={open === player.id} onClick={() => setOpen(open === player.id ? null : player.id)}>
               <span className="user-name">
@@ -129,7 +198,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                     <p>
                       <strong>{path.label}</strong>{" "}
                       <span className={path.alive && !path.excluded ? "sv-alive" : "sv-dead"}>
-                        {path.excluded ? "escluso" : path.alive ? "in piedi" : `fuori al turno ${path.eliminatedTurn}`}
+                        {path.excluded ? "escluso" : path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`}
                       </span>
                     </p>
 
@@ -179,6 +248,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
           </li>
         ))}
       </ul>
+      {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 50)}>Mostra altri ({shown.length - limit})</button> : null}
     </>
   );
 }
@@ -202,8 +272,8 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
     <>
       {view.verdict === "waiting_rebuys" ? <p className="banner ok">Resta un solo giocatore, ma qualcuno può ancora rientrare. Il vincitore arriva alla prossima chiusura.</p> : null}
       {view.verdict === "out_of_turns" && open ? (
-        <button type="button" className="primary" disabled={busy} onClick={() => void act({ action: "declare" }, "Torneo concluso", "Dichiarare vincitori alla pari tutti i percorsi ancora in piedi?")}>
-          Campionato finito: premia chi è in piedi
+        <button type="button" className="primary" disabled={busy} onClick={() => void act({ action: "declare" }, "Torneo concluso", "Dichiarare vincitori alla pari tutti i percorsi ancora in gioco?")}>
+          Campionato finito: premia chi è in gioco
         </button>
       ) : null}
 
@@ -308,7 +378,11 @@ function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
       </form>
 
       {tournament.isTest && !view.started ? (
-        <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "fakePlayers", count: 5 }, "Aggiunti 5 giocatori finti")}>Aggiungi 5 giocatori finti</button>
+        <div className="user-actions">
+          {[5, 50].map((count) => (
+            <button key={count} type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "fakePlayers", count }, `Aggiunti ${count} giocatori finti`)}>Aggiungi {count} finti</button>
+          ))}
+        </div>
       ) : null}
 
       {tournament.isTest || draft || view.players.length === 0 ? (

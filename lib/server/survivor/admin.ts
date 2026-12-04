@@ -71,7 +71,7 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
   else if (input.action === "advance") await service.advance(id);
   else if (input.action === "reopen") await service.reopenLastTurn(actorId, id);
   else if (input.action === "declare") await service.declareAliveWinners(actorId, id);
-  else if (input.action === "fakePlayers") await service.addFakePlayers(id, Math.min(Math.max(input.count ?? 1, 1), 20));
+  else if (input.action === "fakePlayers") await service.addFakePlayers(id, Math.min(Math.max(input.count ?? 1, 1), 50));
   else if (input.action === "randomPicks") await service.randomPicks(id, input.onlyFake === true);
   else if (input.action === "closeTurn") await service.closeTestTurn(id);
   else if (input.action === "score") await service.setTestScore(id, input.matchId ?? "", input.score as service.TestScore);

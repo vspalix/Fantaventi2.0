@@ -1,4 +1,4 @@
-/** Logo di FantaSurvivor: ne resta in piedi uno solo. */
+/** Logo di FantaSurvivor: vince l'ultimo rimasto. */
 export function SurvivorLogo({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 96 96" role="img" aria-label="FantaSurvivor">

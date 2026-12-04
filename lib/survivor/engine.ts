@@ -28,7 +28,12 @@ export type Tournament = {
   result: Result | null;
 };
 
-export type TurnMatch = SurvivorMatch & { id: string; kickoffAt: number | null };
+export type TurnMatch = SurvivorMatch & {
+  id: string;
+  kickoffAt: number | null;
+  /** Gol a partita finita, letti prima del verdetto. Solo per i colori a video: non elimina nessuno. */
+  live?: [number, number] | null;
+};
 
 export type Turn = {
   id: string;
@@ -100,19 +105,24 @@ export function usedClubs(snapshot: Snapshot, pathId: string, exceptTurnId?: str
     .map((pick) => pick.clubId);
 }
 
-/** Il percorso può cambiare la scelta nel turno in corso: perché no, oppure null. */
-export function choiceProblem(snapshot: Snapshot, path: Path, turn: Turn, clubId: string, now: number) {
+/** Per un percorso: perché una squadra non si può scegliere, oppure null. Le usate si contano una volta sola. */
+export function choiceChecker(snapshot: Snapshot, path: Path, turn: Turn, now: number) {
   // Chi ha ancora un turno prima da risolvere non è «avanti».
-  return pickProblem({
+  const base = {
     pathAlive: path.status === "alive",
     excluded: path.excluded,
     now,
     deadline: turn.lockedAt ?? turn.deadlineAt,
-    clubId,
     allClubIds: snapshot.clubs.map((club) => club.id),
     used: usedClubs(snapshot, path.id, turn.id),
     matches: turn.matches,
-  });
+  };
+  return (clubId: string) => pickProblem({ ...base, clubId });
+}
+
+/** Il percorso può cambiare la scelta nel turno in corso: perché no, oppure null. */
+export function choiceProblem(snapshot: Snapshot, path: Path, turn: Turn, clubId: string, now: number) {
+  return choiceChecker(snapshot, path, turn, now)(clubId);
 }
 
 export function cycleFor(snapshot: Snapshot, pathId: string, turnId: string) {

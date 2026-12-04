@@ -2,6 +2,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import {
+  choiceChecker,
   choiceProblem,
   currentTurn,
   cycleFor,
@@ -16,35 +17,46 @@ import {
   type Snapshot,
 } from "@/lib/survivor/engine";
 import { beforeStart, nextPaidSlot, REFERRAL_SLOT, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
+import { boardView } from "@/lib/survivor/board";
 import { playerView } from "@/lib/survivor/views";
 import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, must } from "./store";
 
 const SEASON_LAST_MATCHDAY = 38;
 const iso = (time: number) => new Date(time).toISOString();
 
+/** Con centinaia di percorsi gli elenchi di codici vanno spezzati: l'indirizzo ha un limite. */
+async function inChunks(ids: string[], write: (chunk: string[]) => PromiseLike<{ error: { message: string } | null }>) {
+  for (let from = 0; from < ids.length; from += 100) {
+    const { error } = await write(ids.slice(from, from + 100));
+    must({ data: null, error });
+  }
+}
+
 async function logEvent(tournamentId: string, kind: string, actorId: string | null, pathId: string | null = null, detail: Record<string, unknown> = {}) {
   const db = createAdminSupabase();
   must(await db.from("survivor_events").insert({ tournament_id: tournamentId, path_id: pathId, actor_id: actorId, kind, detail }));
 }
 
-async function addPlayer(tournamentId: string, userId: string | null, nickname: string | null, now: number) {
-  const db = createAdminSupabase();
-  const id = randomUUID();
-  must(await db.from("survivor_players").insert({
-    id,
+function playerRow(tournamentId: string, userId: string | null, nickname: string | null, now: number) {
+  return {
+    id: randomUUID(),
     tournament_id: tournamentId,
     user_id: userId,
     nickname,
     invite_code: randomBytes(5).toString("hex").toUpperCase(),
     entered_at: iso(now),
-  }));
-  return id;
+  };
 }
 
-/** `false` se il posto era già occupato (doppio tocco). */
-async function addPath(playerId: string, slot: number, now: number) {
+async function addPlayer(tournamentId: string, userId: string | null, nickname: string | null, now: number) {
   const db = createAdminSupabase();
-  const { error } = await db.from("survivor_paths").insert({
+  const row = playerRow(tournamentId, userId, nickname, now);
+  must(await db.from("survivor_players").insert(row));
+  return row.id;
+}
+
+function pathRow(playerId: string, slot: number, now: number) {
+  return {
     id: randomUUID(),
     player_id: playerId,
     slot,
@@ -55,7 +67,13 @@ async function addPath(playerId: string, slot: number, now: number) {
     paid_at: null,
     excluded_at: null,
     created_at: iso(now),
-  });
+  };
+}
+
+/** `false` se il posto era già occupato (doppio tocco). */
+async function addPath(playerId: string, slot: number, now: number) {
+  const db = createAdminSupabase();
+  const { error } = await db.from("survivor_paths").insert(pathRow(playerId, slot, now));
   if (!error) return true;
   if (/duplicate key|23505/i.test(error.message)) return false;
   must({ data: null, error });
@@ -197,13 +215,13 @@ async function applySettlement(snapshot: Snapshot, turnId: string, plan: NonNull
   const turn = snapshot.turns.find((item) => item.id === turnId)!;
   for (const outcome of ["won", "lost", "postponed"] as const) {
     const ids = plan.outcomes.filter((item) => item.outcome === outcome).map((item) => item.pickId);
-    if (ids.length > 0) must(await db.from("survivor_picks").update({ outcome }).in("id", ids));
+    await inChunks(ids, (chunk) => db.from("survivor_picks").update({ outcome }).in("id", chunk));
   }
   if (plan.eliminated.length > 0) {
-    must(await db.from("survivor_paths").update({ status: "out", eliminated_turn: turn.number }).in("id", plan.eliminated).eq("status", "alive"));
+    await inChunks(plan.eliminated, (chunk) => db.from("survivor_paths").update({ status: "out", eliminated_turn: turn.number }).in("id", chunk).eq("status", "alive"));
     // Eventuali scelte rimaste nei turni dopo non devono consumare squadre.
     const later = snapshot.turns.filter((item) => item.number > turn.number).map((item) => item.id);
-    if (later.length > 0) must(await db.from("survivor_picks").delete().in("path_id", plan.eliminated).in("turn_id", later));
+    if (later.length > 0) await inChunks(plan.eliminated, (chunk) => db.from("survivor_picks").delete().in("path_id", chunk).in("turn_id", later));
   }
   // Per ultimo: se qualcosa si interrompe prima, il giro successivo riprova.
   must(await db.from("survivor_turns").update({ settled_at: iso(now), locked_at: iso(turn.lockedAt ?? turn.deadlineAt) }).eq("id", turn.id));
@@ -262,9 +280,9 @@ export async function reopenLastTurn(actorId: string, tournamentId: string) {
   if (!turn) throw fail("Non c'è nessun turno da riaprire.");
   const db = createAdminSupabase();
   const eliminated = snapshot.paths.filter((path) => path.eliminatedTurn === turn.number).map((path) => path.id);
-  if (eliminated.length > 0) must(await db.from("survivor_paths").update({ status: "alive", eliminated_turn: null }).in("id", eliminated));
+  await inChunks(eliminated, (chunk) => db.from("survivor_paths").update({ status: "alive", eliminated_turn: null }).in("id", chunk));
   const rebought = snapshot.rebuys.filter((rebuy) => rebuy.eliminatedTurn === turn.number).map((rebuy) => rebuy.id);
-  if (rebought.length > 0) must(await db.from("survivor_rebuys").delete().in("id", rebought));
+  await inChunks(rebought, (chunk) => db.from("survivor_rebuys").delete().in("id", chunk));
   must(await db.from("survivor_picks").update({ outcome: "pending" }).eq("turn_id", turn.id));
   must(await db.from("survivor_turns").update({ settled_at: null }).eq("id", turn.id));
   if (snapshot.tournament.isTest) {
@@ -371,6 +389,13 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
   };
 }
 
+/** Il tabellone di un turno già chiuso, per la consultazione e l'aggiornamento in diretta. */
+export async function playerBoard(userId: string, tournamentId: string, turn: number | null, now = Date.now()) {
+  const row = (await listTournamentRows()).find((item) => item.id === tournamentId);
+  if (!row || row.status === "draft") throw fail("Torneo non trovato.", 404);
+  return boardView(await loadSnapshot(tournamentId), userId, now, turn);
+}
+
 // ---------- Strumenti admin ----------
 
 export async function setPaid(actorId: string, tournamentId: string, pathId: string, paid: boolean) {
@@ -423,14 +448,29 @@ async function testSnapshot(tournamentId: string) {
 
 const FAKE_NAMES = ["Bomber", "Catenaccio", "Il Mago", "Fuorigioco", "Zona Cesarini", "Rabona", "Cucchiaio", "Tridente", "Mezzala", "Libero", "Trequartista", "Panchinaro"];
 
+const MAX_FAKE = 300;
+
 export async function addFakePlayers(tournamentId: string, count: number, now = Date.now()) {
   const snapshot = await testSnapshot(tournamentId);
   if (!beforeStart(now, startsAt(snapshot))) throw fail("A torneo iniziato non si aggiungono giocatori.");
   const taken = snapshot.players.filter((player) => player.userId === null).length;
-  for (let index = taken; index < Math.min(taken + count, 40); index += 1) {
+  const players = Array.from({ length: Math.max(Math.min(taken + count, MAX_FAKE) - taken, 0) }, (_, offset) => {
+    const index = taken + offset;
     const name = `${FAKE_NAMES[index % FAKE_NAMES.length]}${index >= FAKE_NAMES.length ? ` ${Math.floor(index / FAKE_NAMES.length) + 1}` : ""} (finto)`;
-    await addPath(await addPlayer(tournamentId, null, name, now), 1, now);
-  }
+    return playerRow(tournamentId, null, name, now);
+  });
+  if (players.length === 0) return;
+  const db = createAdminSupabase();
+  // Tutti insieme: aggiungerne cinquanta uno alla volta richiederebbe troppo tempo.
+  must(await db.from("survivor_players").insert(players));
+  must(await db.from("survivor_paths").insert(players.map((player) => pathRow(player.id, 1, now))));
+}
+
+/** Un posto a caso, con i primi molto più probabili: così le scelte si concentrano come nella realtà. */
+function favourite(length: number) {
+  const weights = Array.from({ length }, (_, index) => 1 / (index + 1));
+  let roll = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+  return Math.max(weights.findIndex((weight) => (roll -= weight) <= 0), 0);
 }
 
 /** Una squadra a caso per tutti i percorsi vivi che non hanno ancora scelto (anche i veri). */
@@ -439,12 +479,18 @@ export async function randomPicks(tournamentId: string, onlyFake: boolean, now =
   const turn = currentTurn(snapshot);
   if (!turn || turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse.");
   const fake = new Set(snapshot.players.filter((player) => player.userId === null).map((player) => player.id));
-  for (const path of snapshot.paths) {
-    if (path.status !== "alive" || path.excluded || (onlyFake && !fake.has(path.playerId))) continue;
-    if (snapshot.picks.some((pick) => pick.pathId === path.id && pick.turnId === turn.id)) continue;
-    const club = shuffled(snapshot.clubs).find((item) => choiceProblem(snapshot, path, turn, item.id, now) === null);
-    if (club) await writePick(snapshot, path.id, club.id, now);
-  }
+  const done = new Set(snapshot.picks.filter((pick) => pick.turnId === turn.id).map((pick) => pick.pathId));
+  const ranking = shuffled(snapshot.clubs);
+  const rows = snapshot.paths.flatMap((path) => {
+    if (path.status !== "alive" || path.excluded || done.has(path.id) || (onlyFake && !fake.has(path.playerId))) return [];
+    const problem = choiceChecker(snapshot, path, turn, now);
+    const free = ranking.filter((club) => problem(club.id) === null);
+    if (free.length === 0) return [];
+    return [{ id: randomUUID(), path_id: path.id, turn_id: turn.id, club_id: free[favourite(free.length)].id, cycle: cycleFor(snapshot, path.id, turn.id), outcome: "pending", saved_at: iso(now) }];
+  });
+  if (rows.length === 0) return;
+  const db = createAdminSupabase();
+  must(await db.from("survivor_picks").upsert(rows, { onConflict: "path_id,turn_id" }));
 }
 
 export async function closeTestTurn(tournamentId: string, now = Date.now()) {

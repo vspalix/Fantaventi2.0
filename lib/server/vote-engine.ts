@@ -52,7 +52,7 @@ export type ClockDeps = {
   finish(key: string, attempt: number, outcome: ReadOutcome, detail: string): Promise<void>;
   fetchPage(week: ClockWeek): Promise<VotePage>;
   lockWeek(week: ClockWeek): Promise<void>;
-  writeProjection(week: ClockWeek, votes: FantacalcioPlayerVote[]): Promise<void>;
+  writeProjection(week: ClockWeek, votes: FantacalcioPlayerVote[], scores: FantacalcioFixtureScore[]): Promise<void>;
   /** Scrive i voti ufficiali di una partita completa e la segna finita. Restituisce le righe riconosciute. */
   writeOfficial(week: ClockWeek, match: ClockMatch, page: VotePage, sink: ChangeSink): Promise<number>;
   refreshProvisional(week: ClockWeek): Promise<void>;
@@ -272,12 +272,12 @@ export async function runVoteCycle(deps: ClockDeps, initial: ClockSnapshot, firs
         const missing = await writeCompleteMatches(deps, week, page, now, report);
         // Le partite ancora incomplete restano visibili con i voti provvisori di questa lettura.
         const projected = missing.length > 0 && page.votes.length > 0 && week.status !== "scored";
-        if (projected) await deps.writeProjection(week, page.votes);
+        if (projected) await deps.writeProjection(week, page.votes, page.scores);
         await reportOfficial(deps, week, page, report, LABEL.morning, projected);
         await finish(morning, missing.length > 0 ? "not_ready" : "ok", missing.join("; "));
         done.add(morning.key);
       } else if (page.votes.length > 0 && week.status !== "scored") {
-        await deps.writeProjection(week, page.votes);
+        await deps.writeProjection(week, page.votes, page.scores);
         report.projected.push(week.number);
         fresh.push(freshVotes(page, week, now));
         for (const task of claimed) {
@@ -349,7 +349,7 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
       report.reads.push(`richiesta manuale G${week.number}`);
       if (!official) {
         if (page.votes.length > 0 && week.status !== "scored") {
-          await deps.writeProjection(week, page.votes);
+          await deps.writeProjection(week, page.votes, page.scores);
           report.projected.push(week.number);
           fresh.push(freshVotes(page, week, now));
           await deps.reportVotes({ gameweek: week.number, label: "lettura manuale", matches: reportMatches(page, started, () => false) });
@@ -358,7 +358,7 @@ export async function runManualRead(deps: ClockDeps, now: number): Promise<Cycle
       }
       const missing = await writeCompleteMatches(deps, week, page, now, report);
       const projected = missing.length > 0 && page.votes.length > 0 && week.status !== "scored";
-      if (projected) await deps.writeProjection(week, page.votes);
+      if (projected) await deps.writeProjection(week, page.votes, page.scores);
       await reportOfficial(deps, week, page, report, "lettura manuale", projected);
       if (missing.length > 0) continue;
       if (week.status !== "scored" && week.number >= AUTO_CALC_FROM_GAMEWEEK && allPlayedFinished(week)) {

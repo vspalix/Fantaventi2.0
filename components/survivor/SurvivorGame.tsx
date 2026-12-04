@@ -3,8 +3,10 @@
 import { useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { SurvivorLogo } from "@/components/games/SurvivorLogo";
-import { TeamBadge } from "@/components/TeamBadge";
+import { SurvivorBoard, SurvivorTotals } from "@/components/survivor/SurvivorBoard";
+import { MatchDays } from "@/components/serie-a/MatchDays";
 import { pushToast } from "@/lib/toast";
+import type { Board } from "@/lib/survivor/board";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
 
 export type Screen = {
@@ -18,7 +20,7 @@ const OUTCOME = { pending: "in attesa", won: "vinta", lost: "persa", postponed: 
 
 function pathState(path: PathView) {
   if (path.excluded) return "escluso";
-  return path.alive ? "in piedi" : `fuori al turno ${path.eliminatedTurn}`;
+  return path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`;
 }
 
 export function SurvivorGame({ initial }: { initial: Screen }) {
@@ -28,6 +30,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   /** La scelta appena toccata si vede subito, mentre si salva. */
   const [pending, setPending] = useState<Record<string, string>>({});
   const turnOfRequest = useRef(0);
+  /** L'ultimo tabellone riletto in diretta, se più nuovo della schermata. */
+  const [fresh, setFresh] = useState<{ id: string; board: Board } | null>(null);
   const view = screen.view;
 
   if (!view) {
@@ -57,6 +61,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       if (ticket === turnOfRequest.current) {
         setScreen(data);
         setPending({});
+        setFresh(null);
       }
       return true;
     } catch (error) {
@@ -86,6 +91,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
     }
   }
 
+  const board = <SurvivorBoard key={tournament.id} tournamentId={tournament.id} initial={view.board} onFresh={(next) => setFresh({ id: tournament.id, board: next })} />;
   const chosen = path ? pending[path.id] ?? path.pick?.id ?? null : null;
   const chosenName = path ? path.choices.find((choice) => choice.id === chosen)?.name ?? path.pick?.name : null;
 
@@ -118,6 +124,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         ) : null}
       </section>
 
+      <SurvivorTotals board={fresh?.id === tournament.id ? fresh.board : view.board} />
+      {view.board.round?.live ? board : null}
+
       {tournament.finished ? (
         <section className="card stack sv-winner">
           <h2>{tournament.split ? "Montepremi diviso" : "Abbiamo un vincitore"}</h2>
@@ -131,7 +140,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           <p>
             {view.canEnter
               ? "A ogni turno scegli una squadra di Serie A che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori."
-              : "Il torneo è già iniziato. Puoi seguire chi è ancora in piedi."}
+              : "Il torneo è già iniziato. Puoi seguire chi è ancora in gioco."}
           </p>
           {view.canEnter ? (
             <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void send({ action: "enter" }, "enter")}>
@@ -158,7 +167,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
             <section className="card stack">
               <h2>{path.label}</h2>
               <p className={path.alive && !path.excluded ? "sv-alive" : "sv-dead"}>
-                {path.excluded ? "Escluso dal torneo." : path.alive ? "Sei ancora in piedi." : `Eliminato al turno ${path.eliminatedTurn}.`}
+                {path.excluded ? "Escluso dal torneo." : path.alive ? "Sei ancora in gioco." : `Eliminato al turno ${path.eliminatedTurn}.`}
                 {path.rebuyOpen ? " Puoi ancora rientrare: chiedi all'organizzatore." : ""}
               </p>
 
@@ -172,27 +181,28 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                         {turn.deadlineAt ? `Si chiude ${WHEN.format(turn.deadlineAt)}.` : "Si chiude quando lo decide l'organizzatore."}
                       </>}
                   </p>
-                  {path.choices.length > 0 ? (
-                    <div className="sv-clubs">
-                      {path.choices.map((choice) => (
-                        <button
-                          key={choice.id}
-                          type="button"
-                          className="sv-club"
-                          aria-pressed={choice.id === chosen}
-                          disabled={choice.blocked !== null}
-                          title={choice.blocked ?? undefined}
-                          onClick={() => void choose(path.id, choice.id, choice.name)}
-                        >
-                          <TeamBadge teamName={choice.name} size={28} />
-                          <span>
-                            <strong>{choice.name}</strong>
-                            <small>
-                              {choice.blocked?.includes("già usato") ? "già usata" : choice.blocked?.includes("rinviata") ? "rinviata" : `${choice.home ? "in casa" : "fuori"} · ${choice.opponent}`}
-                            </small>
-                          </span>
-                        </button>
-                      ))}
+                  {path.choices.length > 0 && turn ? (
+                    <div className="cs sv-pick">
+                      <MatchDays
+                        matches={turn.matches}
+                        team={(match, side, content) => {
+                          const choice = path.choices.find((item) => item.id === (side === "home" ? match.homeId : match.awayId));
+                          if (!choice) return <div className="cs-team">{content}</div>;
+                          return (
+                            <button
+                              type="button"
+                              className="cs-team sv-club"
+                              aria-pressed={choice.id === chosen}
+                              disabled={choice.blocked !== null}
+                              title={choice.blocked ?? undefined}
+                              onClick={() => void choose(path.id, choice.id, choice.name)}
+                            >
+                              {content}
+                              {choice.blocked?.includes("già usato") ? <small>già usata</small> : null}
+                            </button>
+                          );
+                        }}
+                      />
                     </div>
                   ) : null}
                 </>
@@ -226,28 +236,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         </section>
       ) : null}
 
-      {view.standings.length > 0 ? (
-        <section className="card stack">
-          <h2>Chi è in piedi</h2>
-          <p className="muted">
-            {view.standingsTurn ? `Scelte del turno ${view.standingsTurn}.` : "Le scelte degli altri si vedono dopo la chiusura."}
-          </p>
-          <ul className="sv-standings">
-            {view.standings.map((row) => (
-              <li key={row.playerId} data-mine={row.mine} data-out={row.alive === 0}>
-                <strong>{row.name}</strong>
-                <span>
-                  {row.paths.map((item, index) => (
-                    <i key={index} data-alive={item.alive} title={`${item.label}: ${item.alive ? "in piedi" : "fuori"}`}>
-                      {item.pick?.short ?? (item.alive ? "●" : "✕")}
-                    </i>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {view.board.round?.live ? null : board}
 
       <details className="card sv-rules">
         <summary>Regole</summary>

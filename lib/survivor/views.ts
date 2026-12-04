@@ -1,6 +1,6 @@
 // Cosa arriva al telefono. Qui si decide cosa si vede: le scelte altrui solo a turno chiuso.
 import {
-  choiceProblem,
+  choiceChecker,
   currentTurn,
   rebuyCheck,
   startsAt,
@@ -10,11 +10,11 @@ import {
   type Path,
   type Snapshot,
 } from "./engine";
+import { boardView, matchViews } from "./board";
+import { pathLabel } from "./labels";
 import { beforeStart, nextPaidSlot, REFERRAL_SLOT, type PickOutcome } from "./rules";
 
-export function pathLabel(slot: number) {
-  return slot === REFERRAL_SLOT ? "Percorso regalo" : `Percorso ${slot}`;
-}
+export { pathLabel };
 
 function clubLookup(snapshot: Snapshot) {
   return new Map(snapshot.clubs.map((club) => [club.id, club]));
@@ -60,13 +60,14 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
   const current = turn ? picks.find((pick) => pick.turnId === turn.id) : undefined;
   const choices: ChoiceView[] = [];
   if (turn && open && path.status === "alive" && !path.excluded) {
+    const problem = choiceChecker(snapshot, path, turn, now);
     for (const match of turn.matches) {
       for (const [id, other, home] of [[match.homeClubId, match.awayClubId, true], [match.awayClubId, match.homeClubId, false]] as const) {
         choices.push({
           ...plainClub(clubs, id),
           opponent: plainClub(clubs, other).short,
           home,
-          blocked: choiceProblem(snapshot, path, turn, id, now),
+          blocked: problem(id),
         });
       }
     }
@@ -89,14 +90,6 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
   };
 }
 
-export type StandingView = {
-  playerId: string;
-  name: string;
-  mine: boolean;
-  alive: number;
-  paths: { label: string; alive: boolean; eliminatedTurn: number | null; pick: ClubView | null }[];
-};
-
 export type PlayerView = ReturnType<typeof playerView>;
 
 export function playerView(snapshot: Snapshot, userId: string, now: number) {
@@ -107,29 +100,6 @@ export function playerView(snapshot: Snapshot, userId: string, now: number) {
   const open = snapshot.tournament.status === "open";
   const notStarted = open && beforeStart(now, startsAt(snapshot));
   const mine = me ? snapshot.paths.filter((path) => path.playerId === me.id).sort((a, b) => a.slot - b.slot) : [];
-  // A turno ancora aperto le scelte degli altri non partono proprio dal server.
-  const shown = turn && closed ? turn : [...snapshot.turns].reverse().find((item) => item.settledAt !== null) ?? null;
-
-  const standings: StandingView[] = snapshot.players.map((player) => {
-    const paths = snapshot.paths.filter((path) => path.playerId === player.id && !path.excluded).sort((a, b) => a.slot - b.slot);
-    return {
-      playerId: player.id,
-      name: player.name,
-      mine: player.id === me?.id,
-      alive: paths.filter((path) => path.status === "alive").length,
-      paths: paths.map((path) => {
-        const pick = shown ? snapshot.picks.find((item) => item.pathId === path.id && item.turnId === shown.id) : undefined;
-        return {
-          label: pathLabel(path.slot),
-          alive: path.status === "alive",
-          eliminatedTurn: path.eliminatedTurn,
-          pick: pick ? plainClub(clubs, pick.clubId) : null,
-        };
-      }),
-    };
-  }).filter((row) => row.paths.length > 0)
-    .sort((left, right) => right.alive - left.alive || left.name.localeCompare(right.name, "it"));
-
   const winners = (snapshot.tournament.result?.pathIds ?? []).map((id) => {
     const path = snapshot.paths.find((item) => item.id === id);
     const player = snapshot.players.find((item) => item.id === path?.playerId);
@@ -156,18 +126,10 @@ export function playerView(snapshot: Snapshot, userId: string, now: number) {
       matchday: turn.matchday,
       deadlineAt: turn.matchday === null ? null : turn.lockedAt ?? turn.deadlineAt,
       closed,
-      matches: turn.matches.map((match) => ({
-        id: match.id,
-        home: plainClub(clubs, match.homeClubId),
-        away: plainClub(clubs, match.awayClubId),
-        homeGoals: match.homeGoals,
-        awayGoals: match.awayGoals,
-        held: match.held,
-      })),
+      matches: matchViews(snapshot, turn.matches),
     } : null,
     paths: mine.map((path) => pathView(snapshot, path, now)),
-    standingsTurn: shown?.number ?? null,
-    standings,
+    board: boardView(snapshot, userId, now),
   };
 }
 
@@ -199,7 +161,7 @@ export function adminView(snapshot: Snapshot, now: number) {
         pickClubId: current?.clubId ?? null,
         /** Squadre che si possono scegliere adesso per questo percorso. */
         options: turn && !closed && path.status === "alive" && !path.excluded
-          ? clubIds.filter((id) => choiceProblem(snapshot, path, turn, id, now) === null)
+          ? clubIds.filter(((problem) => (id: string) => problem(id) === null)(choiceChecker(snapshot, path, turn, now)))
           : [],
         history: snapshot.picks
           .filter((pick) => pick.pathId === path.id)

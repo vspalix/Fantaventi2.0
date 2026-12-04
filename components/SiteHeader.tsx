@@ -229,7 +229,7 @@ export function SiteHeader({
     </header>
     {email ? (
       <nav className="tabbar" aria-label="Principale">
-        <Link href="/" data-active={on === "dashboard"}><HomeIcon />Dashboard</Link>
+        <Link href="/" data-active={on === "dashboard"} onClick={closeMenus}><HomeIcon />Dashboard</Link>
         <Link href={leagueHref("formazione")} data-active={on === "formazione"} onClick={(event) => openLeague("formazione", event)}><ShirtIcon />Formazione</Link>
         <Link href={leagueHref("risultati")} data-active={on === "risultati"} onClick={(event) => openLeague("risultati", event)}><CalendarIcon />Risultati</Link>
         <Link href={leagueHref("classifica")} data-active={on === "classifica"} onClick={(event) => openLeague("classifica", event)}><TrophyIcon />Classifica</Link>

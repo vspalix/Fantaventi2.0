@@ -27,6 +27,11 @@ function round(points: number, average: number, place: number): PressRound {
 }
 
 function screenChecks() {
+  // Toccando la schermata in cui si è già, l'indirizzo non cambia: il menu va chiuso dal tocco.
+  const bar = /<nav className="tabbar"[\s\S]*?<\/nav>/.exec(read("components/SiteHeader.tsx"))?.[0] ?? "";
+  const links = bar.split("\n").filter((line) => line.includes("<Link "));
+  check("Ogni voce della barra in basso chiude «Altro»", [links.length, links.filter((line) => !/onClick=\{(closeMenus\}|\(event\) => openLeague\()/.test(line))], [4, []]);
+
   check("Il nome di partenza non conta come scelto", [hasOwnTeamName("La mia squadra"), hasOwnTeamName("  la mia   SQUADRA "), hasOwnTeamName(""), hasOwnTeamName("A")], [false, false, false, false]);
   check("Un nome scelto conta", hasOwnTeamName("Atletico Divano"), true);
   check("La ricerca in classifica serve oltre le dieci squadre", [isLongBoard(2), isLongBoard(10), isLongBoard(11)], [false, false, true]);

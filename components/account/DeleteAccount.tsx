@@ -42,7 +42,7 @@ export function DeleteAccount() {
       <summary><h2>Gestione account</h2></summary>
       <div className="stack">
         <p>
-          Elimina profilo, rosa, formazioni e iscrizioni. Se sei presidente di una lega con altri partecipanti,
+          Elimina profilo, rosa, formazioni e iscrizioni, anche in FantaSurvivor. Se sei presidente di una lega con altri partecipanti,
           prima trasferisci il ruolo o sciogli la lega. L&apos;operazione non si annulla.
         </p>
         <label>

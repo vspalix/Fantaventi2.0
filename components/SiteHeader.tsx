@@ -175,13 +175,22 @@ export function SiteHeader({
   /** Con «Altro» aperto si accende solo lui. */
   const on = open === "more" ? "altro" : lit;
 
-  // La scelta del gioco e FantaSurvivor non hanno i menu di FantaVenti.
-  if (email && (pathname === "/giochi" || pathname.startsWith("/survivor"))) {
+  // La scelta del gioco, FantaSurvivor e l'Account non hanno i menu di FantaVenti.
+  if (email && (pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/survivor"))) {
+    const survivor = pathname.startsWith("/survivor");
     return (
       <header className="site-header">
         <div className="shell dash-shell">
-          <span className="league-current">{pathname === "/giochi" ? "I tuoi giochi" : "FantaSurvivor"}</span>
-          {pathname === "/giochi" ? <span /> : <Link className="ghost" href="/giochi">Scegli il gioco</Link>}
+          <span className="league-current">{survivor ? "FantaSurvivor" : pathname === "/account" ? "Account" : "I tuoi giochi"}</span>
+          <div className="head-tools">
+            {survivor ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
+            {/* «/» riapre l'ultimo gioco scelto. */}
+            {pathname === "/account" ? <Link className="ghost head-games" href="/">Torna al gioco</Link> : null}
+            <InboxBell />
+            {survivor ? (
+              <Link className="menu-pill" href="/account" aria-label="Account"><PersonIcon /></Link>
+            ) : null}
+          </div>
         </div>
       </header>
     );
@@ -299,6 +308,15 @@ function TrophyIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M8 4h8v6a4 4 0 0 1-8 0zM6 6H4.5A2.5 2.5 0 0 0 7 10.2M18 6h1.5A2.5 2.5 0 0 1 17 10.2M12 14v3M9 20h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function PersonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M5 19.5a7 7 0 0 1 14 0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
     </svg>
   );
 }

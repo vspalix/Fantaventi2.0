@@ -1,6 +1,7 @@
 import { ChangePassword } from "@/components/account/ChangePassword";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { PublicName } from "@/components/account/PublicName";
+import { SignOut } from "@/components/account/SignOut";
 import { LegalLinks } from "@/components/LegalLinks";
 import { NotificationToggle } from "@/components/notifications/NotificationToggle";
 import { ViewSwitch } from "@/components/ViewSwitch";
@@ -56,6 +57,7 @@ export default async function AccountPage() {
       <PublicName current={username} />
       <ChangePassword />
       <NotificationToggle />
+      <SignOut />
       <DeleteAccount />
       <LegalLinks />
     </section>

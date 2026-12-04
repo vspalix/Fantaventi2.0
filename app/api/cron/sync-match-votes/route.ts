@@ -6,6 +6,7 @@ import { assertServiceEnv } from "@/lib/server/catalog";
 import { requireSuperAdmin } from "@/lib/server/platform-role";
 import { errorMessage } from "@/lib/server/session";
 import { runLineupReminderSafely } from "@/lib/server/lineup-reminder";
+import { runMatchdayNoticesSafely } from "@/lib/server/matchday-notices";
 import { refreshSavedStandingsSafely } from "@/lib/server/saved-standings";
 import { freezeStartedCupsSafely } from "@/lib/server/cup-freeze";
 import { advanceSurvivorSafely } from "@/lib/server/survivor/jobs";
@@ -111,6 +112,7 @@ async function run(request: Request) {
       // Promemoria delle formazioni e classifiche salvate usano la stessa sveglia, dopo la risposta.
       after(async () => {
         await runLineupReminderSafely(now.getTime());
+        await runMatchdayNoticesSafely(now.getTime());
         await advanceSurvivorSafely();
         await freezeStartedCupsSafely(now.getTime(), standingsUntil);
         await refreshSavedStandingsSafely(standingsUntil);
@@ -120,6 +122,7 @@ async function run(request: Request) {
     after(async () => {
       // Prima il promemoria: è breve e non deve aspettare le letture dei voti.
       await runLineupReminderSafely(now.getTime());
+      await runMatchdayNoticesSafely(now.getTime());
       try {
         const report = await meter("vote-fetch", () => runPlannedReads(snapshot, plan, now));
         // Se un'altra chiamata ha già preso le stesse letture, non c'è niente da registrare.

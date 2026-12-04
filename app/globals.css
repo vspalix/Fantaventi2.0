@@ -3480,3 +3480,13 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
   .head-tools { gap: 6px; }
   .head-tools .head-games { max-width: 76px; padding: 0 8px; font-size: var(--fs-xs); line-height: 1.15; text-align: center; white-space: normal; }
 }
+.head-tools .menu-pill { text-decoration: none; }
+.games-account { display: grid; gap: 4px; color: var(--text); text-decoration: none; text-align: center; }
+.games-account:hover { border-color: var(--accent); }
+.games-account small { color: var(--muted); font-size: var(--fs-sm); }
+.ac-out { justify-self: stretch; width: 100%; }
+@media (max-width: 360px) {
+  .head-tools { gap: 4px; }
+  .head-tools .menu-pill { width: 42px; height: 42px; }
+  .head-tools .head-games { max-width: 66px; padding: 0 5px; }
+}

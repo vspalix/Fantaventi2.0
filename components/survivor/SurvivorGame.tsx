@@ -97,6 +97,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   }
 
   const board = <SurvivorBoard key={tournament.id} tournamentId={tournament.id} initial={view.board} onFresh={(next) => setFresh({ id: tournament.id, board: next })} />;
+  const latest = fresh?.id === tournament.id ? fresh.board : view.board;
+  // Come stanno andando i propri percorsi nel turno in corso, prima del verdetto.
+  const inCourse = [latest.round, view.board.round].find((round) => round?.live && round.turn === turn?.number) ?? null;
   const chosen = path ? pending[path.id] ?? path.pick?.id ?? null : null;
 
   return (
@@ -128,19 +131,26 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         ) : null}
       </section>
 
-      <SurvivorTotals board={fresh?.id === tournament.id ? fresh.board : view.board} />
+      <SurvivorTotals board={latest} />
 
       {view.paths.length > 0 ? (
         <div className="sv-mine" role="tablist" aria-label="I tuoi percorsi">
           {view.paths.map((item) => {
-            const alive = item.alive && !item.excluded;
+            const inGame = item.alive && !item.excluded;
+            const entry = inCourse?.entries.find((one) => one.id === item.id) ?? null;
+            const going = !inGame || !entry ? null
+              : entry.state === "out" ? "eliminato"
+              : entry.state === "passed" ? "passa il turno"
+              : entry.standing === "ahead" ? "sta vincendo"
+              : entry.standing ? "per ora sarebbe fuori" : null;
+            const alive = inGame && entry?.state !== "out";
             return (
               <button key={item.id} type="button" role="tab" aria-selected={item.id === path?.id} data-out={!alive} onClick={() => setSelected(item.id)}>
                 <span>
                   <strong>{item.label}</strong>
-                  <small>{pathState(item)}</small>
+                  <small>{going ?? pathState(item)}</small>
                 </span>
-                {!alive || !turn || tournament.finished ? null : item.pick ? (
+                {!inGame || !turn || tournament.finished ? null : item.pick ? (
                   <b><TeamBadge teamName={item.pick.name} size={24} />{item.pick.name}</b>
                 ) : (
                   <em>{turn.closed ? "nessuna scelta" : "da scegliere"}</em>

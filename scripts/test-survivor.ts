@@ -3,6 +3,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
 import { untilText } from "../lib/survivor/when";
+import { boardView, matchViews } from "../lib/survivor/board";
+import type { Snapshot } from "../lib/survivor/engine";
+import { parseSkyScores, skyTurns, withSkyScores } from "../lib/survivor/sky";
 import { finishedScores, readScores } from "../lib/server/provisional-votes";
 import {
   beforeStart,
@@ -128,6 +131,52 @@ export function runSurvivorChecks() {
   same("Scelto Survivor: si resta lì", gameLanding("survivor"), "survivor");
   same("Scelto FantaVenti: si resta lì", gameLanding("fantaventi"), "fantaventi");
   same("Valore sconosciuto: si risceglie", gameLanding("altro"), "chooser");
+
+  // Diretta da Sky: solo per le schermate.
+  const side = (name: string, goal: number) => ({ name, goal });
+  const skyPage = `<html><script type="application/json" data-props="true">${JSON.stringify({ competitionMatchList: [{ round: 14, matchDayList: [{ matchList: [
+    { status: "FullTime", home: side("Inter", 0), away: side("Milan", 2) },
+    { status: "SecondHalf", home: side("Roma", 1), away: side("Como", 0) },
+    { status: "HalfTime", home: side("Lazio", 1), away: side("Lecce", 1) },
+    { status: "PreMatch", home: side("Pisa", 0), away: side("Bari", 0) },
+    { status: "Postponed", home: side("Genoa", 0), away: side("Parma", 0) },
+  ] }] }] })}</script></html>`;
+  const scores = parseSkyScores(skyPage);
+  same("Sky: finite e in corso, il resto no", scores.map((item) => `${item.home}-${item.away} ${item.goals.join("-")} ${item.state}`), [
+    "inter-milan 0-2 finished", "roma-como 1-0 playing", "lazio-lecce 1-1 halftime",
+  ]);
+  same("Sky: pagina cambiata o rotta, nessun risultato", [parseSkyScores("<html></html>"), parseSkyScores('<script type="application/json" data-props="true">{"competitionMatchList":[</script>')], [[], []]);
+
+  const names = ["inter", "milan", "roma", "como", "lazio", "lecce"];
+  const turnMatch = (home: string, away: string, kickoffAt: number) => ({ id: `${home}-${away}`, homeClubId: home, awayClubId: away, homeGoals: null, awayGoals: null, finished: false, held: false, kickoffAt });
+  const people = ["anna", "bruno", "carla", "dario"];
+  const chosen = ["inter", "roma", "lazio", "milan"];
+  const snapshot: Snapshot = {
+    tournament: { id: "t", seasonId: "s", name: "T", startMatchday: 14, status: "open", prizeText: "", isTest: false, result: null },
+    clubs: names.map((name) => ({ id: name, code: name, name, short: name.slice(0, 3).toUpperCase() })),
+    turns: [
+      { id: "t1", number: 1, matchday: 14, deadlineAt: 100, lockedAt: null, settledAt: null, matches: [turnMatch("inter", "milan", 100), turnMatch("roma", "como", 100), turnMatch("lazio", "lecce", 100)] },
+      { id: "t2", number: 2, matchday: 15, deadlineAt: 9000, lockedAt: null, settledAt: null, matches: [] },
+    ],
+    players: people.map((name) => ({ id: name, userId: name, name, email: null, inviteCode: name, enteredAt: 0 })),
+    paths: people.map((name) => ({ id: `p-${name}`, playerId: name, slot: 1, status: "alive" as const, eliminatedTurn: null, paid: true, excluded: false })),
+    picks: [
+      ...people.map((name, index) => ({ id: `a-${name}`, pathId: `p-${name}`, turnId: "t1", clubId: chosen[index], cycle: 0, outcome: "pending" as const })),
+      // Scelta di un turno ancora aperto: non deve comparire da nessuna parte.
+      { id: "segreta", pathId: "p-bruno", turnId: "t2", clubId: "como", cycle: 0, outcome: "pending" as const },
+    ],
+    rebuys: [],
+  };
+  same("Sky: non si legge prima dell'inizio", skyTurns(snapshot, 50).length, 0);
+  const live = withSkyScores(snapshot, scores, 200);
+  const board = boardView(live, "bruno", 200);
+  same("In diretta: chi perde a fine partita si spegne", [board.alive, board.out, board.lights.map((light) => light.alive)], [3, 1, [true, true, true, false]]);
+  same("In diretta: la propria luce è la prima", [board.lights[0].id, board.lights[0].mine], ["p-bruno", true]);
+  same("In diretta: passati, caduti, in campo", [board.round?.passed, board.round?.out, board.round?.playingAhead, board.round?.playingBehind], [1, 1, 1, 1]);
+  same("In diretta: il parziale è segnato in corso", matchViews(live, live.turns[0].matches).map((item) => [item.homeGoals, item.awayGoals, item.live]), [[0, 2, false], [1, 0, true], [1, 1, true]]);
+  same("Il parziale non tocca i risultati ufficiali", live.turns[0].matches.every((item) => !item.finished && item.homeGoals === null), true);
+  same("Squadre usate: solo tra i percorsi accesi", [board.usage.paths, board.usage.teams.filter((team) => team.used > 0).map((team) => `${team.id} ${team.used}`)], [3, ["lazio 1", "milan 1", "roma 1"]]);
+  same("Torneo di prova: Sky non c'entra", skyTurns({ ...snapshot, tournament: { ...snapshot.tournament, isTest: true } }, 200).length, 0);
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { total: cases.length, passed: cases.length - failures.length, failures };

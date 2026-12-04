@@ -33,6 +33,8 @@ export type TurnMatch = SurvivorMatch & {
   kickoffAt: number | null;
   /** Gol a partita finita, letti prima del verdetto. Solo per i colori a video: non elimina nessuno. */
   live?: [number, number] | null;
+  /** Partita in corso: si mostra il parziale, non decide niente. */
+  playing?: { goals: [number, number]; halfTime: boolean } | null;
 };
 
 export type Turn = {

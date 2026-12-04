@@ -16,6 +16,8 @@ export type ListedMatch = {
   awayGoals: number | null;
   /** Rinviata o sospesa. */
   held?: boolean;
+  /** In corso: i gol sono parziali. */
+  live?: boolean;
 };
 
 const dayName = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Rome" });
@@ -65,7 +67,7 @@ export function MatchDays<T extends ListedMatch>({
                 : match.homeGoals != null && match.awayGoals != null ? (
                   <>
                     <strong className="cs-score">{match.homeGoals} – {match.awayGoals}</strong>
-                    <small>Finale</small>
+                    <small data-live={match.live || undefined}>{match.live ? "In corso" : "Finale"}</small>
                   </>
                 ) : <strong className="cs-time">{match.kickoffAt === null ? "–" : hour.format(new Date(match.kickoffAt))}</strong>}
             </div>

@@ -1,10 +1,12 @@
 // Il tabellone del turno: chi va avanti, chi è caduto, quali squadre sono state scelte.
 // Le scelte degli altri entrano qui solo a turno chiuso.
-import { currentTurn, turnClosed, type Path, type Pick, type Snapshot, type Turn, type TurnMatch } from "./engine";
-import { pickOutcome, type PickOutcome } from "./rules";
+import { currentTurn, turnClosed, usedClubs, type Path, type Pick, type Snapshot, type Turn, type TurnMatch } from "./engine";
+import { clubChoices, pickOutcome, type PickOutcome } from "./rules";
 import { pathLabel } from "./labels";
 
 export type RowState = "passed" | "out" | "waiting";
+/** A partita in corso: come sta andando la squadra scelta. */
+export type Standing = "ahead" | "level" | "behind";
 
 export type BoardEntry = {
   /** Il percorso. */
@@ -15,6 +17,7 @@ export type BoardEntry = {
   label: string;
   clubId: string | null;
   state: RowState;
+  standing: Standing | null;
 };
 
 export type BoardTeam = {
@@ -27,6 +30,7 @@ export type BoardTeam = {
   outcome: PickOutcome;
   /** «Inter 2-0 Milan» appena la partita è finita. */
   match: string | null;
+  playing: { score: string; standing: Standing; halfTime: boolean } | null;
 };
 
 export type RoundBoard = {
@@ -37,6 +41,9 @@ export type RoundBoard = {
   passed: number;
   out: number;
   waiting: number;
+  /** Tra quelli in attesa, chi ha la squadra in campo: vincendo o no. */
+  playingAhead: number;
+  playingBehind: number;
   noPick: number;
   teams: BoardTeam[];
   entries: BoardEntry[];
@@ -54,6 +61,10 @@ export type Board = {
   rounds: { turn: number; live: boolean }[];
   round: RoundBoard | null;
   favourites: BoardFavourite[];
+  /** Tra i percorsi ancora in gioco, quanti hanno già usato ogni squadra (solo turni chiusi). */
+  usage: { paths: number; teams: { id: string; name: string; short: string; used: number }[] };
+  /** Una luce per percorso: prima le accese, le proprie in testa. */
+  lights: { id: string; alive: boolean; mine: boolean }[];
   /** Finché non c'è un turno chiuso: solo chi partecipa. */
   entrants: { name: string; mine: boolean; paths: number }[];
 };
@@ -71,6 +82,8 @@ export type MatchView = {
   homeGoals: number | null;
   awayGoals: number | null;
   held: boolean;
+  /** In corso: i gol sono parziali. */
+  live: boolean;
 };
 
 export function matchViews(snapshot: Snapshot, matches: TurnMatch[]): MatchView[] {
@@ -84,11 +97,26 @@ export function matchViews(snapshot: Snapshot, matches: TurnMatch[]): MatchView[
     away: clubs.get(match.awayClubId)?.short ?? "?",
     homeName: clubs.get(match.homeClubId)?.name ?? "Squadra",
     awayName: clubs.get(match.awayClubId)?.name ?? "Squadra",
-    homeGoals: match.homeGoals,
-    awayGoals: match.awayGoals,
+    homeGoals: inPlay(match)?.goals[0] ?? match.homeGoals,
+    awayGoals: inPlay(match)?.goals[1] ?? match.awayGoals,
     held: match.held,
+    live: inPlay(match) !== null,
   }));
 }
+
+function inPlay(match: TurnMatch) {
+  return match.finished || match.held ? null : match.playing ?? null;
+}
+
+function standingOf(clubId: string, match: TurnMatch): Standing | null {
+  const playing = inPlay(match);
+  if (!playing) return null;
+  const [home, away] = playing.goals;
+  if (home === away) return "level";
+  return (home > away) === (match.homeClubId === clubId) ? "ahead" : "behind";
+}
+
+const matchWith = (matches: TurnMatch[], clubId: string) => matches.find((item) => item.homeClubId === clubId || item.awayClubId === clubId);
 
 /** Il risultato da mostrare: quello ufficiale, o quello a partita finita in attesa del verdetto. */
 function shownMatch(match: TurnMatch): TurnMatch {
@@ -129,6 +157,7 @@ function roundBoard(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn:
     const found = entryFor(index, path, turn, matches);
     const player = index.players.get(path.playerId);
     if (!found || !player) continue;
+    const own = found.clubId && found.state === "waiting" ? matchWith(matches, found.clubId) : undefined;
     entries.push({
       id: path.id,
       playerId: player.id,
@@ -137,6 +166,7 @@ function roundBoard(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn:
       label: pathLabel(path, snapshot.paths),
       clubId: found.clubId,
       state: found.state,
+      standing: own ? standingOf(found.clubId!, own) : null,
     });
     if (!found.clubId) continue;
     const team = teams.get(found.clubId) ?? { people: new Set<string>(), paths: 0, outcome: found.outcome ?? "pending" };
@@ -153,10 +183,13 @@ function roundBoard(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn:
     passed: count("passed"),
     out: count("out"),
     waiting: count("waiting"),
+    playingAhead: entries.filter((entry) => entry.standing === "ahead").length,
+    playingBehind: entries.filter((entry) => entry.standing === "level" || entry.standing === "behind").length,
     noPick: entries.filter((entry) => entry.clubId === null).length,
     matches: matchViews(snapshot, turn.matches),
     teams: [...teams].map(([id, team]) => {
-      const match = matches.find((item) => item.homeClubId === id || item.awayClubId === id);
+      const match = matchWith(matches, id);
+      const standing = match ? standingOf(id, match) : null;
       const short = (clubId: string) => clubs.get(clubId)?.short ?? "?";
       return {
         id,
@@ -167,6 +200,13 @@ function roundBoard(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn:
         outcome: team.outcome,
         match: match && match.finished && !match.held && match.homeGoals !== null && match.awayGoals !== null
           ? `${short(match.homeClubId)} ${match.homeGoals}-${match.awayGoals} ${short(match.awayClubId)}`
+          : null,
+        playing: match && standing
+          ? {
+            score: `${short(match.homeClubId)} ${match.playing!.goals[0]}-${match.playing!.goals[1]} ${short(match.awayClubId)}`,
+            standing,
+            halfTime: match.playing!.halfTime,
+          }
           : null,
       };
     }).sort((left, right) => right.people - left.people || right.paths - left.paths || left.name.localeCompare(right.name, "it")),
@@ -192,6 +232,23 @@ function favourites(snapshot: Snapshot, shown: Turn[]): BoardFavourite[] {
     .sort((left, right) => right.picks - left.picks || left.name.localeCompare(right.name, "it"));
 }
 
+function usage(snapshot: Snapshot, alive: Path[], shown: Turn[]) {
+  // I turni ancora aperti non si guardano: lì le scelte sono segrete.
+  const visible = new Set(shown.map((turn) => turn.id));
+  const seen = { ...snapshot, picks: snapshot.picks.filter((pick) => visible.has(pick.turnId)) };
+  const ids = snapshot.clubs.map((club) => club.id);
+  const totals = new Map(ids.map((id) => [id, 0]));
+  for (const path of alive) {
+    const free = new Set(clubChoices(ids, usedClubs(seen, path.id)).available);
+    for (const id of ids) if (!free.has(id)) totals.set(id, totals.get(id)! + 1);
+  }
+  return {
+    paths: alive.length,
+    teams: snapshot.clubs.map((club) => ({ id: club.id, name: club.name, short: club.short, used: totals.get(club.id)! }))
+      .sort((left, right) => right.used - left.used || left.name.localeCompare(right.name, "it")),
+  };
+}
+
 export function boardView(snapshot: Snapshot, userId: string | null, now: number, wantedTurn: number | null = null): Board {
   const index = indexed(snapshot);
   const current = currentTurn(snapshot);
@@ -207,7 +264,12 @@ export function boardView(snapshot: Snapshot, userId: string | null, now: number
   const latest = live ? (live === turn ? round! : roundBoard(snapshot, index, live, userId)) : null;
   // Nel turno in corso chi ha già perso (o non ha scelto) è tra i caduti, anche se il verdetto arriva dopo.
   const fallen = new Set(latest?.entries.filter((entry) => entry.state === "out").map((entry) => entry.id));
-  const alive = counted.filter((path) => path.status === "alive" && !fallen.has(path.id)).length;
+  const standing = counted.filter((path) => path.status === "alive" && !fallen.has(path.id));
+  const alive = standing.length;
+  const lit = new Set(standing.map((path) => path.id));
+  const own = new Set(snapshot.players.filter((player) => userId !== null && player.userId === userId).map((player) => player.id));
+  const lights = counted.map((path) => ({ id: path.id, alive: lit.has(path.id), mine: own.has(path.playerId) }))
+    .sort((left, right) => Number(right.alive) - Number(left.alive) || Number(right.mine) - Number(left.mine));
 
   const entrants = shown.length > 0 ? [] : snapshot.players.flatMap((player) => {
     const paths = counted.filter((path) => path.playerId === player.id).length;
@@ -220,6 +282,8 @@ export function boardView(snapshot: Snapshot, userId: string | null, now: number
     rounds: shown.map((item) => ({ turn: item.number, live: item.settledAt === null })),
     round,
     favourites: favourites(snapshot, shown),
+    usage: usage(snapshot, standing, shown),
+    lights,
     entrants,
   };
 }

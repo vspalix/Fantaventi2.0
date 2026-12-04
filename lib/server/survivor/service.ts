@@ -18,6 +18,8 @@ import {
 } from "@/lib/survivor/engine";
 import { beforeStart, nextPaidSlot, REFERRAL_SLOT, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
+import { skyLiveScores } from "@/lib/server/sky-live";
+import { skyTurns, withSkyScores } from "@/lib/survivor/sky";
 import { playerView } from "@/lib/survivor/views";
 import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, must } from "./store";
 
@@ -377,6 +379,13 @@ export async function adminPick(actorId: string, tournamentId: string, pathId: s
   await logEvent(tournamentId, "pick.admin", actorId, pathId);
 }
 
+/** La fotografia con i risultati in diretta: solo per le schermate, mai per i verdetti. */
+async function screenSnapshot(tournamentId: string, now: number) {
+  const snapshot = await loadSnapshot(tournamentId);
+  if (skyTurns(snapshot, now).length === 0) return snapshot;
+  return withSkyScores(snapshot, await skyLiveScores(), now);
+}
+
 /** Il torneo da mostrare ai giocatori: quello richiesto, o il vero più recente, o la prova. */
 export async function playerScreen(userId: string, wanted: string | null, now = Date.now()) {
   const rows = (await listTournamentRows()).filter((row) => row.status !== "draft");
@@ -386,7 +395,7 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     ?? rows[0];
   return {
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),
-    view: pick ? playerView(await loadSnapshot(pick.id), userId, now) : null,
+    view: pick ? playerView(await screenSnapshot(pick.id, now), userId, now) : null,
   };
 }
 
@@ -394,7 +403,7 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
 export async function playerBoard(userId: string, tournamentId: string, turn: number | null, now = Date.now()) {
   const row = (await listTournamentRows()).find((item) => item.id === tournamentId);
   if (!row || row.status === "draft") throw fail("Torneo non trovato.", 404);
-  return boardView(await loadSnapshot(tournamentId), userId, now, turn);
+  return boardView(await screenSnapshot(tournamentId, now), userId, now, turn);
 }
 
 // ---------- Strumenti admin ----------

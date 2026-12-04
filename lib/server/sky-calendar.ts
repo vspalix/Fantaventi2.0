@@ -1,7 +1,7 @@
 import { assertExternalCall } from "@/lib/outbound";
 import type { CalendarFixture, CalendarRound } from "@/lib/server/serie-a-calendar";
 
-const SKY_CALENDAR_URL = "https://sport.sky.it/calcio/serie-a/calendario-risultati";
+export const SKY_CALENDAR_URL = "https://sport.sky.it/calcio/serie-a/calendario-risultati";
 
 const MONTHS: Record<string, number> = {
   gen: 1,

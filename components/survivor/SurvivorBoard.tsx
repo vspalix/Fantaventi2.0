@@ -17,6 +17,10 @@ const STATES: { id: RowState; label: string }[] = [
 
 const TEAM_STATE = { won: "ha vinto", lost: "eliminati", pending: "in attesa", postponed: "rinviata: passano" } as const;
 
+const STANDING = { ahead: "sta vincendo", level: "sta pareggiando", behind: "sta perdendo" } as const;
+
+const percent = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
+
 const people = (count: number) => (count === 1 ? "1 persona" : `${count} persone`);
 
 export function Skull({ className }: { className?: string }) {
@@ -133,6 +137,10 @@ export function SurvivorBoard({ tournamentId, initial, onFresh }: {
         </div>
       ) : null}
 
+      {round.live ? <Now round={round} /> : null}
+      <Lights board={board} />
+
+      <h3>Le scelte di questo turno</h3>
       <Histogram round={round} selected={team} onPick={(id) => {
         const next = id === team ? "" : id;
         filter({ team: next, state: "all" });
@@ -146,6 +154,9 @@ export function SurvivorBoard({ tournamentId, initial, onFresh }: {
         </div>
       </details>
 
+    </section>
+    <Usage board={board} />
+    <section className="card stack">
       <div ref={list} className="sv-detail stack">
         <h3>Chi ha scelto cosa</h3>
         <div className="sv-chips">
@@ -171,6 +182,72 @@ export function SurvivorBoard({ tournamentId, initial, onFresh }: {
     {/* Al primo turno sarebbe la copia dell'istogramma. */}
     {board.rounds.length > 1 ? <Favourites board={board} /> : null}
     </>
+  );
+}
+
+/** Il turno in corso in quattro numeri. */
+function Now({ round }: { round: RoundBoard }) {
+  const playing = round.playingAhead + round.playingBehind;
+  return (
+    <dl className="sv-now">
+      <div data-kind="passed"><dt>Già passati</dt><dd>{round.passed}</dd></div>
+      <div data-kind="out"><dt>Già eliminati</dt><dd>{round.out}</dd></div>
+      <div data-kind="playing">
+        <dt>In campo ora</dt>
+        <dd>{playing}</dd>
+        {playing > 0 ? <small>{round.playingAhead} vincono · {round.playingBehind} no</small> : null}
+      </div>
+      <div><dt>In attesa</dt><dd>{round.waiting - playing}</dd></div>
+    </dl>
+  );
+}
+
+/** Una luce per percorso: chi cade si spegne. */
+function Lights({ board }: { board: Board }) {
+  if (board.lights.length === 0) return null;
+  return (
+    <figure className="sv-lamps">
+      <div className="sv-lights" role="img" aria-label={`${board.alive} percorsi accesi, ${board.out} spenti`}>
+        {board.lights.map((light) => <i key={light.id} data-alive={light.alive} data-mine={light.mine} />)}
+      </div>
+      <figcaption>Una luce per percorso: spenta, eliminato.{board.lights.some((light) => light.mine) ? " Le tue sono quelle più grandi." : ""}</figcaption>
+    </figure>
+  );
+}
+
+/** Chi è ancora in gioco, quali squadre ha già speso e quali può ancora scegliere. */
+function Usage({ board }: { board: Board }) {
+  const [all, setAll] = useState(false);
+  const { paths, teams } = board.usage;
+  const used = teams.filter((team) => team.used > 0);
+  if (paths === 0 || used.length === 0) return null;
+  const unused = teams.filter((team) => team.used === 0);
+  return (
+    <section className="card stack">
+      <h2>Chi ha ancora cosa</h2>
+      <p className="muted">Percorsi ancora in gioco: {paths}. La barra dice quanti l&apos;hanno già usata.</p>
+      <ul className="sv-bars">
+        {used.slice(0, all ? undefined : 6).map((team) => (
+          <li key={team.id}>
+            <div className="sv-bar">
+              <span className="sv-bar-name">
+                <TeamBadge teamName={team.name} size={22} />
+                <strong>{team.name}</strong>
+              </span>
+              <span className="sv-bar-count">{percent(team.used, paths)}% usata</span>
+              <span className="sv-bar-track"><i style={{ width: `${percent(team.used, paths)}%` }} /></span>
+              <small>
+                {paths === team.used
+                  ? "Nessuno può più sceglierla"
+                  : `${100 - percent(team.used, paths)}% ce l'ha ancora (${paths - team.used === 1 ? "1 percorso" : `${paths - team.used} percorsi`})`}
+              </small>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {used.length > 6 ? <button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Mostra meno" : `Tutte le squadre usate (${used.length})`}</button> : null}
+      {unused.length > 0 ? <p className="muted">Ancora di tutti: {unused.map((team) => team.name).join(", ")}.</p> : null}
+    </section>
   );
 }
 
@@ -208,7 +285,7 @@ function Histogram({ round, selected, onPick }: { round: RoundBoard; selected: s
         <ul className="sv-bars" aria-label="Squadre scelte">
           {round.teams.map((team) => (
             <li key={team.id}>
-              <button type="button" data-outcome={team.outcome} aria-pressed={selected === team.id} onClick={() => onPick(team.id)}>
+              <button type="button" data-outcome={team.outcome} data-standing={team.playing?.standing} aria-pressed={selected === team.id} onClick={() => onPick(team.id)}>
                 <span className="sv-bar-name">
                   <TeamBadge teamName={team.name} size={22} />
                   <strong>{team.name}</strong>
@@ -217,7 +294,7 @@ function Histogram({ round, selected, onPick }: { round: RoundBoard; selected: s
                 <span className="sv-bar-track"><i style={{ width: `${(team.people / most) * 100}%` }} /></span>
                 <small>
                   {team.outcome === "lost" ? <Skull className="sv-skull" /> : team.outcome === "won" ? "✓ " : ""}
-                  {TEAM_STATE[team.outcome]}
+                  {team.playing ? `${team.playing.halfTime ? "intervallo" : "in campo"}: ${STANDING[team.playing.standing]} · ${team.playing.score}` : TEAM_STATE[team.outcome]}
                   {team.match ? ` · ${team.match}` : ""}
                   {team.paths !== team.people ? ` · ${team.paths} percorsi` : ""}
                 </small>
@@ -245,7 +322,7 @@ function Rows({ entries, teams }: { entries: BoardEntry[]; teams: BoardTeam[] })
           </span>
           <span>
             <b>{entry.clubId ? names.get(entry.clubId) : "Non ha scelto"}</b>
-            <small>{entry.state === "out" ? <Skull className="sv-skull" /> : null}{ENTRY_STATE[entry.state]}</small>
+            <small>{entry.state === "out" ? <Skull className="sv-skull" /> : null}{entry.standing ? STANDING[entry.standing] : ENTRY_STATE[entry.state]}</small>
           </span>
         </li>
       ))}

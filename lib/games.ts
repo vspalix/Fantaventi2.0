@@ -30,11 +30,6 @@ export function visibleGames(hidden: readonly GameId[], superAdmin: boolean): Ga
   return superAdmin ? [...GAME_IDS] : GAME_IDS.filter((game) => !hidden.includes(game));
 }
 
-/** Non si possono nascondere tutti i giochi: gli utenti non avrebbero dove andare. */
-export function hiddenProblem(hidden: readonly GameId[]): string | null {
-  return GAME_IDS.every((game) => hidden.includes(game)) ? "Almeno un gioco deve restare visibile agli utenti." : null;
-}
-
 /** Email per il pagamento: vuota se non è una email plausibile. */
 export function cleanPayEmail(value: unknown): string {
   if (typeof value !== "string") return "";

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { cleanPayEmail, hiddenProblem, parseHidden, type GameId } from "@/lib/games";
+import { cleanPayEmail, parseHidden, type GameId } from "@/lib/games";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 
 const HIDDEN_KEY = "hidden_games";
@@ -43,8 +43,6 @@ async function save(key: string, value: unknown, actorId: string) {
 
 export async function setHiddenGames(actorId: string, hidden: readonly GameId[]) {
   const clean = parseHidden(hidden);
-  const problem = hiddenProblem(clean);
-  if (problem) throw Object.assign(new Error(problem), { status: 400 });
   await save(HIDDEN_KEY, clean, actorId);
   return clean;
 }

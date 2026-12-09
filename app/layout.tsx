@@ -109,7 +109,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const shownGames = visibleGames(hiddenGames, platformAdmin);
   // Un gioco nascosto agli utenti non si apre nemmeno da un vecchio link: chi gestisce la piattaforma lo vede sempre.
   const wantedGame = gameOfPath(path);
-  if (user && service && wantedGame && !shownGames.includes(wantedGame)) redirect(shownGames[0] === "survivor" ? "/survivor" : shownGames.length > 1 ? "/giochi" : "/");
+  if (user && service && wantedGame && !shownGames.includes(wantedGame)) redirect(shownGames.length === 1 ? (shownGames[0] === "survivor" ? "/survivor" : "/") : "/giochi");
   if (user && service && needsReset && !path.startsWith("/accesso/nuova-password")) {
     const code = normalizeInviteCode(jar.get(INVITE_COOKIE)?.value);
     redirect(code ? `/accesso/nuova-password?next=${encodeURIComponent(joinHref(code))}` : "/accesso/nuova-password");

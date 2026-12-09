@@ -2,7 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
-import { cleanPayEmail, gameOfPath, hiddenProblem, parseHidden, visibleGames } from "../lib/games";
+import { cleanPayEmail, gameOfPath, parseHidden, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews } from "../lib/survivor/board";
 import type { Snapshot } from "../lib/survivor/engine";
@@ -147,8 +147,9 @@ export function runSurvivorChecks() {
   same("Utente: FantaVenti nascosto, vede solo Survivor", visibleGames(["fantaventi"], false), ["survivor"]);
   same("Super admin: vede tutto anche se nascosto", visibleGames(["fantaventi"], true), ["fantaventi", "survivor"]);
   same("Niente nascosto: due giochi", visibleGames([], false), ["fantaventi", "survivor"]);
-  same("Non si nascondono tutti i giochi", hiddenProblem(["fantaventi", "survivor"]) !== null, true);
-  same("Se ne può nascondere uno", hiddenProblem(["fantaventi"]), null);
+  same("Tutti nascosti: l'utente non vede nulla", visibleGames(["fantaventi", "survivor"], false), []);
+  same("Tutti nascosti: il super admin vede tutto", visibleGames(["fantaventi", "survivor"], true), ["fantaventi", "survivor"]);
+  same("Nessun gioco visibile: si va alla scelta", gameLanding("survivor", []), "chooser");
   same("Valori salvati strani si ignorano", parseHidden(["fantaventi", "x", 3]), ["fantaventi"]);
   same("Valore non lista: niente nascosto", parseHidden("fantaventi"), []);
   same("Pagine di FantaVenti", ["/leghe", "/leghe/1/classifica", "/rosa", "/calendario", "/albo", "/join"].map(gameOfPath), Array(6).fill("fantaventi"));

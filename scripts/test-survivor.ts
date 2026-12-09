@@ -2,6 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
+import { cleanPayEmail, gameOfPath, hiddenProblem, parseHidden, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews } from "../lib/survivor/board";
 import type { Snapshot } from "../lib/survivor/engine";
@@ -10,7 +11,9 @@ import { finishedScores, readScores } from "../lib/server/provisional-votes";
 import {
   beforeStart,
   clubChoices,
+  isReferralSlot,
   nextPaidSlot,
+  nextReferralSlot,
   pickOutcome,
   pickProblem,
   rebuyProblem,
@@ -91,8 +94,13 @@ export function runSurvivorChecks() {
   same("Rebuy di un percorso escluso: no", rebuyProblem({ ...rebuy, eliminatedTurn: 2, excluded: true }) !== null, true);
 
   same("Primo percorso a pagamento", nextPaidSlot([]), 1);
-  same("Secondo percorso a pagamento, col regalo già presente", nextPaidSlot([1, 3]), 2);
-  same("Nessun terzo percorso a pagamento", nextPaidSlot([1, 2]), null);
+  same("Secondo percorso a pagamento, con un regalo già presente", nextPaidSlot([1, 4]), 2);
+  same("Terzo percorso a pagamento", nextPaidSlot([1, 2, 4]), 3);
+  same("Nessun quarto percorso a pagamento", nextPaidSlot([1, 2, 3]), null);
+  same("Primo posto regalo: il 4", nextReferralSlot([1, 2, 3]), 4);
+  same("Secondo posto regalo: il 5", nextReferralSlot([1, 4]), 5);
+  same("Mai più di due regali", nextReferralSlot([1, 4, 5]), null);
+  same("Solo 4 e 5 sono regali", [1, 2, 3, 4, 5, 6].map(isReferralSlot), [false, false, false, true, true, false]);
   same("Prima dell'inizio", beforeStart(10, 20), true);
   same("A torneo iniziato", beforeStart(20, 20), false);
 
@@ -100,7 +108,8 @@ export function runSurvivorChecks() {
   same("Referral: l'amico entra prima dell'inizio", referralUnlocks(invite), true);
   same("Referral: registrato ma non entrato", referralUnlocks({ ...invite, inviteeEnteredAt: null }), false);
   same("Referral: entrato a torneo iniziato", referralUnlocks({ ...invite, inviteeEnteredAt: 20 }), false);
-  same("Referral: percorso regalo già avuto", referralUnlocks({ ...invite, inviterSlots: [1, 3] }), false);
+  same("Referral: un regalo già avuto, il secondo si sblocca", referralUnlocks({ ...invite, inviterSlots: [1, 4] }), true);
+  same("Referral: i due regali già avuti", referralUnlocks({ ...invite, inviterSlots: [1, 4, 5] }), false);
   same("Referral: nessuno invita se stesso", referralUnlocks({ ...invite, inviteeUserId: "a" }), false);
 
   same("Due giocatori vivi: si continua", tournamentVerdict([path_("1", "a"), path_("2", "b")], false), { state: "running" });
@@ -131,6 +140,22 @@ export function runSurvivorChecks() {
   same("Scelto Survivor: si resta lì", gameLanding("survivor"), "survivor");
   same("Scelto FantaVenti: si resta lì", gameLanding("fantaventi"), "fantaventi");
   same("Valore sconosciuto: si risceglie", gameLanding("altro"), "chooser");
+  same("Un solo gioco visibile: ci si va senza scegliere", gameLanding(undefined, ["survivor"]), "survivor");
+  same("Il cookie su un gioco nascosto si ignora", gameLanding("fantaventi", ["survivor"]), "survivor");
+  same("Due giochi visibili e cookie valido", gameLanding("fantaventi", ["fantaventi", "survivor"]), "fantaventi");
+
+  same("Utente: FantaVenti nascosto, vede solo Survivor", visibleGames(["fantaventi"], false), ["survivor"]);
+  same("Super admin: vede tutto anche se nascosto", visibleGames(["fantaventi"], true), ["fantaventi", "survivor"]);
+  same("Niente nascosto: due giochi", visibleGames([], false), ["fantaventi", "survivor"]);
+  same("Non si nascondono tutti i giochi", hiddenProblem(["fantaventi", "survivor"]) !== null, true);
+  same("Se ne può nascondere uno", hiddenProblem(["fantaventi"]), null);
+  same("Valori salvati strani si ignorano", parseHidden(["fantaventi", "x", 3]), ["fantaventi"]);
+  same("Valore non lista: niente nascosto", parseHidden("fantaventi"), []);
+  same("Pagine di FantaVenti", ["/leghe", "/leghe/1/classifica", "/rosa", "/calendario", "/albo", "/join"].map(gameOfPath), Array(6).fill("fantaventi"));
+  same("Pagine di Survivor", [gameOfPath("/survivor"), gameOfPath("/survivor/invito/ABC")], ["survivor", "survivor"]);
+  same("Pagine comuni, admin e «/leghetta» non sono di un gioco", ["/", "/account", "/accesso", "/admin/survivor", "/giochi", "/leghetta"].map(gameOfPath), Array(6).fill(null));
+  same("Email di pagamento valida", cleanPayEmail("  Pagamenti@Esempio.IT "), "pagamenti@esempio.it");
+  same("Email di pagamento non valida", [cleanPayEmail("senza chiocciola"), cleanPayEmail(""), cleanPayEmail(12)], ["", "", ""]);
 
   // Diretta da Sky: solo per le schermate.
   const side = (name: string, goal: number) => ({ name, goal });

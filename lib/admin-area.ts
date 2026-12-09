@@ -27,6 +27,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   {
     title: "FantaSurvivor",
     sections: [
+      { href: "/admin/giochi", label: "Giochi", hint: "Cosa vedono gli utenti, pagamento" },
       { href: "/admin/survivor", label: "FantaSurvivor", hint: "Tornei, pagamenti, prove" },
     ],
   },

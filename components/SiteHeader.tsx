@@ -23,6 +23,7 @@ export function SiteHeader({
   squads,
   activeLeagueId,
   canSwitch,
+  canChooseGame = true,
 }: {
   email: string | null;
   profileLabel: string;
@@ -32,6 +33,8 @@ export function SiteHeader({
   activeLeagueId: string | null;
   /** Solo per i super admin: il passaggio all'area admin. */
   canSwitch: boolean;
+  /** Con un solo gioco visibile il tasto «Scegli il gioco» non serve. */
+  canChooseGame?: boolean;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -183,7 +186,7 @@ export function SiteHeader({
         <div className="shell dash-shell">
           <span className="league-current">{survivor ? "FantaSurvivor" : pathname === "/account" ? "Account" : "I tuoi giochi"}</span>
           <div className="head-tools">
-            {survivor ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
+            {survivor && canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
             {/* «/» riapre l'ultimo gioco scelto. */}
             {pathname === "/account" ? <Link className="ghost head-games" href="/">Torna al gioco</Link> : null}
             <InboxBell />
@@ -219,7 +222,7 @@ export function SiteHeader({
 
         {email ? (
           <div className="head-tools">
-            <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link>
+            {canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
             <InboxBell />
           </div>
         ) : pathname.startsWith("/accesso") ? <span /> : (

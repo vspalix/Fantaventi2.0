@@ -5,6 +5,7 @@ import { BusyLabel } from "@/components/BusyLabel";
 import { SurvivorLogo } from "@/components/games/SurvivorLogo";
 import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
 import { Entrants, fetchBoard, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
+import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { TeamBadge } from "@/components/TeamBadge";
 import { pushToast } from "@/lib/toast";
@@ -13,6 +14,8 @@ import { untilText } from "@/lib/survivor/when";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
 
 export type Screen = {
+  /** Email PayPal per le quote; vuota = pagamento non attivo. */
+  payEmail?: string;
   tournaments: { id: string; name: string; isTest: boolean; finished: boolean }[];
   view: PlayerView | null;
 };
@@ -50,6 +53,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   const [fresh, setFresh] = useState<{ id: string; board: Board } | null>(null);
   const view = screen.view;
   const [tab, setTab] = useState<Tab>("home");
+  /** Il percorso per cui si sta guardando il pagamento del rientro. */
+  const [rebuyFor, setRebuyFor] = useState<string | null>(null);
   /** La squadra su cui è filtrata la sezione Giornate. */
   const [team, setTeam] = useState("");
 
@@ -234,9 +239,19 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
               {path.alive && !path.excluded ? null : (
                 <p className="sv-dead">
                   {path.excluded ? "Escluso dal torneo." : `Eliminato al turno ${path.eliminatedTurn}.`}
-                  {path.rebuyOpen ? " Puoi ancora rientrare: chiedi all'organizzatore." : ""}
+                  {path.rebuyOpen ? " Puoi ancora rientrare." : ""}
                 </p>
               )}
+              {path.rebuyOpen && !path.excluded ? (
+                <>
+                  <button type="button" className="primary sv-big" aria-expanded={rebuyFor === path.id} onClick={() => setRebuyFor(rebuyFor === path.id ? null : path.id)}>Rientra in gioco</button>
+                  {rebuyFor === path.id ? (
+                    screen.payEmail
+                      ? <PayCard email={screen.payEmail} title={`Rientro · ${path.label}`} reason={`Rientro ${path.label} ${tournament.name}`} />
+                      : <p className="muted">Il pagamento non è ancora attivo: chiedi all&apos;organizzatore come rientrare.</p>
+                  ) : null}
+                </>
+              ) : null}
 
               {picking && turn ? (
                 <>
@@ -306,14 +321,14 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
 
       {view.canAddPath ? (
         <button type="button" className="ghost sv-big" disabled={busy !== null} onClick={() => void send({ action: "addPath" }, "addPath")}>
-          <BusyLabel pending={busy === "addPath"} idle="Aggiungi un secondo percorso" busy="Aggiungo…" />
+          <BusyLabel pending={busy === "addPath"} idle="Aggiungi un altro percorso" busy="Aggiungo…" />
         </button>
       ) : null}
 
       {view.inviteCode ? (
         <section className="card stack">
-          <h2>Un percorso in regalo</h2>
-          <p>Invita un amico nuovo: se si registra dal tuo link ed entra nella competizione prima dell&apos;inizio, ricevi un percorso gratis.</p>
+          <h2>Percorsi in regalo</h2>
+          <p>Invita un amico nuovo: se si registra dal tuo link ed entra nella competizione prima dell&apos;inizio, ricevi un percorso gratis (fino a due in tutto).</p>
           <button type="button" className="primary" onClick={() => void share()}>Invita un amico</button>
         </section>
       ) : null}
@@ -330,7 +345,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           <li>Nello stesso percorso una squadra non si riusa, finché non le hai usate tutte.</li>
           <li>Partita rinviata dopo la chiusura: passi, ma la squadra risulta usata.</li>
           <li>Rientro: libero se esci nei turni 1-4, una sola volta per percorso nei turni 5-7, poi mai. Va fatto prima della chiusura successiva.</li>
-          <li>Quote e rientri si gestiscono con l&apos;organizzatore.</li>
+          <li>Il rientro si paga con «Rientra in gioco» e parte quando l&apos;organizzatore conferma il pagamento.</li>
         </ul>
       </details>
       </>}

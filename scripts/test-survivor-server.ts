@@ -81,15 +81,14 @@ async function main() {
   await service.enterTournament("bruno", real, NOW);
   snap = await loadSnapshot(real);
   const idOf = (user: string, slot: number) => snap.paths.find((path) => path.slot === slot && path.playerId === snap.players.find((player) => player.userId === user)?.id)?.id ?? "";
-  check("L'amico entra: Anna ha il percorso regalo", [Boolean(idOf("anna", 1)), Boolean(idOf("anna", 3)), Boolean(idOf("bruno", 3))], [true, true, false]);
+  check("L'amico entra: Anna ha il percorso regalo", [Boolean(idOf("anna", 1)), Boolean(idOf("anna", 4)), Boolean(idOf("bruno", 4))], [true, true, false]);
   await service.addSecondPath("anna", real, NOW);
-  await refused("Un terzo percorso a pagamento non esiste", () => service.addSecondPath("anna", real, NOW));
   snap = await loadSnapshot(real);
 
   await service.savePick("anna", real, idOf("anna", 1), "club-1", NOW);
   await service.savePick("anna", real, idOf("anna", 1), "club-3", NOW);
   await service.savePick("anna", real, idOf("anna", 2), "club-3", NOW);
-  await service.savePick("anna", real, idOf("anna", 3), "club-4", NOW);
+  await service.savePick("anna", real, idOf("anna", 4), "club-4", NOW);
   await service.savePick("bruno", real, idOf("bruno", 1), "club-5", NOW);
   await refused("Il percorso di un altro non si tocca", () => service.savePick("bruno", real, idOf("anna", 1), "club-7", NOW));
   snap = await loadSnapshot(real);
@@ -126,9 +125,9 @@ async function main() {
   }
   await service.advance(real, lock1 + DAY);
   snap = await loadSnapshot(real);
-  check("Fuori solo chi aveva la squadra sconfitta", snap.paths.filter((path) => path.status === "out").map((path) => [path.id === idOf("anna", 3), path.eliminatedTurn]), [[true, 1]]);
+  check("Fuori solo chi aveva la squadra sconfitta", snap.paths.filter((path) => path.status === "out").map((path) => [path.id === idOf("anna", 4), path.eliminatedTurn]), [[true, 1]]);
 
-  await service.addRebuy("admin", real, idOf("anna", 3), lock1 + DAY);
+  await service.addRebuy("admin", real, idOf("anna", 4), lock1 + DAY);
   live = await service.playerBoard("anna", real, 1, lock1 + DAY);
   check("Turno passato: il rientro non cancella l'eliminazione", [live.round?.turn, live.round?.live, live.round?.passed, live.round?.out, live.alive, live.out], [1, false, 3, 1, 4, 0]);
   snap = await loadSnapshot(real);
@@ -145,7 +144,7 @@ async function main() {
   const lock2 = NOW + 14 * DAY;
   await service.advance(real, lock2 + DAY);
   check("Con i rientri ancora possibili il torneo resta aperto", (await loadSnapshot(real)).tournament.status, "open");
-  check("Il referral senza scelta è eliminato", (await loadSnapshot(real)).paths.find((path) => path.id === idOf("anna", 3))?.eliminatedTurn, 2);
+  check("Il referral senza scelta è eliminato", (await loadSnapshot(real)).paths.find((path) => path.id === idOf("anna", 4))?.eliminatedTurn, 2);
 
   const lock3 = NOW + 21 * DAY;
   await service.advance(real, lock3);
@@ -170,17 +169,20 @@ async function main() {
   const carla = (await loadSnapshot(test)).players.find((player) => player.userId === "carla")!;
   await service.adminAddPath("admin", test, carla.id, true, NOW);
   const row = adminView(await loadSnapshot(test), NOW).players.find((player) => player.id === carla.id)!;
-  check("Vita da referral: seconda e già a posto", [await lives(), row.paths.map((path) => [path.referral, path.paid]), row.canAddReferral], [["Percorso 1", "Percorso 2 · referral"], [[false, false], [true, true]], false]);
-  await refused("Un solo referral per giocatore", () => service.adminAddPath("admin", test, carla.id, true, NOW));
+  check("Vita da referral: la prima è già a posto e ne resta un'altra", [await lives(), row.paths.map((path) => [path.referral, path.paid]), row.canAddReferral], [["Percorso 1", "Percorso 2 · referral"], [[false, false], [true, true]], true]);
+  await service.adminAddPath("admin", test, carla.id, true, NOW);
+  check("Due vite da referral", await lives(), ["Percorso 1", "Percorso 2 · referral", "Percorso 3 · referral"]);
+  await refused("Non esiste un terzo referral", () => service.adminAddPath("admin", test, carla.id, true, NOW));
   await service.adminAddPath("admin", test, carla.id, false, NOW);
-  check("La terza vita a pagamento", await lives(), ["Percorso 1", "Percorso 2", "Percorso 3 · referral"]);
-  await refused("Non esiste una quarta vita", () => service.adminAddPath("admin", test, carla.id, false, NOW));
+  await service.adminAddPath("admin", test, carla.id, false, NOW);
+  check("Tre a pagamento e due referral: cinque percorsi", await lives(), ["Percorso 1", "Percorso 2", "Percorso 3", "Percorso 4 · referral", "Percorso 5 · referral"]);
+  await refused("Non esiste un sesto percorso", () => service.adminAddPath("admin", test, carla.id, false, NOW));
   const other = (await loadSnapshot(test)).players.find((player) => player.id !== carla.id)!;
   await service.adminAddPath("admin", test, other.id, false, NOW);
   const second = (await loadSnapshot(test)).paths.find((path) => path.playerId === other.id && path.slot === 2)!;
   await service.setReferral("admin", test, second.id, true, NOW);
   const moved = (await loadSnapshot(test)).paths.find((path) => path.id === second.id)!;
-  check("Il secondo percorso si segna come referral", [moved.slot, moved.paid], [3, true]);
+  check("Il secondo percorso si segna come referral", [moved.slot, moved.paid], [4, true]);
   await service.setReferral("admin", test, second.id, false, NOW);
   const back = (await loadSnapshot(test)).paths.find((path) => path.id === second.id)!;
   check("E si può tornare indietro", [back.slot, back.paid], [2, false]);

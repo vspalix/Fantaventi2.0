@@ -16,7 +16,8 @@ import {
   type Result,
   type Snapshot,
 } from "@/lib/survivor/engine";
-import { beforeStart, nextPaidSlot, REFERRAL_SLOT, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
+import { readSurvivorPayEmail } from "@/lib/server/platform-settings";
+import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
 import { skyLiveScores } from "@/lib/server/sky-live";
 import { skyTurns, withSkyScores } from "@/lib/survivor/sky";
@@ -62,12 +63,12 @@ function pathRow(playerId: string, slot: number, now: number) {
     id: randomUUID(),
     player_id: playerId,
     slot,
-    origin: slot === REFERRAL_SLOT ? "referral" : "paid",
+    origin: isReferralSlot(slot) ? "referral" : "paid",
     status: "alive",
     eliminated_turn: null,
     // La vita da referral è gratis: nasce già a posto.
-    paid: slot === REFERRAL_SLOT,
-    paid_at: slot === REFERRAL_SLOT ? iso(now) : null,
+    paid: isReferralSlot(slot),
+    paid_at: isReferralSlot(slot) ? iso(now) : null,
     excluded_at: null,
     created_at: iso(now),
   };
@@ -314,7 +315,7 @@ export async function enterTournament(userId: string, tournamentId: string, now 
   const known = snapshot.players.find((player) => player.userId === userId);
   const playerId = known?.id ?? await addPlayer(tournamentId, userId, null, now);
   const mine = snapshot.paths.filter((path) => path.playerId === playerId);
-  if (mine.every((path) => path.slot === REFERRAL_SLOT)) await addPath(playerId, 1, now);
+  if (mine.every((path) => isReferralSlot(path.slot))) await addPath(playerId, 1, now);
   await logEvent(tournamentId, "player.entered", userId);
 
   const db = createAdminSupabase();
@@ -330,7 +331,8 @@ export async function enterTournament(userId: string, tournamentId: string, now 
     inviterSlots: snapshot.paths.filter((path) => path.playerId === inviter.id).map((path) => path.slot),
   });
   must(await db.from("survivor_invites").update({ qualified_at: iso(now) }).eq("id", invite.id));
-  if (unlocked && await addPath(inviter.id, REFERRAL_SLOT, now)) await logEvent(tournamentId, "referral.unlocked", userId);
+  const gift = unlocked ? nextReferralSlot(snapshot.paths.filter((path) => path.playerId === inviter.id).map((path) => path.slot)) : null;
+  if (gift !== null && await addPath(inviter.id, gift, now)) await logEvent(tournamentId, "referral.unlocked", userId);
 }
 
 export async function addSecondPath(userId: string, tournamentId: string, now = Date.now()) {
@@ -394,6 +396,8 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     ?? rows.find((row) => row.status === "open")
     ?? rows[0];
   return {
+    // Se l'email non si legge, il pagamento semplicemente non si mostra.
+    payEmail: await readSurvivorPayEmail().catch(() => ""),
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),
     view: pick ? playerView(await screenSnapshot(pick.id, now), userId, now) : null,
   };
@@ -457,8 +461,8 @@ export async function adminAddPath(actorId: string, tournamentId: string, player
   // Entrando a turno chiuso risulterebbe senza scelta, quindi subito eliminata.
   if (turn && turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse: aggiungi la vita dopo il calcolo.");
   const slots = snapshot.paths.filter((path) => path.playerId === playerId).map((path) => path.slot);
-  const slot = referral ? (slots.includes(REFERRAL_SLOT) ? null : REFERRAL_SLOT) : nextPaidSlot(slots);
-  if (slot === null) throw fail(referral ? "Ha già la vita da referral." : "Ha già due percorsi a pagamento.");
+  const slot = referral ? nextReferralSlot(slots) : nextPaidSlot(slots);
+  if (slot === null) throw fail(referral ? "Ha già le due vite da referral." : "Ha già tre percorsi a pagamento.");
   await addPath(playerId, slot, now);
   await logEvent(tournamentId, "path.admin", actorId, null, { playerId, referral });
 }
@@ -468,8 +472,8 @@ export async function setReferral(actorId: string, tournamentId: string, pathId:
   const { snapshot, path } = await ownPath(tournamentId, pathId);
   const slots = snapshot.paths.filter((item) => item.playerId === path.playerId).map((item) => item.slot);
   const slot = referral
-    ? (path.slot === 2 && !slots.includes(REFERRAL_SLOT) ? REFERRAL_SLOT : null)
-    : (path.slot === REFERRAL_SLOT ? nextPaidSlot(slots) : null);
+    ? (isReferralSlot(path.slot) ? null : nextReferralSlot(slots))
+    : (isReferralSlot(path.slot) ? nextPaidSlot(slots) : null);
   if (slot === null) throw fail("Questa vita non si può spostare.");
   const db = createAdminSupabase();
   must(await db.from("survivor_paths").update({ slot, origin: referral ? "referral" : "paid", paid: referral, paid_at: referral ? iso(now) : null }).eq("id", pathId));

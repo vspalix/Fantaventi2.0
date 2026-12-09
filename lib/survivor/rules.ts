@@ -1,8 +1,13 @@
 // FantaSurvivor: le regole del gioco, senza database né rete. Prove in scripts/test-survivor.ts.
 // «Turno» è il numero progressivo dentro il torneo (1, 2, 3…), non la giornata di Serie A.
 
-export const PAID_SLOTS = [1, 2] as const;
-export const REFERRAL_SLOT = 3;
+/** Cinque percorsi al massimo per account: tre a pagamento (posti 1-3) e due regalati dal referral (posti 4-5). */
+export const PAID_SLOTS = [1, 2, 3] as const;
+export const REFERRAL_SLOTS = [4, 5] as const;
+
+export function isReferralSlot(slot: number) {
+  return (REFERRAL_SLOTS as readonly number[]).includes(slot);
+}
 /** Fino a questo turno di eliminazione il rebuy è illimitato. */
 export const FREE_REBUY_UNTIL = 4;
 /** Dopo i turni liberi, un solo rebuy per percorso fino a questo turno compreso. Poi mai più. */
@@ -117,9 +122,13 @@ export function nextPaidSlot(takenSlots: readonly number[]): number | null {
   return PAID_SLOTS.find((slot) => !takenSlots.includes(slot)) ?? null;
 }
 
+export function nextReferralSlot(takenSlots: readonly number[]): number | null {
+  return REFERRAL_SLOTS.find((slot) => !takenSlots.includes(slot)) ?? null;
+}
+
 /**
  * L'invito vale quando un nuovo iscritto preme «Entra nella competizione» prima dell'inizio.
- * Chi si registra e non entra non sblocca niente. Il percorso regalo è uno solo.
+ * Chi si registra e non entra non sblocca niente. I percorsi regalo sono al massimo due: uno per amico.
  */
 export function referralUnlocks(input: {
   inviterUserId: string;
@@ -131,7 +140,7 @@ export function referralUnlocks(input: {
   if (input.inviterUserId === input.inviteeUserId) return false;
   if (input.inviteeEnteredAt === null) return false;
   if (!beforeStart(input.inviteeEnteredAt, input.firstDeadline)) return false;
-  return !input.inviterSlots.includes(REFERRAL_SLOT);
+  return nextReferralSlot(input.inviterSlots) !== null;
 }
 
 export type StandingPath = {

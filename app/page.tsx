@@ -7,6 +7,7 @@ import { HowToPlay } from "@/components/home/HowToPlay";
 import { LegalLinks } from "@/components/LegalLinks";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
 import { readBrand } from "@/lib/server/brand";
+import { gamesFor } from "@/lib/server/games-access";
 import { loadHomeBoard } from "@/lib/server/home-board";
 import { publicError } from "@/lib/server/api-error";
 import { getSessionUser } from "@/lib/server/session";
@@ -18,7 +19,7 @@ export default async function HomePage() {
   const user = hasPublicSupabaseEnv() ? await getSessionUser() : null;
   if (user && hasServiceSupabaseEnv()) {
     // La prima volta si sceglie il gioco, poi si resta in quello scelto.
-    const landing = gameLanding((await cookies()).get(GAME_COOKIE)?.value);
+    const landing = gameLanding((await cookies()).get(GAME_COOKIE)?.value, (await gamesFor(user.id)).visible);
     if (landing === "chooser") redirect("/giochi");
     if (landing === "survivor") redirect("/survivor");
     try {

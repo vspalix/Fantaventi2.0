@@ -12,7 +12,7 @@ import {
 } from "./engine";
 import { boardView, matchViews } from "./board";
 import { pathLabel } from "./labels";
-import { beforeStart, nextPaidSlot, REFERRAL_SLOT, type PickOutcome } from "./rules";
+import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, type PickOutcome } from "./rules";
 
 function clubLookup(snapshot: Snapshot) {
   return new Map(snapshot.clubs.map((club) => [club.id, club]));
@@ -77,7 +77,7 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
     excluded: path.excluded,
     eliminatedTurn: path.eliminatedTurn,
     paid: path.paid,
-    referral: path.slot === REFERRAL_SLOT,
+    referral: isReferralSlot(path.slot),
     pick: current ? plainClub(clubs, current.clubId) : null,
     choices,
     history: picks
@@ -118,7 +118,7 @@ export function playerView(snapshot: Snapshot, userId: string, now: number) {
     started: started(snapshot, now),
     canEnter: me === null && notStarted,
     canAddPath: me !== null && notStarted && nextPaidSlot(mine.map((path) => path.slot)) !== null,
-    inviteCode: me && notStarted && !mine.some((path) => path.slot === REFERRAL_SLOT) ? me.inviteCode : null,
+    inviteCode: me && notStarted && nextReferralSlot(mine.map((path) => path.slot)) !== null ? me.inviteCode : null,
     turn: turn ? {
       number: turn.number,
       matchday: turn.matchday,
@@ -149,16 +149,16 @@ export function adminView(snapshot: Snapshot, now: number) {
     email: player.email,
     fake: player.userId === null,
     canAddPaid: nextPaidSlot(snapshot.paths.filter((path) => path.playerId === player.id).map((path) => path.slot)) !== null,
-    canAddReferral: !snapshot.paths.some((path) => path.playerId === player.id && path.slot === REFERRAL_SLOT),
+    canAddReferral: nextReferralSlot(snapshot.paths.filter((path) => path.playerId === player.id).map((path) => path.slot)) !== null,
     paths: snapshot.paths.filter((path) => path.playerId === player.id).sort((a, b) => a.slot - b.slot).map((path) => {
       const current = turn ? snapshot.picks.find((pick) => pick.pathId === path.id && pick.turnId === turn.id) : undefined;
       return {
         id: path.id,
         label: pathLabel(path, snapshot.paths),
-        referral: path.slot === REFERRAL_SLOT,
-        /** Il secondo percorso può essere segnato come referral, e viceversa. */
-        canBeReferral: path.slot === 2 && !snapshot.paths.some((other) => other.playerId === player.id && other.slot === REFERRAL_SLOT),
-        canBePaid: path.slot === REFERRAL_SLOT && nextPaidSlot(snapshot.paths.filter((other) => other.playerId === player.id).map((other) => other.slot)) !== null,
+        referral: isReferralSlot(path.slot),
+        /** Un percorso a pagamento può essere segnato come referral, e viceversa. */
+        canBeReferral: !isReferralSlot(path.slot) && nextReferralSlot(snapshot.paths.filter((other) => other.playerId === player.id).map((other) => other.slot)) !== null,
+        canBePaid: isReferralSlot(path.slot) && nextPaidSlot(snapshot.paths.filter((other) => other.playerId === player.id).map((other) => other.slot)) !== null,
         alive: path.status === "alive",
         eliminatedTurn: path.eliminatedTurn,
         paid: path.paid,

@@ -21,7 +21,9 @@ import { INVITE_COOKIE, joinHref, normalizeInviteCode } from "@/lib/invite";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { listLeaguesForUser } from "@/lib/server/leagues";
 import { mustResetPassword } from "@/lib/server/account-password";
+import { gameOfPath, visibleGames } from "@/lib/games";
 import { readMaintenanceBanner } from "@/lib/server/maintenance";
+import { readHiddenGames } from "@/lib/server/platform-settings";
 import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
 import { reportError } from "@/lib/server/error-report";
 import { getSessionUser, SESSION_UNAVAILABLE, sessionUnavailable } from "@/lib/server/session";
@@ -83,7 +85,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     void reportError(where, error);
     return fallback;
   });
-  const [access, path, needsReset, maintenance, playable, badges, announcements, brand, jar] = await Promise.all([
+  const [access, path, needsReset, maintenance, playable, badges, announcements, brand, hiddenGames, jar] = await Promise.all([
     user && service
       ? hostAccess(user.id)
       : Promise.resolve({ platformAdmin: false, canSwitch: false, hostMode: false }),
@@ -99,9 +101,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     loadClubBadgeOverrides(),
     user ? loadActiveAnnouncements() : Promise.resolve([]),
     readBrand(),
+    // Se le impostazioni non si leggono, nessun gioco risulta nascosto.
+    user && service ? orElse("Parte comune: giochi visibili", readHiddenGames(), []) : Promise.resolve([]),
     cookies(),
   ]);
   const { platformAdmin, canSwitch } = access;
+  const shownGames = visibleGames(hiddenGames, platformAdmin);
+  // Un gioco nascosto agli utenti non si apre nemmeno da un vecchio link: chi gestisce la piattaforma lo vede sempre.
+  const wantedGame = gameOfPath(path);
+  if (user && service && wantedGame && !shownGames.includes(wantedGame)) redirect(shownGames[0] === "survivor" ? "/survivor" : shownGames.length > 1 ? "/giochi" : "/");
   if (user && service && needsReset && !path.startsWith("/accesso/nuova-password")) {
     const code = normalizeInviteCode(jar.get(INVITE_COOKIE)?.value);
     redirect(code ? `/accesso/nuova-password?next=${encodeURIComponent(joinHref(code))}` : "/accesso/nuova-password");
@@ -166,6 +174,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             squads={squads}
             activeLeagueId={activeLeagueId}
             canSwitch={canSwitch}
+            canChooseGame={shownGames.length > 1}
           />
         </Suspense>
         {maintenance.enabled ? <MaintenanceBanner message={maintenance.message} admin={platformAdmin} /> : null}

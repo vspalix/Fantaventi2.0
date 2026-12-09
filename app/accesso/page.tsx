@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { PayCard } from "@/components/survivor/PayCard";
 import { SetupNotice } from "@/components/SetupNotice";
 import { socialPreview } from "@/lib/social";
 import { loadInvitePreview } from "@/lib/server/invite-preview";
 import { readBrand } from "@/lib/server/brand";
 import { INVITE_COOKIE, joinHref, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
+import { readHiddenGames, readSurvivorPayEmail } from "@/lib/server/platform-settings";
 import { getSessionUser } from "@/lib/server/session";
+import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 
 type Query = Promise<{ next?: string; nuovo?: string }>;
@@ -31,6 +34,11 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
   const cookieCode = normalizeInviteCode((await cookies()).get(INVITE_COOKIE)?.value);
   if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? (cookieCode ? joinHref(cookieCode) : "/"));
   const [brand, invite] = await Promise.all([readBrand(), loadInvitePreview(inviteCodeOf(next))]);
+  const signingUp = Boolean(invite) || query.nuovo === "1";
+  // La quota di FantaSurvivor si mostra a chi si registra, se il gioco è visibile agli utenti e l'admin ha messo un'email.
+  const payEmail = signingUp && hasServiceSupabaseEnv()
+    ? await Promise.all([readHiddenGames(), readSurvivorPayEmail()]).then(([hidden, email]) => (hidden.includes("survivor") ? "" : email)).catch(() => "")
+    : "";
   return (
     <section className="stack" style={{ maxWidth: 480 }}>
       {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="FantaVenti" /> : null}
@@ -54,6 +62,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
       {hasPublicSupabaseEnv()
         ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" ? "sign-up" : "sign-in"} /></div>
         : <SetupNotice />}
+      {payEmail ? <PayCard email={payEmail} title="Vuoi giocare a FantaSurvivor?" reason="il tuo nome e l'email con cui ti registri" /> : null}
     </section>
   );
 }

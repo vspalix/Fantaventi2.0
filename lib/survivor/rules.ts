@@ -50,6 +50,8 @@ export function clubChoices(allClubIds: readonly string[], used: readonly string
 export function pickProblem(input: {
   pathAlive: boolean;
   excluded: boolean;
+  /** «Ho pagato» non ancora premuto. */
+  unclaimed?: boolean;
   now: number;
   deadline: number | null;
   clubId: string;
@@ -57,6 +59,7 @@ export function pickProblem(input: {
   used: readonly string[];
   matches: readonly SurvivorMatch[];
 }): string | null {
+  if (input.unclaimed) return "Prima di giocare premi «Ho pagato».";
   if (input.excluded) return "Questo percorso è stato escluso dal torneo.";
   if (!input.pathAlive) return "Questo percorso è stato eliminato.";
   if (input.deadline === null) return "Il turno non è ancora pronto.";

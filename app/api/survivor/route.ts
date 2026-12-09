@@ -3,7 +3,7 @@ import { apiError } from "@/lib/server/api-error";
 import { assertServiceEnv } from "@/lib/server/catalog";
 import { assertWritesOpen } from "@/lib/server/maintenance";
 import { requireSessionUser } from "@/lib/server/session";
-import { addSecondPath, enterTournament, playerBoard, playerScreen, savePick } from "@/lib/server/survivor/service";
+import { addSecondPath, claimPayment, claimRebuy, enterTournament, playerBoard, playerScreen, savePick } from "@/lib/server/survivor/service";
 
 export async function GET(request: Request) {
   try {
@@ -30,6 +30,8 @@ export async function POST(request: Request) {
     const tournamentId = body.tournamentId ?? "";
     if (body.action === "enter") await enterTournament(user.id, tournamentId);
     else if (body.action === "addPath") await addSecondPath(user.id, tournamentId);
+    else if (body.action === "paid") await claimPayment(user.id, tournamentId, body.pathId ?? "");
+    else if (body.action === "rebuy") await claimRebuy(user.id, tournamentId, body.pathId ?? "");
     else if (body.action === "pick") await savePick(user.id, tournamentId, body.pathId ?? "", body.clubId ?? "");
     else return NextResponse.json({ error: "Azione non prevista." }, { status: 400 });
     return NextResponse.json(await playerScreen(user.id, tournamentId));

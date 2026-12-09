@@ -33,7 +33,10 @@ export type PathView = {
   id: string;
   label: string;
   alive: boolean;
+  /** Tolto dall'admin. */
   excluded: boolean;
+  /** Prima di giocare va premuto «Ho pagato». */
+  unclaimed: boolean;
   eliminatedTurn: number | null;
   paid: boolean;
   referral: boolean;
@@ -74,7 +77,8 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
     id: path.id,
     label: pathLabel(path, snapshot.paths),
     alive: path.status === "alive",
-    excluded: path.excluded,
+    excluded: path.removed,
+    unclaimed: path.unclaimed,
     eliminatedTurn: path.eliminatedTurn,
     paid: path.paid,
     referral: isReferralSlot(path.slot),
@@ -162,7 +166,9 @@ export function adminView(snapshot: Snapshot, now: number) {
         alive: path.status === "alive",
         eliminatedTurn: path.eliminatedTurn,
         paid: path.paid,
-        excluded: path.excluded,
+        excluded: path.removed,
+        /** «Ho pagato» non ancora premuto. */
+        unclaimed: path.unclaimed,
         pickClubId: current?.clubId ?? null,
         /** Squadre che si possono scegliere adesso per questo percorso. */
         options: turn && !closed && path.status === "alive" && !path.excluded

@@ -186,9 +186,9 @@ export async function loadSnapshot(tournamentId: string): Promise<Snapshot> {
   const [profiles, pathRows] = await Promise.all([
     readAllChunks<{ id: string; display_name: string; email: string | null }>(userIds, (chunk, from, to) => db
       .from("profiles").select("id, display_name, email").in("id", chunk).order("id").range(from, to)),
-    readAllChunks<{ id: string; player_id: string; slot: number; status: "alive" | "out"; eliminated_turn: number | null; paid: boolean; excluded_at: string | null }>(
+    readAllChunks<{ id: string; player_id: string; slot: number; status: "alive" | "out"; eliminated_turn: number | null; paid: boolean; excluded_at: string | null; claimed_at: string | null }>(
       players.map((player) => player.id),
-      (chunk, from, to) => db.from("survivor_paths").select("id, player_id, slot, status, eliminated_turn, paid, excluded_at").in("player_id", chunk).order("id").range(from, to),
+      (chunk, from, to) => db.from("survivor_paths").select("id, player_id, slot, status, eliminated_turn, paid, excluded_at, claimed_at").in("player_id", chunk).order("id").range(from, to),
     ),
   ]);
   const profile = new Map(must(profiles).map((item) => [item.id, item]));
@@ -219,7 +219,9 @@ export async function loadSnapshot(tournamentId: string): Promise<Snapshot> {
       status: path.status,
       eliminatedTurn: path.eliminated_turn,
       paid: path.paid,
-      excluded: path.excluded_at !== null,
+      excluded: path.excluded_at !== null || !path.claimed_at,
+      removed: path.excluded_at !== null,
+      unclaimed: !path.claimed_at,
     })),
     picks: must(picks).map((pick) => ({
       id: pick.id as string,

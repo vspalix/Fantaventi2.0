@@ -8,7 +8,14 @@ import { pushToast } from "@/lib/toast";
  * Come pagare: PayPal oppure bonifico. Link e coordinate le decide l'admin.
  * PayPal non permette di scegliere «Amici e familiari» da un link: lo si dice a parole.
  */
-export function PayCard({ pay, title, reason }: { pay: PayInfo; title: string; reason: string }) {
+export function PayCard({ pay, title, reason, onPaid, paying = false }: {
+  pay: PayInfo;
+  title: string;
+  reason: string;
+  /** Con il tasto «Ho pagato»: da quel momento si gioca, poi l'organizzatore controlla. */
+  onPaid?: () => void;
+  paying?: boolean;
+}) {
   const [way, setWay] = useState<"paypal" | "bank" | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -41,7 +48,14 @@ export function PayCard({ pay, title, reason }: { pay: PayInfo; title: string; r
           <p className="muted">Nella causale scrivi: <em>{reason}</em></p>
         </>
       ) : null}
-      <small className="muted">Il percorso parte quando l&apos;organizzatore conferma il pagamento.</small>
+      {onPaid ? (
+        <>
+          <button type="button" className="primary sv-big" disabled={paying} onClick={onPaid}>{paying ? "Un attimo…" : "Ho pagato"}</button>
+          <small className="muted">Premilo dopo aver pagato: da subito puoi giocare. L&apos;organizzatore controlla il pagamento e, se non c&apos;è, toglie il percorso.</small>
+        </>
+      ) : (
+        <small className="muted">Dopo la registrazione entra nella competizione e premi «Ho pagato»: da lì puoi giocare.</small>
+      )}
     </section>
   );
 }

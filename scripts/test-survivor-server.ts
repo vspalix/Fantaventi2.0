@@ -81,8 +81,22 @@ async function main() {
   await service.enterTournament("bruno", real, NOW);
   snap = await loadSnapshot(real);
   const idOf = (user: string, slot: number) => snap.paths.find((path) => path.slot === slot && path.playerId === snap.players.find((player) => player.userId === user)?.id)?.id ?? "";
-  check("L'amico entra: Anna ha il percorso regalo", [Boolean(idOf("anna", 1)), Boolean(idOf("anna", 4)), Boolean(idOf("bruno", 4))], [true, true, false]);
+  check("L'amico entra ma non ha premuto «Ho pagato»: niente regalo", [Boolean(idOf("anna", 1)), Boolean(idOf("anna", 4)), Boolean(idOf("bruno", 1))], [true, false, true]);
+  await refused("Senza «Ho pagato» non si gioca", () => service.savePick("bruno", real, idOf("bruno", 1), "club-5", NOW));
+  await refused("Il percorso di un altro non si conferma", () => service.claimPayment("anna", real, idOf("bruno", 1), NOW));
+  await service.claimPayment("anna", real, idOf("anna", 1), NOW);
+  await service.claimPayment("anna", real, idOf("anna", 1), NOW);
+  snap = await loadSnapshot(real);
+  check("Anna ha premuto, ma Bruno no: ancora niente regalo", Boolean(idOf("anna", 4)), false);
+  await service.enterTournament("dario", real, NOW);
+  await service.claimPayment("bruno", real, idOf("bruno", 1), NOW);
+  snap = await loadSnapshot(real);
+  check("L'amico preme «Ho pagato»: Anna ha il percorso regalo", [Boolean(idOf("anna", 4)), Boolean(idOf("bruno", 4))], [true, false]);
+  check("Il regalo si sblocca una volta sola", snap.paths.filter((path) => path.slot >= 4).length, 1);
   await service.addSecondPath("anna", real, NOW);
+  snap = await loadSnapshot(real);
+  await refused("Il secondo percorso non gioca finché non premi «Ho pagato»", () => service.savePick("anna", real, idOf("anna", 2), "club-3", NOW));
+  await service.claimPayment("anna", real, idOf("anna", 2), NOW);
   snap = await loadSnapshot(real);
 
   await service.savePick("anna", real, idOf("anna", 1), "club-1", NOW);
@@ -144,6 +158,7 @@ async function main() {
   const lock2 = NOW + 14 * DAY;
   await service.advance(real, lock2 + DAY);
   check("Con i rientri ancora possibili il torneo resta aperto", (await loadSnapshot(real)).tournament.status, "open");
+  check("Chi non ha premuto «Ho pagato» non viene eliminato", (await loadSnapshot(real)).paths.filter((path) => path.playerId === (snap.players.find((player) => player.userId === "dario")?.id)).map((path) => [path.status, path.eliminatedTurn]), [["alive", null]]);
   check("Il referral senza scelta è eliminato", (await loadSnapshot(real)).paths.find((path) => path.id === idOf("anna", 4))?.eliminatedTurn, 2);
 
   const lock3 = NOW + 21 * DAY;
@@ -156,7 +171,7 @@ async function main() {
 
   await service.reopenLastTurn("admin", real);
   snap = await loadSnapshot(real);
-  check("Riaperto l'ultimo turno, tornano in gioco", [snap.tournament.status, snap.paths.filter((path) => path.status === "alive").length], ["open", 4]);
+  check("Riaperto l'ultimo turno, tornano in gioco", [snap.tournament.status, snap.paths.filter((path) => path.status === "alive").length], ["open", 5]);
 
   // ---------- Torneo di prova ----------
   const test = await service.createTournament("admin", { name: "Prova", isTest: true, seasonId: SEASON, startMatchday: null }, NOW);

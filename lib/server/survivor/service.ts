@@ -16,6 +16,8 @@ import {
   type Result,
   type Snapshot,
 } from "@/lib/survivor/engine";
+import { reportError } from "@/lib/server/error-report";
+import { sendPushToUsers } from "@/lib/server/web-push";
 import { readSurvivorPay } from "@/lib/server/platform-settings";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
@@ -58,7 +60,8 @@ async function addPlayer(tournamentId: string, userId: string | null, nickname: 
   return row.id;
 }
 
-function pathRow(playerId: string, slot: number, now: number) {
+/** `claimed`: il percorso gioca già. Quelli a pagamento di un torneo vero partono da «Ho pagato». */
+function pathRow(playerId: string, slot: number, now: number, claimed = true) {
   return {
     id: randomUUID(),
     player_id: playerId,
@@ -70,14 +73,15 @@ function pathRow(playerId: string, slot: number, now: number) {
     paid: isReferralSlot(slot),
     paid_at: isReferralSlot(slot) ? iso(now) : null,
     excluded_at: null,
+    claimed_at: claimed ? iso(now) : null,
     created_at: iso(now),
   };
 }
 
 /** `false` se il posto era già occupato (doppio tocco). */
-async function addPath(playerId: string, slot: number, now: number) {
+async function addPath(playerId: string, slot: number, now: number, claimed = true) {
   const db = createAdminSupabase();
-  const { error } = await db.from("survivor_paths").insert(pathRow(playerId, slot, now));
+  const { error } = await db.from("survivor_paths").insert(pathRow(playerId, slot, now, claimed));
   if (!error) return true;
   if (/duplicate key|23505/i.test(error.message)) return false;
   must({ data: null, error });
@@ -315,24 +319,65 @@ export async function enterTournament(userId: string, tournamentId: string, now 
   const known = snapshot.players.find((player) => player.userId === userId);
   const playerId = known?.id ?? await addPlayer(tournamentId, userId, null, now);
   const mine = snapshot.paths.filter((path) => path.playerId === playerId);
-  if (mine.every((path) => isReferralSlot(path.slot))) await addPath(playerId, 1, now);
+  if (mine.every((path) => isReferralSlot(path.slot))) await addPath(playerId, 1, now, snapshot.tournament.isTest);
   await logEvent(tournamentId, "player.entered", userId);
+}
 
+/** Chi ha invitato `me` riceve il percorso regalo la prima volta che `me` preme «Ho pagato», se il torneo non è iniziato. */
+async function unlockReferral(snapshot: Snapshot, me: { id: string; userId: string | null }, now: number) {
+  if (!me.userId) return;
   const db = createAdminSupabase();
-  const invite = must(await db.from("survivor_invites").select("id, inviter_player_id, qualified_at").eq("tournament_id", tournamentId).eq("invitee_user_id", userId).maybeSingle()) as { id: string; inviter_player_id: string; qualified_at: string | null } | null;
+  const tournamentId = snapshot.tournament.id;
+  const invite = must(await db.from("survivor_invites").select("id, inviter_player_id, qualified_at").eq("tournament_id", tournamentId).eq("invitee_user_id", me.userId).maybeSingle()) as { id: string; inviter_player_id: string; qualified_at: string | null } | null;
   if (!invite || invite.qualified_at) return;
   const inviter = snapshot.players.find((player) => player.id === invite.inviter_player_id);
   if (!inviter) return;
+  const inviterSlots = snapshot.paths.filter((path) => path.playerId === inviter.id).map((path) => path.slot);
   const unlocked = referralUnlocks({
     inviterUserId: inviter.userId ?? inviter.id,
-    inviteeUserId: userId,
+    inviteeUserId: me.userId,
     inviteeEnteredAt: now,
     firstDeadline: startsAt(snapshot),
-    inviterSlots: snapshot.paths.filter((path) => path.playerId === inviter.id).map((path) => path.slot),
+    inviterSlots,
   });
   must(await db.from("survivor_invites").update({ qualified_at: iso(now) }).eq("id", invite.id));
-  const gift = unlocked ? nextReferralSlot(snapshot.paths.filter((path) => path.playerId === inviter.id).map((path) => path.slot)) : null;
-  if (gift !== null && await addPath(inviter.id, gift, now)) await logEvent(tournamentId, "referral.unlocked", userId);
+  const gift = unlocked ? nextReferralSlot(inviterSlots) : null;
+  if (gift === null || !(await addPath(inviter.id, gift, now))) return;
+  await logEvent(tournamentId, "referral.unlocked", me.userId);
+  if (inviter.userId) {
+    // L'avviso è un di più: se non parte, il percorso c'è lo stesso.
+    await sendPushToUsers([inviter.userId], {
+      title: "FantaSurvivor",
+      body: "Il tuo referral si è iscritto: hai un nuovo percorso disponibile.",
+      url: "/survivor",
+    }).catch((error: unknown) => reportError("Avviso referral FantaSurvivor", error));
+  }
+}
+
+/** «Ho pagato»: il percorso comincia a giocare. L'admin controlla il pagamento e, se non c'è, lo toglie. */
+export async function claimPayment(userId: string, tournamentId: string, pathId: string, now = Date.now()) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const me = snapshot.players.find((player) => player.userId === userId);
+  const path = snapshot.paths.find((item) => item.id === pathId && item.playerId === me?.id);
+  if (!me || !path) throw fail("Questo percorso non è tuo.", 403);
+  if (path.removed) throw fail("Questo percorso è stato escluso dal torneo.");
+  if (!path.unclaimed) return;
+  if (snapshot.tournament.status !== "open") throw fail("Il torneo non è in corso.");
+  const turn = currentTurn(snapshot);
+  // A turno chiuso entrerebbe senza scelta: si aspetta il calcolo.
+  if (turn && turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse: premi «Ho pagato» dopo il calcolo.");
+  const db = createAdminSupabase();
+  must(await db.from("survivor_paths").update({ claimed_at: iso(now) }).eq("id", pathId).is("claimed_at", null));
+  await logEvent(tournamentId, "path.claimed", userId, pathId);
+  await unlockReferral(snapshot, me, now);
+}
+
+/** «Rientra in gioco» + «Ho pagato»: stesse regole del rientro fatto dall'admin. */
+export async function claimRebuy(userId: string, tournamentId: string, pathId: string, now = Date.now()) {
+  const snapshot = await loadSnapshot(tournamentId);
+  const me = snapshot.players.find((player) => player.userId === userId);
+  if (!snapshot.paths.some((item) => item.id === pathId && item.playerId === me?.id)) throw fail("Questo percorso non è tuo.", 403);
+  await addRebuy(userId, tournamentId, pathId, now);
 }
 
 export async function addSecondPath(userId: string, tournamentId: string, now = Date.now()) {
@@ -342,7 +387,7 @@ export async function addSecondPath(userId: string, tournamentId: string, now = 
   if (snapshot.tournament.status !== "open" || !beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: non si aggiungono percorsi.");
   const slot = nextPaidSlot(snapshot.paths.filter((path) => path.playerId === me.id).map((path) => path.slot));
   if (slot === null) throw fail("Hai già il massimo dei percorsi a pagamento.");
-  await addPath(me.id, slot, now);
+  await addPath(me.id, slot, now, snapshot.tournament.isTest);
   await logEvent(tournamentId, "path.added", userId);
 }
 

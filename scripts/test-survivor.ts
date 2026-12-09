@@ -187,7 +187,7 @@ export function runSurvivorChecks() {
       { id: "t2", number: 2, matchday: 15, deadlineAt: 9000, lockedAt: null, settledAt: null, matches: [] },
     ],
     players: people.map((name) => ({ id: name, userId: name, name, email: null, inviteCode: name, enteredAt: 0 })),
-    paths: people.map((name) => ({ id: `p-${name}`, playerId: name, slot: 1, status: "alive" as const, eliminatedTurn: null, paid: true, excluded: false })),
+    paths: people.map((name) => ({ id: `p-${name}`, playerId: name, slot: 1, status: "alive" as const, eliminatedTurn: null, paid: true, excluded: false, removed: false, unclaimed: false })),
     picks: [
       ...people.map((name, index) => ({ id: `a-${name}`, pathId: `p-${name}`, turnId: "t1", clubId: chosen[index], cycle: 0, outcome: "pending" as const })),
       // Scelta di un turno ancora aperto: non deve comparire da nessuna parte.

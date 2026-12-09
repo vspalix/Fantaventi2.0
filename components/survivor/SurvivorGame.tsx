@@ -27,6 +27,7 @@ const OUTCOME = { pending: "in attesa", won: "vinta", lost: "persa", postponed: 
 
 function pathState(path: PathView) {
   if (path.excluded) return "escluso";
+  if (path.unclaimed) return "da pagare";
   return path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`;
 }
 
@@ -133,7 +134,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   // Come stanno andando i propri percorsi nel turno in corso, prima del verdetto.
   const inCourse = [latest.round, view.board.round].find((round) => round?.live && round.turn === turn?.number) ?? null;
   const chosen = path ? pending[path.id] ?? path.pick?.id ?? null : null;
-  const picking = Boolean(path && path.alive && !path.excluded && turn && !turn.closed && !tournament.finished);
+  const picking = Boolean(path && path.alive && !path.excluded && !path.unclaimed && turn && !turn.closed && !tournament.finished);
   const open = (next: Tab) => {
     setTab(next);
     window.scrollTo(0, 0);
@@ -187,7 +188,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       {view.paths.length > 0 ? (
         <div className="sv-mine" role="tablist" aria-label="I tuoi percorsi">
           {view.paths.map((item) => {
-            const inGame = item.alive && !item.excluded;
+            const inGame = item.alive && !item.excluded && !item.unclaimed;
             const entry = inCourse?.entries.find((one) => one.id === item.id) ?? null;
             const going = !inGame || !entry ? null
               : entry.state === "out" ? "eliminato"
@@ -210,6 +211,11 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
             );
           })}
         </div>
+      ) : null}
+      {view.entered && path && path.unclaimed && !path.excluded && !tournament.finished ? (
+        screen.pay
+          ? <PayCard pay={screen.pay} title={`Per giocare: ${path.label}`} reason={`${path.label} ${tournament.name}`} paying={busy === "paid"} onPaid={() => void send({ action: "paid", pathId: path.id }, "paid")} />
+          : <section className="card stack"><h2>{path.label}</h2><p>Per giocare conferma il pagamento con l&apos;organizzatore.</p></section>
       ) : null}
       {tournament.finished ? (
         <section className="card stack sv-winner">
@@ -248,7 +254,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                   <button type="button" className="primary sv-big" aria-expanded={rebuyFor === path.id} onClick={() => setRebuyFor(rebuyFor === path.id ? null : path.id)}>Rientra in gioco</button>
                   {rebuyFor === path.id ? (
                     screen.pay
-                      ? <PayCard pay={screen.pay} title={`Rientro · ${path.label}`} reason={`Rientro ${path.label} ${tournament.name}`} />
+                      ? <PayCard pay={screen.pay} title={`Rientro · ${path.label}`} reason={`Rientro ${path.label} ${tournament.name}`} paying={busy === "rebuy"} onPaid={() => void send({ action: "rebuy", pathId: path.id }, "rebuy")} />
                       : <p className="muted">Il pagamento non è ancora attivo: chiedi all&apos;organizzatore come rientrare.</p>
                   ) : null}
                 </>

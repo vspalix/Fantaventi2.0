@@ -23,7 +23,7 @@ export function runMatchdayNoticeChecks() {
   same("Inizio: ognuno apre il suo gioco", groups.map((group) => group.payload.url), ["/leghe", "/survivor", "/giochi"]);
 
   const player = (id: string) => ({ id, userId: id === "finto" ? null : id, name: id, email: null, inviteCode: id, enteredAt: 0 });
-  const route = (id: string, extra: Partial<Snapshot["paths"][number]> = {}) => ({ id: `p-${id}`, playerId: id, slot: 1, status: "alive" as const, eliminatedTurn: null, paid: true, excluded: false, ...extra });
+  const route = (id: string, extra: Partial<Snapshot["paths"][number]> = {}) => ({ id: `p-${id}`, playerId: id, slot: 1, status: "alive" as const, eliminatedTurn: null, paid: true, excluded: false, removed: false, unclaimed: false, ...extra });
   const snapshot: Snapshot = {
     tournament: { id: "t", seasonId: "s", name: "Torneo", startMatchday: 14, status: "open", prizeText: "", isTest: false, result: null },
     clubs: [],

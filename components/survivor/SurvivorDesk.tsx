@@ -92,7 +92,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   // Una riga per ogni cifra da incassare: la quota e ogni rientro.
   const due = all.filter((item) => !item.path.excluded).flatMap(({ player, path }) => [
     ...(!path.referral && !path.paid
-      ? [{ key: path.id, player, path, what: `${path.label} · quota`, body: { action: "paid", pathId: path.id, paid: true } }]
+      ? [{ key: path.id, player, path, what: `${path.label} · quota · ${path.unclaimed ? "non ha ancora premuto «Ho pagato»" : "dice di aver pagato"}`, body: { action: "paid", pathId: path.id, paid: true } }]
       : []),
     ...path.rebuys.filter((rebuy) => !rebuy.paid).map((rebuy) => ({
       key: rebuy.id, player, path, what: `${path.label} · rientro dal turno ${rebuy.eliminatedTurn}`, body: { action: "rebuyPaid", rebuyId: rebuy.id, paid: true },

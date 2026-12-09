@@ -57,7 +57,12 @@ export type Path = {
   status: "alive" | "out";
   eliminatedTurn: number | null;
   paid: boolean;
+  /** Fuori dal gioco per ora: tolto dall'admin oppure con «Ho pagato» non ancora premuto. */
   excluded: boolean;
+  /** Tolto dall'admin (per esempio perché non ha pagato). */
+  removed: boolean;
+  /** «Ho pagato» non ancora premuto: il percorso non gioca, e non viene eliminato. */
+  unclaimed: boolean;
 };
 
 export type Pick = { id: string; pathId: string; turnId: string; clubId: string; cycle: number; outcome: PickOutcome };
@@ -113,6 +118,7 @@ export function choiceChecker(snapshot: Snapshot, path: Path, turn: Turn, now: n
   const base = {
     pathAlive: path.status === "alive",
     excluded: path.excluded,
+    unclaimed: path.unclaimed,
     now,
     deadline: turn.lockedAt ?? turn.deadlineAt,
     allClubIds: snapshot.clubs.map((club) => club.id),

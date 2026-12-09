@@ -2,7 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
-import { cleanPayEmail, gameOfPath, parseHidden, visibleGames } from "../lib/games";
+import { cleanBank, cleanPayLink, gameOfPath, parseHidden, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews } from "../lib/survivor/board";
 import type { Snapshot } from "../lib/survivor/engine";
@@ -155,8 +155,10 @@ export function runSurvivorChecks() {
   same("Pagine di FantaVenti", ["/leghe", "/leghe/1/classifica", "/rosa", "/calendario", "/albo", "/join"].map(gameOfPath), Array(6).fill("fantaventi"));
   same("Pagine di Survivor", [gameOfPath("/survivor"), gameOfPath("/survivor/invito/ABC")], ["survivor", "survivor"]);
   same("Pagine comuni, admin e «/leghetta» non sono di un gioco", ["/", "/account", "/accesso", "/admin/survivor", "/giochi", "/leghetta"].map(gameOfPath), Array(6).fill(null));
-  same("Email di pagamento valida", cleanPayEmail("  Pagamenti@Esempio.IT "), "pagamenti@esempio.it");
-  same("Email di pagamento non valida", [cleanPayEmail("senza chiocciola"), cleanPayEmail(""), cleanPayEmail(12)], ["", "", ""]);
+  same("Link di pagamento valido", cleanPayLink("  https://www.paypal.me/Esempio "), "https://www.paypal.me/Esempio");
+  same("Link non valido o non sicuro", [cleanPayLink("http://paypal.me/x"), cleanPayLink("javascript:alert(1)"), cleanPayLink("paypal.me/x"), cleanPayLink("https://a b.it"), cleanPayLink(""), cleanPayLink(7)], ["", "", "", "", "", ""]);
+  same("Coordinate: righe pulite", cleanBank("  Mario Rossi \r\n\n IT60 X054 2811 1010 0000 0123 456  \n"), "Mario Rossi\nIT60 X054 2811 1010 0000 0123 456");
+  same("Coordinate non testo", cleanBank(null), "");
 
   // Diretta da Sky: solo per le schermate.
   const side = (name: string, goal: number) => ({ name, goal });

@@ -30,9 +30,26 @@ export function visibleGames(hidden: readonly GameId[], superAdmin: boolean): Ga
   return superAdmin ? [...GAME_IDS] : GAME_IDS.filter((game) => !hidden.includes(game));
 }
 
-/** Email per il pagamento: vuota se non è una email plausibile. */
-export function cleanPayEmail(value: unknown): string {
+/** Dove porta «Paga con PayPal» se l'admin non ha messo un link suo: l'invio di denaro di PayPal. */
+export const DEFAULT_PAYPAL_URL = "https://www.paypal.com/myaccount/transfer/homepage";
+
+/** Link di pagamento: solo https, senza spazi. Vuoto o non valido = nessun link. */
+export function cleanPayLink(value: unknown): string {
   if (typeof value !== "string") return "";
-  const email = value.trim().toLowerCase();
-  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : "";
+  const raw = value.trim();
+  if (!raw || raw.length > 500 || /\s/.test(raw)) return "";
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && url.hostname.includes(".") ? url.toString() : "";
+  } catch {
+    return "";
+  }
 }
+
+/** Coordinate del bonifico, come testo libero (intestatario, IBAN, banca). A capo e spazi interni restano. */
+export function cleanBank(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/\r/g, "").split("\n").map((line) => line.trim()).filter(Boolean).join("\n").slice(0, 600);
+}
+
+export type PayInfo = { paypalUrl: string; bank: string };

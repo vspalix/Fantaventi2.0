@@ -3,32 +3,29 @@
 import { useState } from "react";
 import { Switch } from "@/components/admin/AdminSheet";
 import { json, request, useSave } from "@/components/admin/save";
-import { GAME_IDS, GAME_NAMES, type GameId } from "@/lib/games";
+import { DEFAULT_PAYPAL_URL, GAME_IDS, GAME_NAMES, type GameId, type PayInfo } from "@/lib/games";
 
-type State = { hidden: GameId[]; payEmail: string };
+type State = { hidden: GameId[]; pay: PayInfo };
 
-/** Quali giochi vedono gli utenti, e dove arrivano i pagamenti di FantaSurvivor. */
+/** Quali giochi vedono gli utenti, e come si paga FantaSurvivor. */
 export function GamesDesk({ initial }: { initial: State }) {
   const [state, setState] = useState(initial);
-  const [email, setEmail] = useState(initial.payEmail);
-  const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState(initial.pay.paypalUrl);
+  const [bank, setBank] = useState(initial.pay.bank);
   const { pending, run } = useSave();
 
-  async function save(body: Partial<State>, done: string) {
-    setError(null);
-    try {
-      await run(async () => {
-        setState(await request<State>("/api/admin/games", json(body)));
-        return done;
-      });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Non salvato.");
-    }
+  async function save(body: { hidden?: GameId[]; paypalUrl?: string; bank?: string }, done: string) {
+    await run(async () => {
+      const next = await request<State>("/api/admin/games", json(body));
+      setState(next);
+      setLink(next.pay.paypalUrl);
+      setBank(next.pay.bank);
+      return done;
+    });
   }
 
   return (
     <div className="stack">
-      {error ? <p className="gd-message" data-tone="bad" role="alert">{error}</p> : null}
       <section className="sa-card db-panel" aria-label="Giochi visibili">
         {GAME_IDS.map((game) => {
           const visible = !state.hidden.includes(game);
@@ -53,13 +50,22 @@ export function GamesDesk({ initial }: { initial: State }) {
         })}
       </section>
       <section className="sa-card db-panel" aria-label="Pagamento FantaSurvivor">
+        <h2>Pagamento FantaSurvivor</h2>
         <label className="adm-field">
-          <span>Email PayPal che riceve le quote di FantaSurvivor</span>
-          <input type="email" inputMode="email" autoComplete="off" value={email} placeholder="nome@esempio.it" onChange={(event) => setEmail(event.target.value)} />
+          <span>Link di «Paga tramite PayPal»</span>
+          <input type="url" inputMode="url" autoComplete="off" value={link} placeholder={DEFAULT_PAYPAL_URL} onChange={(event) => setLink(event.target.value)} />
         </label>
-        <small className="muted">Si mostra alla registrazione e nel tasto «Rientra in gioco». Lasciala vuota per non mostrare il pagamento.</small>
-        {email.trim().toLowerCase() !== state.payEmail ? (
-          <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ payEmail: email }, "Email salvata.")}>Salva l&apos;email</button>
+        <small className="muted">Deve iniziare con https://. Lasciandolo vuoto torna l&apos;invio di denaro di PayPal.</small>
+        {link.trim() !== state.pay.paypalUrl ? (
+          <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ paypalUrl: link }, "Link salvato.")}>Salva il link</button>
+        ) : null}
+        <label className="adm-field">
+          <span>Coordinate per «Paga tramite bonifico bancario»</span>
+          <textarea rows={4} value={bank} placeholder={"Intestatario\nIBAN\nBanca"} onChange={(event) => setBank(event.target.value)} />
+        </label>
+        <small className="muted">Una riga per dato. Vuote, il bonifico non compare tra le scelte.</small>
+        {bank.trim() !== state.pay.bank ? (
+          <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ bank }, "Coordinate salvate.")}>Salva le coordinate</button>
         ) : null}
       </section>
     </div>

@@ -16,7 +16,7 @@ import {
   type Result,
   type Snapshot,
 } from "@/lib/survivor/engine";
-import { readSurvivorPayEmail } from "@/lib/server/platform-settings";
+import { readSurvivorPay } from "@/lib/server/platform-settings";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
 import { skyLiveScores } from "@/lib/server/sky-live";
@@ -396,8 +396,8 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     ?? rows.find((row) => row.status === "open")
     ?? rows[0];
   return {
-    // Se l'email non si legge, il pagamento semplicemente non si mostra.
-    payEmail: await readSurvivorPayEmail().catch(() => ""),
+    // Se le impostazioni non si leggono, il pagamento semplicemente non si mostra.
+    pay: await readSurvivorPay().catch(() => null),
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),
     view: pick ? playerView(await screenSnapshot(pick.id, now), userId, now) : null,
   };

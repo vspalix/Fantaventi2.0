@@ -9,13 +9,14 @@ import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { TeamBadge } from "@/components/TeamBadge";
 import { pushToast } from "@/lib/toast";
+import type { PayInfo } from "@/lib/games";
 import type { Board } from "@/lib/survivor/board";
 import { untilText } from "@/lib/survivor/when";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
 
 export type Screen = {
-  /** Email PayPal per le quote; vuota = pagamento non attivo. */
-  payEmail?: string;
+  /** Come si paga; assente = pagamento non disponibile. */
+  pay?: PayInfo | null;
   tournaments: { id: string; name: string; isTest: boolean; finished: boolean }[];
   view: PlayerView | null;
 };
@@ -246,8 +247,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 <>
                   <button type="button" className="primary sv-big" aria-expanded={rebuyFor === path.id} onClick={() => setRebuyFor(rebuyFor === path.id ? null : path.id)}>Rientra in gioco</button>
                   {rebuyFor === path.id ? (
-                    screen.payEmail
-                      ? <PayCard email={screen.payEmail} title={`Rientro · ${path.label}`} reason={`Rientro ${path.label} ${tournament.name}`} />
+                    screen.pay
+                      ? <PayCard pay={screen.pay} title={`Rientro · ${path.label}`} reason={`Rientro ${path.label} ${tournament.name}`} />
                       : <p className="muted">Il pagamento non è ancora attivo: chiedi all&apos;organizzatore come rientrare.</p>
                   ) : null}
                 </>

@@ -3306,6 +3306,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-chips .chip { min-height: 36px; display: inline-flex; align-items: center; color: var(--text); border: 1px solid var(--line); }
 .sv-chips .chip[data-active="true"] { color: var(--accent-ink); }
 .sv-mine { display: grid; gap: 8px; }
+.sv-pay-ways { display: grid; gap: 8px; }
 .sv-pay-mail { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line, rgba(255,255,255,0.14)); border-radius: 12px; word-break: break-all; }
 .sv-mine button { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 58px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); text-align: left; }
 .sv-mine button[aria-selected="true"] { border-color: var(--accent); }

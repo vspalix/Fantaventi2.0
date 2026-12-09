@@ -1,9 +1,10 @@
 import { cache } from "react";
-import { cleanPayEmail, parseHidden, type GameId } from "@/lib/games";
+import { cleanBank, cleanPayLink, DEFAULT_PAYPAL_URL, parseHidden, type GameId, type PayInfo } from "@/lib/games";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 
 const HIDDEN_KEY = "hidden_games";
-const PAY_EMAIL_KEY = "survivor_pay_email";
+const PAY_LINK_KEY = "survivor_pay_link";
+const PAY_BANK_KEY = "survivor_pay_bank";
 
 function missing(message: string) {
   return /platform_settings|schema cache|could not find|relation|does not exist/i.test(message);
@@ -24,8 +25,10 @@ export async function readHiddenGames(): Promise<GameId[]> {
   return parseHidden((await readAll()).get(HIDDEN_KEY));
 }
 
-export async function readSurvivorPayEmail(): Promise<string> {
-  return cleanPayEmail((await readAll()).get(PAY_EMAIL_KEY));
+/** Come si paga FantaSurvivor. Il link di PayPal ha sempre un valore (quello di partenza); il bonifico solo se l'admin ha messo le coordinate. */
+export async function readSurvivorPay(): Promise<PayInfo> {
+  const all = await readAll();
+  return { paypalUrl: cleanPayLink(all.get(PAY_LINK_KEY)) || DEFAULT_PAYPAL_URL, bank: cleanBank(all.get(PAY_BANK_KEY)) };
 }
 
 async function save(key: string, value: unknown, actorId: string) {
@@ -47,11 +50,13 @@ export async function setHiddenGames(actorId: string, hidden: readonly GameId[])
   return clean;
 }
 
-/** Stringa vuota = nessuna email: il pagamento non si mostra. */
-export async function setSurvivorPayEmail(actorId: string, value: unknown) {
-  const raw = typeof value === "string" ? value.trim() : "";
-  const email = cleanPayEmail(raw);
-  if (raw && !email) throw Object.assign(new Error("L'email non sembra valida."), { status: 400 });
-  await save(PAY_EMAIL_KEY, email, actorId);
-  return email;
+/** Link vuoto = si torna a quello di partenza. Coordinate vuote = niente bonifico. */
+export async function setSurvivorPay(actorId: string, input: { paypalUrl?: unknown; bank?: unknown }) {
+  if (input.paypalUrl !== undefined) {
+    const raw = typeof input.paypalUrl === "string" ? input.paypalUrl.trim() : "";
+    const link = cleanPayLink(raw);
+    if (raw && !link) throw Object.assign(new Error("Il link deve iniziare con https:// e non avere spazi."), { status: 400 });
+    await save(PAY_LINK_KEY, link, actorId);
+  }
+  if (input.bank !== undefined) await save(PAY_BANK_KEY, cleanBank(input.bank), actorId);
 }

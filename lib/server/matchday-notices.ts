@@ -5,14 +5,16 @@
 import { logSkippedJob, realNotificationsAllowed } from "@/lib/outbound";
 import { reportError } from "@/lib/server/error-report";
 import { claimNotices } from "@/lib/server/lineup-reminder";
-import { closingWords, DEFAULT_LEAD_MINUTES, reminderVerdict } from "@/lib/server/lineup-reminder-plan";
+import { closingWords } from "@/lib/server/lineup-reminder-plan";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { listTournamentRows, loadSnapshot, missingTables } from "@/lib/server/survivor/store";
+import { readSurvivorAlerts } from "@/lib/server/platform-settings";
 import { writeSyncLog } from "@/lib/server/system-settings";
 import { romeParts } from "@/lib/server/vote-schedule";
 import { sendPushToUsers, type PushPayload } from "@/lib/server/web-push";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { currentTurn, turnClosed, type Snapshot } from "@/lib/survivor/engine";
+import { ALERT_DEFAULT_LEAD, defaultAlerts, fillAlert, LAST_CALL_MINUTES, type SurvivorAlertSettings } from "@/lib/survivor/alerts";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
 const HOUR = 3_600_000;
@@ -57,13 +59,12 @@ export function survivorInGame(snapshot: Snapshot) {
   return [...new Set(users)];
 }
 
-/** Chi va avvisato adesso di scegliere la squadra, oppure null. */
-export function survivorPending(snapshot: Snapshot, now: number) {
+/** Chi non ha ancora scelto nel turno aperto, senza guardare l'orario; null se non c'è un turno su cui scegliere. */
+export function survivorMissing(snapshot: Snapshot, now: number) {
   const { tournament } = snapshot;
   if (tournament.status !== "open" || tournament.isTest) return null;
   const turn = currentTurn(snapshot);
   if (!turn || turn.matches.length === 0 || turnClosed(turn, now)) return null;
-  if (!reminderVerdict(now, turn.deadlineAt, DEFAULT_LEAD_MINUTES).due) return null;
   const picked = new Set(snapshot.picks.filter((pick) => pick.turnId === turn.id).map((pick) => pick.pathId));
   const owner = new Map(snapshot.players.map((player) => [player.id, player.userId]));
   const users = snapshot.paths
@@ -72,11 +73,34 @@ export function survivorPending(snapshot: Snapshot, now: number) {
   return users.length > 0 ? { turn, userIds: [...new Set(users)] } : null;
 }
 
-export function survivorReminderText(deadline: number, now: number, competition: Competition = "serie-a"): PushPayload {
+const MINUTE = 60_000;
+/** Dopo questo limite la scelta è troppo vicina alla chiusura perché l'avviso serva. */
+const LAST_MOMENT = 5 * MINUTE;
+
+/** L'avviso va mandato adesso? Sì da `leadMinutes` prima della chiusura (la sveglia gira ogni 15 minuti) fino a pochi minuti prima. */
+export function alertWindowOpen(now: number, deadline: number, leadMinutes: number) {
+  return now >= deadline - leadMinutes * MINUTE - MINUTE && now <= deadline - LAST_MOMENT;
+}
+
+/** Chi va avvisato adesso di scegliere la squadra, oppure null. */
+export function survivorPending(snapshot: Snapshot, now: number, leadMinutes = ALERT_DEFAULT_LEAD) {
+  const missing = survivorMissing(snapshot, now);
+  return missing && alertWindowOpen(now, missing.turn.deadlineAt, leadMinutes) ? missing : null;
+}
+
+export function survivorReminderText(
+  deadline: number,
+  now: number,
+  competition: Competition = "serie-a",
+  settings: Pick<SurvivorAlertSettings, "title" | "body" | "lastTitle" | "lastBody"> | null = null,
+  lastCall = false,
+): PushPayload {
   const game = COMPETITIONS[competition];
+  const texts = settings ?? defaultAlerts(competition);
+  const values = { closing: closingWords(deadline, now), game: game.name };
   return {
-    title: `${game.name}: scegli la squadra`,
-    body: `Non hai ancora scelto. Chiude ${closingWords(deadline, now)}: senza scelta sei eliminato.`,
+    title: fillAlert(lastCall ? texts.lastTitle : texts.title, values),
+    body: fillAlert(lastCall ? texts.lastBody : texts.body, values),
     url: game.path,
   };
 }
@@ -168,15 +192,24 @@ async function runStartNotice(now: number) {
 
 async function runSurvivorReminder(now: number) {
   for (const snapshot of await openSurvivorSnapshots()) {
-    const due = survivorPending(snapshot, now);
-    if (!due) continue;
-    const result = await sendOnce(
-      `survivor-reminder:${due.turn.id}`,
-      due.userIds,
-      survivorReminderText(due.turn.deadlineAt, now, snapshot.tournament.competition),
-      (due.turn.deadlineAt - now) / 1000,
-    );
-    if (result) await record(`Promemoria ${COMPETITIONS[snapshot.tournament.competition ?? "serie-a"].name}, turno ${due.turn.number}`, result);
+    const competition = snapshot.tournament.competition ?? "serie-a";
+    const name = COMPETITIONS[competition].name;
+    const settings = await readSurvivorAlerts(competition);
+    if (!settings.enabled) continue;
+    const missing = survivorMissing(snapshot, now);
+    if (!missing) continue;
+    const { turn } = missing;
+    const ttl = (turn.deadlineAt - now) / 1000;
+    const lastDue = settings.lastCall && alertWindowOpen(now, turn.deadlineAt, LAST_CALL_MINUTES);
+    // Se l'ultima chiamata è già in finestra (sveglia persa, o anticipo corto) parte solo lei: niente due avvisi di fila.
+    if (lastDue) {
+      const result = await sendOnce(`survivor-last-call:${turn.id}`, missing.userIds, survivorReminderText(turn.deadlineAt, now, competition, settings, true), ttl);
+      if (result) await record(`Ultima chiamata ${name}, turno ${turn.number}`, result);
+      continue;
+    }
+    if (!alertWindowOpen(now, turn.deadlineAt, settings.leadMinutes)) continue;
+    const result = await sendOnce(`survivor-reminder:${turn.id}`, missing.userIds, survivorReminderText(turn.deadlineAt, now, competition, settings), ttl);
+    if (result) await record(`Promemoria ${name}, turno ${turn.number}`, result);
   }
 }
 

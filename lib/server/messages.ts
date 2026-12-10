@@ -1,13 +1,13 @@
 // Area superadmin, «Messaggi»: un solo invio per notifica sul telefono, campanella nell'app ed email.
 // Chi chiama deve aver già controllato che l'utente sia super admin.
 
-import { messageIssue, type Audience, type MessageDraft, type RecipientList, type SendResult } from "@/lib/admin-messages";
+import { messageIssue, messageLink, type Audience, type MessageDraft, type RecipientList, type SendResult } from "@/lib/admin-messages";
 import { completeTemplates, EDITABLE_KINDS } from "@/lib/notification-templates";
 import { FAKE_NOTICE, logFake, realNotificationsAllowed } from "@/lib/outbound";
 import { listBroadcastLeagues, recipientIds, sendBroadcast } from "@/lib/server/broadcast";
 import { reportError } from "@/lib/server/error-report";
 import { leagueTeamIds } from "@/lib/server/league-members";
-import { survivorInGame } from "@/lib/server/matchday-notices";
+import { survivorInGame, survivorMissing } from "@/lib/server/matchday-notices";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { listTournamentRows, loadSnapshot } from "@/lib/server/survivor/store";
 import type { Competition } from "@/lib/survivor/competition";
@@ -44,16 +44,23 @@ export async function loadAudience(leagueId: string | null): Promise<Audience> {
   return { people: ids.length, devices: devices.error ? 0 : devices.data.length };
 }
 
-/** Chi è in gioco in Survivor o in Last Man Standing; se non si legge, il tasto del gruppo non c'è. */
-async function survivorUserIds(competition: Competition) {
+/** Chi è in gioco in Survivor o in Last Man Standing, e chi di loro non ha ancora scelto; se non si legge, i tasti dei gruppi non ci sono. */
+async function survivorUserIds(competition: Competition, now = Date.now()) {
+  const alive = new Set<string>();
+  const todo = new Set<string>();
   try {
     const open = (await listTournamentRows(competition)).filter((row) => row.status === "open" && !row.is_test);
     const snapshots = await Promise.all(open.map((row) => loadSnapshot(row.id)));
-    return new Set(snapshots.flatMap(survivorInGame));
+    for (const snapshot of snapshots) {
+      for (const id of survivorInGame(snapshot)) alive.add(id);
+      for (const id of survivorMissing(snapshot, now)?.userIds ?? []) todo.add(id);
+    }
   } catch (error) {
     void reportError("Messaggi: giocatori di Survivor", error);
-    return new Set<string>();
+    alive.clear();
+    todo.clear();
   }
+  return { alive, todo };
 }
 
 /** L'elenco di «Scelgo io»: gli utenti veri, con notifiche accese e gruppi. */
@@ -90,8 +97,10 @@ export async function loadRecipients(): Promise<RecipientList> {
       email: String(row.email ?? ""),
       devices: count.get(row.id as string) ?? 0,
       leagueIds: [...(memberships.get(row.id as string) ?? [])],
-      survivor: survivors.has(row.id as string),
-      lms: standing.has(row.id as string),
+      survivor: survivors.alive.has(row.id as string),
+      lms: standing.alive.has(row.id as string),
+      survivorTodo: survivors.todo.has(row.id as string),
+      lmsTodo: standing.todo.has(row.id as string),
     }))
     .sort((left, right) => left.name.localeCompare(right.name, "it"));
   return { people, leagues };
@@ -109,12 +118,13 @@ export async function loadAutoAlerts() {
 }
 
 export function parseMessage(input: unknown): MessageDraft & { test: boolean } {
-  const body = (input ?? {}) as { title?: unknown; message?: unknown; leagueId?: unknown; userIds?: unknown; channels?: Record<string, unknown>; test?: unknown; confirm?: unknown };
+  const body = (input ?? {}) as { title?: unknown; message?: unknown; leagueId?: unknown; userIds?: unknown; channels?: Record<string, unknown>; link?: unknown; test?: unknown; confirm?: unknown };
   const draft: MessageDraft = {
     title: typeof body.title === "string" ? body.title.trim() : "",
     message: typeof body.message === "string" ? body.message.trim() : "",
     leagueId: typeof body.leagueId === "string" && body.leagueId ? body.leagueId : null,
     // Qualunque cosa arrivi in userIds resta una scelta per persona: se è vuota o sbagliata si rifiuta.
+    link: messageLink(body.link),
     userIds: body.userIds === undefined || body.userIds === null
       ? null
       : [...new Set((Array.isArray(body.userIds) ? body.userIds : []).filter((id): id is string => typeof id === "string" && id !== ""))],
@@ -132,7 +142,7 @@ export function parseMessage(input: unknown): MessageDraft & { test: boolean } {
 }
 
 export async function sendMessage(input: unknown, self: { id: string; email: string | null }): Promise<SendResult> {
-  const { title, message, channels, test, leagueId, userIds } = parseMessage(input);
+  const { title, message, channels, test, leagueId, userIds, link } = parseMessage(input);
   // Si controlla tutto prima di spedire il primo canale: niente invii a metà per un'impostazione mancante.
   if (!realNotificationsAllowed()) {
     logFake("Messaggio agli utenti", `non inviato. ${title} | ${message}`);
@@ -159,7 +169,7 @@ export async function sendMessage(input: unknown, self: { id: string; email: str
   }
   if (channels.push) {
     try {
-      const payload = { title, body: message, url: "/leghe" };
+      const payload = { title, body: message, url: link ?? "/leghe" };
       const sent = test
         ? await sendPushToUsers([self.id], payload)
         : userIds

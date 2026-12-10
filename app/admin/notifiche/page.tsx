@@ -9,6 +9,7 @@ import { loadHomePromo } from "@/lib/server/home-promo";
 import { previewLineupReminder } from "@/lib/server/lineup-reminder";
 import { emailReady, loadAudience, loadAutoAlerts } from "@/lib/server/messages";
 import { listAllNews } from "@/lib/server/news";
+import { readSurvivorAlerts } from "@/lib/server/platform-settings";
 import { readSponsors } from "@/lib/server/sponsors";
 import { webPushReady } from "@/lib/server/web-push";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
@@ -24,7 +25,7 @@ export default async function AdminMessagesPage({ searchParams }: { searchParams
   const gate = await checkAdminPage();
   if (!gate.ok) return gate.screen;
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
-  const [query, audience, leagues, announcements, news, promo, sponsors, reminder, alerts] = await Promise.all([
+  const [query, audience, leagues, announcements, news, promo, sponsors, reminder, alerts, survivor] = await Promise.all([
     searchParams,
     attempt("destinatari", loadAudience(null)),
     attempt("leghe", listBroadcastLeagues()),
@@ -34,6 +35,7 @@ export default async function AdminMessagesPage({ searchParams }: { searchParams
     attempt("sponsor", readSponsors()),
     attempt("promemoria formazioni", previewLineupReminder()),
     attempt("avvisi di partita", loadAutoAlerts()),
+    attempt("avvisi dei giochi", Promise.all([readSurvivorAlerts("serie-a"), readSurvivorAlerts("premier")]).then(([serieA, premier]) => ({ "serie-a": serieA, premier }))),
   ]);
   return (
     <section className="sa-page db-page">
@@ -46,6 +48,7 @@ export default async function AdminMessagesPage({ searchParams }: { searchParams
         inApp={{ announcements, news, promo, sponsors }}
         reminder={reminder}
         alerts={alerts}
+        survivor={survivor}
       />
     </section>
   );

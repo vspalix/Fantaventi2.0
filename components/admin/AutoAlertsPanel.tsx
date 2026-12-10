@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AdminSheet, Switch } from "@/components/admin/AdminSheet";
 import { readableError } from "@/lib/feedback";
+import { SurvivorAlertsPanel, type SurvivorAlertsSetup } from "@/components/admin/SurvivorAlertsPanel";
 import { NOTIFICATION_INFO, type NotificationKind, type NotificationTemplate } from "@/lib/notification-templates";
 import { pushToast } from "@/lib/toast";
 
@@ -125,7 +126,7 @@ function AlertEditor({ item, pending, onSave, onClose }: { item: NotificationTem
   );
 }
 
-export function AutoAlertsPanel({ reminder, alerts }: { reminder: ReminderPreview | null; alerts: AlertsSetup | null }) {
+export function AutoAlertsPanel({ reminder, alerts, survivor }: { reminder: ReminderPreview | null; alerts: AlertsSetup | null; survivor: SurvivorAlertsSetup | null }) {
   const [templates, setTemplates] = useState(alerts?.templates ?? []);
   const [editing, setEditing] = useState<NotificationKind | null>(null);
   const [pending, setPending] = useState(false);
@@ -151,6 +152,7 @@ export function AutoAlertsPanel({ reminder, alerts }: { reminder: ReminderPrevie
   return (
     <>
       {reminder ? <Reminder initial={reminder} /> : <p className="gd-message" data-tone="bad">Promemoria non disponibile. Ricarica tra poco.</p>}
+      <SurvivorAlertsPanel setup={survivor} />
       <section className="sa-card db-panel" aria-label="Avvisi durante le partite">
         <header><h2 className="sa-cap">Durante le partite</h2></header>
         {!alerts ? <p className="gd-message" data-tone="bad">Avvisi non disponibili. Ricarica tra poco.</p> : (

@@ -52,7 +52,7 @@ export default async function HomePage() {
         </div>
       </section>
       <section className="card stack">
-        <h2>Come si gioca</h2>
+        <h2>Come si gioca in 3 passi</h2>
         <HowToPlay />
       </section>
       <section className="card stack">

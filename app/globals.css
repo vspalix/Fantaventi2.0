@@ -1687,6 +1687,8 @@ button.shirt-empty:disabled { cursor: default; }
   border-radius: 4px;
   object-fit: cover;
 }
+/* Uno stemma caricato si vede intero, senza ritagli. */
+img.team-badge { border-radius: 0; object-fit: contain; }
 /* Scudetti di FantaSurvivor: la forma è nel disegno, senza angoli del riquadro. */
 .sv-shield { border-radius: 0; }
 .sv-shield-line { fill: none; stroke: var(--accent); }

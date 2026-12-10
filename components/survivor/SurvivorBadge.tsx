@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { TeamBadge, useClubColors } from "@/components/TeamBadge";
+import { TeamBadge, useClubColors, useClubLogo } from "@/components/TeamBadge";
 import { clubByName } from "@/lib/club-colors";
 import { SHIELD_PATTERNS, SHIELD_SYMBOLS, type ShieldPattern } from "@/lib/survivor/shields";
 
@@ -18,12 +18,14 @@ function Motif({ pattern, color }: { pattern: ShieldPattern; color: string }) {
   return <path d="M13 0H19V14H32V20H19V36H13V20H0V14H13Z" fill={color} />;
 }
 
-/** Lo scudetto di FantaSurvivor, con i colori impostati in Admin › Colori sociali. */
+/** Lo scudetto dei giochi a eliminazione: lo stemma caricato in Admin › Colori sociali, altrimenti quello disegnato. */
 export function SurvivorBadge({ teamName, size = 16 }: { teamName: string; size?: number }) {
   const colors = useClubColors(teamName);
+  const logo = useClubLogo(teamName);
   const club = clubByName(teamName);
   const clip = useId().replace(/:/g, "");
   if (!club) return <TeamBadge teamName={teamName} size={size} />;
+  if (logo) return <img className="team-badge sv-shield" src={logo} alt="" width={size} height={size} />;
   const symbol = size >= SYMBOL_FROM ? SHIELD_SYMBOLS[club.code] : undefined;
   return (
     <svg className="team-badge sv-shield" width={size} height={size} viewBox="0 0 32 36" aria-hidden="true">

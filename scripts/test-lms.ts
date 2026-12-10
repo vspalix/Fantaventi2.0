@@ -158,6 +158,16 @@ async function main() {
   const test = await loadSnapshot(trial);
   check("Il torneo di prova va avanti con squadre di Premier", [test.turns[0].matches.length, test.turns[0].settledAt !== null, test.clubs.every((club) => clubByName(club.name))], [10, true, true]);
 
+  // Stemmi caricati: dal nome del file al club, e nelle pagine solo l'indirizzo.
+  const { clubOfFile } = await import("../lib/club-logo-files");
+  const { lightBadges, decodeLogo } = await import("../lib/server/club-logo");
+  check("Il file dice il club", ["Liverpool.png", "manchester-united-logo.svg", "MCI.png", "inter_milan.png", "AC Milan.png", "Hellas Verona.webp", "stemma.png"].map(clubOfFile),
+    ["liverpool", "man. united", "man. city", "inter", "milan", "verona", null]);
+  const stored = `data:image/png;base64,${Buffer.from("finto").toString("base64")}`;
+  const light = lightBadges([{ code: "man. city", primary: "#000000", secondary: "#000000", logoUrl: stored }, { code: "inter", primary: "#000000", secondary: "#000000", logoUrl: "https://esempio.test/inter.png" }]);
+  check("Nelle pagine va l'indirizzo, non l'immagine", [/^\/api\/club-logo\/man\.%20city\?v=[0-9a-f]{10}$/.test(light[0].logoUrl ?? ""), light[1].logoUrl], [true, "https://esempio.test/inter.png"]);
+  check("L'immagine si ricostruisce", [decodeLogo(stored)?.type, Buffer.from(decodeLogo(stored)!.bytes).toString()], ["image/png", "finto"]);
+
   // Ogni gioco ha il suo conto.
   const { readGamePay, setGamePay } = await import("../lib/server/platform-settings");
   await setGamePay("admin", "serie-a", { paypalUrl: "https://paypal.me/survivor", bank: "Conto Survivor" });

@@ -5,10 +5,43 @@ import { AdminSheet } from "@/components/admin/AdminSheet";
 import { json, request, useSave } from "@/components/admin/save";
 import { TeamBadge } from "@/components/TeamBadge";
 import { BADGE_CLUBS, type ClubBadgeOverride } from "@/lib/club-colors";
+import { clubOfFile } from "@/lib/club-logo-files";
 import { readableError } from "@/lib/feedback";
 import { pushToast } from "@/lib/toast";
 
 const FILE_LIMIT = 40_000;
+/** Lato massimo di uno stemma caricato: basta per lo schermo più fitto e pesa pochi KB. */
+const LOGO_SIDE = 128;
+
+const asDataUrl = (file: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result ?? ""));
+  reader.onerror = () => reject(new Error("File non leggibile."));
+  reader.readAsDataURL(file);
+});
+
+/** Un SVG leggero resta com'è; le altre immagini si rimpiccioliscono da sole. */
+async function logoData(file: File): Promise<string> {
+  if (file.type === "image/svg+xml" && file.size <= FILE_LIMIT) return asDataUrl(file);
+  const address = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = address;
+    await image.decode();
+    const width = image.naturalWidth || LOGO_SIDE;
+    const height = image.naturalHeight || LOGO_SIDE;
+    const scale = Math.min(1, LOGO_SIDE / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  } catch {
+    throw new Error(`«${file.name}» non è un'immagine che il telefono sa aprire.`);
+  } finally {
+    URL.revokeObjectURL(address);
+  }
+}
 
 const official = (code: string): ClubBadgeOverride | null => {
   const club = BADGE_CLUBS.find((item) => item.code === code);
@@ -23,13 +56,9 @@ function BadgeEditor({ row, onSaved, onClose }: { row: ClubBadgeOverride; onSave
 
   function onFile(file: File | undefined) {
     if (!file) return;
-    if (file.size > FILE_LIMIT) {
-      pushToast("err", "Il file supera i 40 KB: scegline uno più leggero o incolla un indirizzo.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setDraft((current) => ({ ...current, logoUrl: String(reader.result ?? "") }));
-    reader.readAsDataURL(file);
+    void logoData(file)
+      .then((logoUrl) => setDraft((current) => ({ ...current, logoUrl })))
+      .catch((reason) => pushToast("err", (reason as Error).message));
   }
 
   async function save() {
@@ -50,7 +79,7 @@ function BadgeEditor({ row, onSaved, onClose }: { row: ClubBadgeOverride; onSave
         <label className="adm-field"><span>Primo colore</span><input type="color" value={draft.primary} onChange={(event) => setDraft({ ...draft, primary: event.target.value })} /></label>
         <label className="adm-field"><span>Secondo colore</span><input type="color" value={draft.secondary} onChange={(event) => setDraft({ ...draft, secondary: event.target.value })} /></label>
       </div>
-      <label className="adm-field"><span>Logo da un file (fino a 40 KB)</span><input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" onChange={(event) => onFile(event.target.files?.[0])} /></label>
+      <label className="adm-field"><span>Logo da un file</span><input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" onChange={(event) => onFile(event.target.files?.[0])} /></label>
       <label className="adm-field">
         <span>Oppure un indirizzo https</span>
         <input type="url" placeholder="https://" value={draft.logoUrl && !draft.logoUrl.startsWith("data:") ? draft.logoUrl : ""} onChange={(event) => setDraft({ ...draft, logoUrl: event.target.value || null })} />
@@ -89,11 +118,46 @@ export function BadgeDesk() {
     };
   }, []);
 
+  const [uploading, setUploading] = useState(false);
+
+  async function onFiles(files: File[]) {
+    if (!rows || files.length === 0) return;
+    const known = files.flatMap((file) => {
+      const row = rows.find((item) => item.code === clubOfFile(file.name));
+      return row ? [{ file, row }] : [];
+    });
+    const skipped = files.filter((file) => !known.some((item) => item.file === file)).map((file) => file.name);
+    const list = known.map((item) => clubName(item.row.code)).join(", ");
+    if (known.length === 0) return pushToast("err", "Nessun file riconosciuto: chiamali come le squadre, per esempio «liverpool.png».");
+    if (!window.confirm(`Caricare ${known.length} stemmi (${list})?${skipped.length > 0 ? ` Non riconosciuti: ${skipped.join(", ")}.` : ""}`)) return;
+    setUploading(true);
+    let done = 0;
+    try {
+      for (const { file, row } of known) {
+        const next = { ...row, logoUrl: await logoData(file) };
+        await request("/api/admin/club-badges", json(next));
+        setRows((current) => current?.map((item) => (item.code === next.code ? next : item)) ?? current);
+        done += 1;
+      }
+      pushToast("ok", `${done} stemmi caricati: si vedono entro pochi minuti.`);
+    } catch (reason) {
+      pushToast("err", `Caricati ${done} su ${known.length}. ${readableError(reason, "Riprova.")}`);
+    } finally {
+      setUploading(false);
+    }
+  }
+
   const current = rows?.find((row) => row.code === editing) ?? null;
   return (
     <div className="db gd adm">
       {error ? <p className="gd-message" data-tone="bad" role="alert">{error}</p> : null}
       {!rows && !error ? <div className="sa-skeleton" role="status" aria-label="Caricamento" /> : null}
+      {rows ? (
+        <label className="adm-field">
+          <span>{uploading ? "Carico gli stemmi…" : "Carica più stemmi insieme: ogni file con il nome della squadra"}</span>
+          <input type="file" multiple disabled={uploading} accept="image/png,image/svg+xml,image/webp,image/jpeg" onChange={(event) => { void onFiles([...(event.target.files ?? [])]); event.target.value = ""; }} />
+        </label>
+      ) : null}
       {rows ? (
         <ul className="adm-clubs">
           {rows.map((row) => (

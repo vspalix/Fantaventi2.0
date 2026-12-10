@@ -19,6 +19,13 @@ export function useClubColors(teamName: string): [string, string] {
   return custom ? [custom.primary, custom.secondary] : colorsFor(teamName);
 }
 
+/** Lo stemma caricato in Admin › Colori sociali, se c'è. */
+export function useClubLogo(teamName: string): string | null {
+  const overrides = useContext(BadgeContext);
+  const club = clubByName(teamName);
+  return (club ? overrides.find((badge) => badge.code === club.code)?.logoUrl : null) ?? null;
+}
+
 export function TeamBadge({
   teamName,
   size = 16,

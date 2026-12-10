@@ -46,6 +46,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   const [screen, setScreen] = useState(initial);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   /** La scelta appena toccata si vede subito, mentre si salva. */
   const [pending, setPending] = useState<Record<string, string>>({});
   const turnOfRequest = useRef(0);
@@ -118,15 +119,16 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   }
 
   async function share() {
-    const url = `${window.location.origin}/survivor/invito/${view!.inviteCode}`;
+    const url = `${window.location.origin}/survivor`;
+    const text = `Entra in FantaSurvivor con me. Quando premi «Entra nella competizione» scrivi il mio codice: ${view!.inviteCode}`;
     try {
-      if (navigator.share) await navigator.share({ title: "FantaSurvivor", text: "Entra in FantaSurvivor con me", url });
+      if (navigator.share) await navigator.share({ title: "FantaSurvivor", text, url });
       else {
-        await navigator.clipboard.writeText(url);
-        pushToast("ok", "Link copiato");
+        await navigator.clipboard.writeText(`${text}\n${url}`);
+        pushToast("ok", "Invito copiato");
       }
     } catch (error) {
-      if ((error as Error).name !== "AbortError") window.prompt("Copia il link", url);
+      if ((error as Error).name !== "AbortError") window.prompt("Copia l'invito", `${text} ${url}`);
     }
   }
 
@@ -234,9 +236,15 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
               : "Il torneo è già iniziato. Puoi seguire chi è ancora in gioco."}
           </p>
           {view.canEnter ? (
-            <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void send({ action: "enter" }, "enter")}>
-              <BusyLabel pending={busy === "enter"} idle="Entra nella competizione" busy="Entro…" />
-            </button>
+            <>
+              <label>
+                Codice invito (se ce l&apos;hai)
+                <input type="text" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="MARIOROSSI-1" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={40} />
+              </label>
+              <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void send({ action: "enter", code }, "enter")}>
+                <BusyLabel pending={busy === "enter"} idle="Entra nella competizione" busy="Entro…" />
+              </button>
+            </>
           ) : null}
         </section>
       ) : null}
@@ -336,7 +344,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       {view.inviteCode ? (
         <section className="card stack">
           <h2>Percorsi in regalo</h2>
-          <p>Invita un amico nuovo: se si registra dal tuo link ed entra nella competizione prima dell&apos;inizio, ricevi un percorso gratis (fino a due in tutto).</p>
+          <p>Dai il tuo codice a un amico: se entra scrivendolo e preme «Ho pagato» prima dell&apos;inizio, ricevi un percorso gratis (fino a due in tutto).</p>
+          <p className="sv-code">{view.inviteCode}</p>
           <button type="button" className="primary" onClick={() => void share()}>Invita un amico</button>
         </section>
       ) : null}

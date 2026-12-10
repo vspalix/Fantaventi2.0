@@ -3315,6 +3315,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-mine button[data-out="true"] small { color: var(--danger); }
 .sv-mine b { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; overflow-wrap: anywhere; }
 .sv-mine em { color: var(--muted); font-style: normal; }
+.sv p.sv-code { margin: 0; padding: 12px; border-radius: 14px; border: 1px dashed var(--accent); color: var(--accent); font-size: 22px; font-weight: 700; text-align: center; letter-spacing: 0.06em; overflow-wrap: anywhere; user-select: all; }
 .sv-mine span:has(.sv-thanks) { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .sv-mine small.sv-thanks, .sv-mine button[data-out="true"] small.sv-thanks { color: var(--muted); }
 .sv-alive { color: var(--ok); }

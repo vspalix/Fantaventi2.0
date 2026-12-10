@@ -75,10 +75,11 @@ async function main() {
 
   await service.enterTournament("anna", real, NOW);
   await service.enterTournament("anna", real, NOW);
-  const annaCode = (await loadSnapshot(real)).players[0].inviteCode;
-  await service.recordInvite("bruno", annaCode, NOW);
-  check("Registrato ma non entrato: niente regalo", (await loadSnapshot(real)).paths.length, 1);
-  await service.enterTournament("bruno", real, NOW);
+  const annaCode = (await service.playerScreen("anna", real, NOW)).view?.inviteCode ?? "";
+  check("Il codice è nome più progressivo, e resta quello", [annaCode, (await service.playerScreen("anna", real, NOW)).view?.inviteCode], ["ANNA-1", "ANNA-1"]);
+  await refused("Un codice sbagliato non fa entrare", () => service.enterTournament("bruno", real, NOW, "ANNA-9"));
+  check("Con il codice sbagliato non si è iscritti", (await loadSnapshot(real)).players.length, 1);
+  await service.enterTournament("bruno", real, NOW, " anna1 ");
   snap = await loadSnapshot(real);
   const idOf = (user: string, slot: number) => snap.paths.find((path) => path.slot === slot && path.playerId === snap.players.find((player) => player.userId === user)?.id)?.id ?? "";
   check("L'amico entra ma non ha premuto «Ho pagato»: niente regalo", [Boolean(idOf("anna", 1)), Boolean(idOf("anna", 4)), Boolean(idOf("bruno", 1))], [true, false, true]);
@@ -268,6 +269,13 @@ async function main() {
 
   await service.deleteTournament(test);
   await refused("Un torneo vero con giocatori non si cancella", () => service.deleteTournament(real));
+
+  // Omonimi, nome e cognome, e chi partecipa già.
+  const { nextCode } = await import("../lib/survivor/invite");
+  check("Codice con nome, cognome, accenti e omonimi", [
+    nextCode({ firstName: "Niccolò", lastName: "D'Amico", username: "x" }, []),
+    nextCode({ username: "pol92" }, ["POL92-1", "pol92-2"]),
+  ], ["NICCOLODAMICO-1", "POL92-3"]);
 
   // Sito pubblicato ma file del database non ancora eseguito.
   delete fake.tables.survivor_tournaments;

@@ -130,7 +130,7 @@ export function nextReferralSlot(takenSlots: readonly number[]): number | null {
 }
 
 /**
- * L'invito vale quando un nuovo iscritto preme «Entra nella competizione» prima dell'inizio.
+ * L'invito vale quando un nuovo partecipante preme «Entra nella competizione» prima dell'inizio.
  * Chi si registra e non entra non sblocca niente. I percorsi regalo sono al massimo due: uno per amico.
  */
 export function referralUnlocks(input: {

@@ -21,6 +21,8 @@ import { sendPushToUsers } from "@/lib/server/web-push";
 import { readSurvivorPay } from "@/lib/server/platform-settings";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
+import { codeKey, isReadableCode, nextCode } from "@/lib/survivor/invite";
+import { readAllRows } from "@/lib/server/read-all";
 import { inviteOf } from "@/lib/survivor/labels";
 import { skyLiveScores } from "@/lib/server/sky-live";
 import { skyTurns, withSkyScores } from "@/lib/survivor/sky";
@@ -312,12 +314,20 @@ export async function declareAliveWinners(actorId: string, tournamentId: string)
 
 // ---------- Giocatori ----------
 
-/** «Entra nella competizione». Se l'iscritto arrivava da un invito, sblocca il regalo di chi l'ha invitato. */
-export async function enterTournament(userId: string, tournamentId: string, now = Date.now()) {
+/**
+ * «Entra nella competizione», con o senza il codice di chi ha invitato. Il regalo per chi ha
+ * invitato si sblocca poi con «Ho pagato».
+ */
+export async function enterTournament(userId: string, tournamentId: string, now = Date.now(), code: string | null = null) {
   const snapshot = await loadSnapshot(tournamentId);
   if (snapshot.tournament.status !== "open") throw fail("Le iscrizioni non sono aperte.");
   if (!beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: non si può più entrare.");
   const known = snapshot.players.find((player) => player.userId === userId);
+  // Chi partecipa già non diventa «invitato» dopo. Un codice sbagliato ferma tutto, così si può correggere.
+  const typed = known ? "" : codeKey(code);
+  const inviter = typed ? snapshot.players.find((player) => player.userId !== null && player.userId !== userId && codeKey(player.inviteCode) === typed) : undefined;
+  if (typed && !inviter) throw fail("Codice invito non trovato. Controllalo, oppure lascia il campo vuoto.", 400);
+  if (inviter) await recordInvite(tournamentId, inviter.id, userId, now);
   const playerId = known?.id ?? await addPlayer(tournamentId, userId, null, now);
   const mine = snapshot.paths.filter((path) => path.playerId === playerId);
   if (mine.every((path) => isReferralSlot(path.slot))) await addPath(playerId, 1, now, snapshot.tournament.isTest);
@@ -434,6 +444,22 @@ async function screenSnapshot(tournamentId: string, now: number) {
   return withSkyScores(snapshot, await skyLiveScores(), now);
 }
 
+/** Il proprio codice invito, creato la prima volta che va mostrato. */
+async function readableCode(userId: string, current: string) {
+  if (isReadableCode(current)) return current;
+  const db = createAdminSupabase();
+  const profile = must(await db.from("profiles").select("first_name, last_name, display_name").eq("id", userId).maybeSingle()) as { first_name?: string | null; last_name?: string | null; display_name: string | null } | null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const taken = must(await readAllRows<{ invite_code: string }>((from, to) => db.from("survivor_players").select("invite_code").order("id").range(from, to)));
+    const code = nextCode({ firstName: profile?.first_name, lastName: profile?.last_name, username: profile?.display_name }, taken.map((row) => row.invite_code));
+    const { error } = await db.from("survivor_players").update({ invite_code: code }).eq("invite_code", current);
+    if (!error) return code;
+    // Un omonimo ha preso lo stesso numero nello stesso istante: si riprova.
+    if (!/duplicate key|23505/i.test(error.message)) must({ data: null, error });
+  }
+  throw fail("Non riesco a creare il codice invito. Riprova.");
+}
+
 /** Il torneo da mostrare ai giocatori: quello richiesto, o il vero più recente, o la prova. */
 export async function playerScreen(userId: string, wanted: string | null, now = Date.now()) {
   const rows = (await listTournamentRows()).filter((row) => row.status !== "draft");
@@ -441,11 +467,19 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     ?? rows.find((row) => !row.is_test && row.status === "open")
     ?? rows.find((row) => row.status === "open")
     ?? rows[0];
+  const view = pick ? playerView(await screenSnapshot(pick.id, now), userId, now) : null;
+  // Se il codice non si crea il gioco si apre lo stesso, senza la scheda dell'invito.
+  if (view?.inviteCode) {
+    view.inviteCode = await readableCode(userId, view.inviteCode).catch(async (error: unknown) => {
+      await reportError("FantaSurvivor: codice invito", error);
+      return null;
+    });
+  }
   return {
     // Se le impostazioni non si leggono, il pagamento semplicemente non si mostra.
     pay: await readSurvivorPay().catch(() => null),
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),
-    view: pick ? playerView(await screenSnapshot(pick.id, now), userId, now) : null,
+    view,
   };
 }
 
@@ -649,15 +683,18 @@ export async function randomResults(tournamentId: string) {
 
 // ---------- Invito ----------
 
-/** Alla registrazione: ricorda chi ha invitato il nuovo iscritto. Vale solo quando entrerà. */
-export async function recordInvite(inviteeUserId: string, code: string, now = Date.now()) {
+/** Ricorda chi ha invitato. Un invito che ha già «contato» non si cambia. */
+async function recordInvite(tournamentId: string, inviterPlayerId: string, inviteeUserId: string, now: number) {
   const db = createAdminSupabase();
-  const inviter = must(await db.from("survivor_players").select("id, tournament_id").eq("invite_code", code).maybeSingle()) as { id: string; tournament_id: string } | null;
-  if (!inviter) return;
+  const known = must(await db.from("survivor_invites").select("id, qualified_at").eq("tournament_id", tournamentId).eq("invitee_user_id", inviteeUserId).maybeSingle()) as { id: string; qualified_at: string | null } | null;
+  if (known) {
+    if (!known.qualified_at) must(await db.from("survivor_invites").update({ inviter_player_id: inviterPlayerId }).eq("id", known.id));
+    return;
+  }
   const { error } = await db.from("survivor_invites").insert({
     id: randomUUID(),
-    tournament_id: inviter.tournament_id,
-    inviter_player_id: inviter.id,
+    tournament_id: tournamentId,
+    inviter_player_id: inviterPlayerId,
     invitee_user_id: inviteeUserId,
     registered_at: iso(now),
     qualified_at: null,

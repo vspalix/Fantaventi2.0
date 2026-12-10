@@ -26,9 +26,9 @@ export async function POST(request: Request) {
     assertServiceEnv();
     const user = await requireSessionUser();
     await assertWritesOpen();
-    const body = await request.json() as { action?: string; tournamentId?: string; pathId?: string; clubId?: string };
+    const body = await request.json() as { action?: string; tournamentId?: string; pathId?: string; clubId?: string; code?: string };
     const tournamentId = body.tournamentId ?? "";
-    if (body.action === "enter") await enterTournament(user.id, tournamentId);
+    if (body.action === "enter") await enterTournament(user.id, tournamentId, Date.now(), typeof body.code === "string" ? body.code : null);
     else if (body.action === "addPath") await addSecondPath(user.id, tournamentId);
     else if (body.action === "paid") await claimPayment(user.id, tournamentId, body.pathId ?? "");
     else if (body.action === "rebuy") await claimRebuy(user.id, tournamentId, body.pathId ?? "");

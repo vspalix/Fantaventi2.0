@@ -199,9 +199,10 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
             </button>
             {open === player.id ? (
               <div className="user-panel">
-                {player.invitedBy || player.invited.length > 0 ? (
+                {player.code || player.invitedBy || player.invited.length > 0 ? (
                   <div className="sv-path">
                     <p><strong>Referral</strong></p>
+                    {player.code ? <p>Codice invito <strong>{player.code}</strong></p> : null}
                     {player.invitedBy ? <p>Invitato da <strong>{player.invitedBy}</strong></p> : null}
                     {player.invited.map((item, index) => (
                       <p key={index}>Ha invitato <strong>{item.name}</strong> <small className="muted">· {INVITE_STATE[item.state]}</small></p>

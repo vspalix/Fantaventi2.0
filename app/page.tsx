@@ -47,7 +47,7 @@ export default async function HomePage() {
         <h1>Costruisci la rosa. Invita la lega.</h1>
         <p className="lede">Il fantacalcio gratuito tra amici con venti scelte: un calciatore per ogni club di Serie A.</p>
         <div className="landing-actions">
-          <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account</Link>
+          <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account gratis</Link>
           <Link className="ghost" href="/accesso">Ho già un account</Link>
         </div>
       </section>

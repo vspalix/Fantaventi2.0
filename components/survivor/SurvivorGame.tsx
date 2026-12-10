@@ -137,6 +137,17 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   const inCourse = [latest.round, view.board.round].find((round) => round?.live && round.turn === turn?.number) ?? null;
   const chosen = path ? pending[path.id] ?? path.pick?.id ?? null : null;
   const picking = Boolean(path && path.alive && !path.excluded && !path.unclaimed && turn && !turn.closed && !tournament.finished);
+  /** Come sta un percorso adesso, compreso l'andamento in diretta. */
+  const standingOf = (item: PathView) => {
+    const inGame = item.alive && !item.excluded && !item.unclaimed;
+    const entry = inCourse?.entries.find((one) => one.id === item.id) ?? null;
+    const going = !inGame || !entry ? null
+      : entry.state === "out" ? "eliminato"
+      : entry.state === "passed" ? "passa il turno"
+      : entry.standing === "ahead" ? "sta vincendo"
+      : entry.standing ? "per ora sarebbe fuori" : null;
+    return { inGame, alive: inGame && entry?.state !== "out", text: going ?? pathState(item) };
+  };
   const open = (next: Tab) => {
     setTab(next);
     window.scrollTo(0, 0);
@@ -187,32 +198,56 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
 
       <SurvivorTotals board={latest} />
 
-      {view.paths.length > 0 ? (
-        <div className="sv-mine" role="tablist" aria-label="I tuoi percorsi">
-          {view.paths.map((item) => {
-            const inGame = item.alive && !item.excluded && !item.unclaimed;
-            const entry = inCourse?.entries.find((one) => one.id === item.id) ?? null;
-            const going = !inGame || !entry ? null
-              : entry.state === "out" ? "eliminato"
-              : entry.state === "passed" ? "passa il turno"
-              : entry.standing === "ahead" ? "sta vincendo"
-              : entry.standing ? "per ora sarebbe fuori" : null;
-            const alive = inGame && entry?.state !== "out";
+      {path ? (
+        <div className="sv-mine">
+          {view.paths.length > 1 ? (
+            <div className="sv-tabs" role="tablist" aria-label="I tuoi percorsi">
+              {view.paths.map((item, index) => {
+                const now = standingOf(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={item.id === path.id}
+                    aria-label={`${item.label}: ${now.text}${item.pick ? `, ${item.pick.name}` : ""}`}
+                    data-out={!now.alive}
+                    onClick={() => setSelected(item.id)}
+                  >
+                    <small>{index + 1}</small>
+                    {!now.inGame || !turn || tournament.finished ? (
+                      <em>{item.unclaimed && !item.excluded ? "paga" : now.alive ? "ok" : "fuori"}</em>
+                    ) : item.pick ? (
+                      <SurvivorBadge teamName={item.pick.name} size={30} />
+                    ) : (
+                      <em>{turn.closed ? "–" : "?"}</em>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          {(() => {
+            const now = standingOf(path);
             return (
-              <button key={item.id} type="button" role="tab" aria-selected={item.id === path?.id} data-out={!alive} onClick={() => setSelected(item.id)}>
-                <span>
-                  <strong>{item.label}</strong>
-                  <small>{going ?? pathState(item)}</small>
-                  {item.thanksTo ? <small className="sv-thanks">Attivo grazie a {item.thanksTo}</small> : null}
-                </span>
-                {!inGame || !turn || tournament.finished ? null : item.pick ? (
-                  <b><SurvivorBadge teamName={item.pick.name} size={24} />{item.pick.name}</b>
+              <div className="sv-chosen" data-out={!now.alive}>
+                <p>
+                  <strong>{path.label}</strong>
+                  <span>{now.text}</span>
+                </p>
+                {!now.inGame || !turn || tournament.finished ? null : path.pick ? (
+                  <b><SurvivorBadge teamName={path.pick.name} size={24} />{path.pick.name}</b>
                 ) : (
                   <em>{turn.closed ? "nessuna scelta" : "da scegliere"}</em>
                 )}
-              </button>
+                {path.unclaimed || path.excluded ? null : (
+                  <small>
+                    {path.thanksTo ? `Attivo grazie a ${path.thanksTo}` : path.referral ? "Percorso in regalo" : path.paid ? "Pagamento confermato" : "Pagamento da confermare"}
+                  </small>
+                )}
+              </div>
             );
-          })}
+          })()}
         </div>
       ) : null}
       {view.entered && path && path.unclaimed && !path.excluded && !tournament.finished ? (

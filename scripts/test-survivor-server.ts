@@ -277,6 +277,31 @@ async function main() {
     nextCode({ username: "pol92" }, ["POL92-1", "pol92-2"]),
   ], ["NICCOLODAMICO-1", "POL92-3"]);
 
+  const linkId = await service.createTournament("admin", { name: "Pagato", isTest: false, seasonId: SEASON, startMatchday: 20 }, NOW);
+  await service.openTournament("admin", linkId, NOW);
+  await service.enterTournament("anna", linkId, NOW);
+  const link = (await service.playerScreen("anna", linkId, NOW)).view?.inviteCode ?? "";
+  await service.enterTournament("carla", linkId, NOW, link);
+  const carlaId = fake.tables.survivor_players.find((player) => player.tournament_id === linkId && player.user_id === "carla")?.id;
+  await service.claimPayment("carla", linkId, (await loadSnapshot(linkId)).paths.find((path) => path.playerId === carlaId)!.id, NOW);
+
+  // «Pagato» dell'admin mette in gioco il percorso e vale per il regalo.
+  await service.enterTournament("bruno", linkId, NOW, link);
+  const of = async (user: string) => {
+    const data = await loadSnapshot(linkId);
+    const id = data.players.find((player) => player.userId === user)?.id;
+    return data.paths.filter((path) => path.playerId === id).sort((a, b) => a.slot - b.slot);
+  };
+  await service.setPaid("admin", linkId, (await of("bruno"))[0].id, true, NOW);
+  check("Segnato pagato dall'admin: il percorso gioca e il regalo arriva", [(await of("bruno"))[0].unclaimed, (await of("anna")).map((path) => path.slot)], [false, [1, 4, 5]]);
+  await service.setPaid("admin", linkId, (await of("anna"))[0].id, true, NOW + 8 * DAY);
+  check("A turno chiuso resta in attesa", [(await of("anna"))[0].unclaimed, (await of("anna"))[0].paid], [true, true]);
+  for (const match of fake.tables.real_matches.filter((row) => row.gameweek_id === "week-20")) {
+    Object.assign(match, { status: "finished", home_goals: 2, away_goals: 0 });
+  }
+  await service.advance(linkId, NOW + 8 * DAY);
+  check("Dopo il calcolo entra, senza essere eliminato", [(await of("anna"))[0].unclaimed, (await of("anna"))[0].status], [false, "alive"]);
+
   // Sito pubblicato ma file del database non ancora eseguito.
   delete fake.tables.survivor_tournaments;
   const notReady = await service.playerScreen("anna", null, NOW).then(() => "nessun errore", (error: Error) => error.message);

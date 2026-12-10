@@ -27,7 +27,7 @@ const OUTCOME = { pending: "in attesa", won: "vinta", lost: "persa", postponed: 
 
 function pathState(path: PathView) {
   if (path.excluded) return "escluso";
-  if (path.unclaimed) return "da pagare";
+  if (path.unclaimed) return path.paid ? "entra dal prossimo turno" : "da pagare";
   return path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`;
 }
 
@@ -216,7 +216,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                   >
                     <small>{index + 1}</small>
                     {!now.inGame || !turn || tournament.finished ? (
-                      <em>{item.unclaimed && !item.excluded ? "paga" : now.alive ? "ok" : "fuori"}</em>
+                      <em>{item.unclaimed && !item.excluded ? (item.paid ? "attesa" : "paga") : now.alive ? "ok" : "fuori"}</em>
                     ) : item.pick ? (
                       <>
                         <SurvivorBadge teamName={item.pick.name} size={28} />
@@ -253,7 +253,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           })()}
         </div>
       ) : null}
-      {view.entered && path && path.unclaimed && !path.excluded && !tournament.finished ? (
+      {view.entered && path && path.unclaimed && !path.paid && !path.excluded && !tournament.finished ? (
         screen.pay
           ? <PayCard pay={screen.pay} title={`Per giocare: ${path.label}`} reason={`${path.label} ${tournament.name}`} paying={busy === "paid"} onPaid={() => void send({ action: "paid", pathId: path.id }, "paid")} />
           : <section className="card stack"><h2>{path.label}</h2><p>Per giocare conferma il pagamento con l&apos;organizzatore.</p></section>

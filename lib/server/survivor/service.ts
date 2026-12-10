@@ -269,6 +269,10 @@ export async function advance(tournamentId: string, now = Date.now()) {
     if (!plan) break;
     await applySettlement(snapshot, turn.id, plan, now);
     settled.push(turn.number);
+    // Segnati pagati a turno chiuso: entrano ora, dal turno dopo.
+    for (const path of snapshot.paths.filter((item) => item.unclaimed && item.paid && !item.removed)) {
+      await activatePath(snapshot, path, null, now);
+    }
     if (tournament.isTest && !snapshot.turns.some((item) => item.number === turn.number + 1)) {
       await createTestTurn(tournamentId, tournament.seasonId, turn.number + 1);
     }
@@ -365,6 +369,15 @@ async function unlockReferral(snapshot: Snapshot, me: { id: string; userId: stri
   }
 }
 
+/** Il percorso comincia a giocare, e chi ha invitato il suo proprietario riceve il regalo. */
+async function activatePath(snapshot: Snapshot, path: Snapshot["paths"][number], actorId: string | null, now: number) {
+  const db = createAdminSupabase();
+  must(await db.from("survivor_paths").update({ claimed_at: iso(now) }).eq("id", path.id).is("claimed_at", null));
+  await logEvent(snapshot.tournament.id, "path.claimed", actorId, path.id);
+  const owner = snapshot.players.find((player) => player.id === path.playerId);
+  if (owner) await unlockReferral(snapshot, owner, now);
+}
+
 /** «Ho pagato»: il percorso comincia a giocare. L'admin controlla il pagamento e, se non c'è, lo toglie. */
 export async function claimPayment(userId: string, tournamentId: string, pathId: string, now = Date.now()) {
   const snapshot = await loadSnapshot(tournamentId);
@@ -377,10 +390,7 @@ export async function claimPayment(userId: string, tournamentId: string, pathId:
   const turn = currentTurn(snapshot);
   // A turno chiuso entrerebbe senza scelta: si aspetta il calcolo.
   if (turn && turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse: premi «Ho pagato» dopo il calcolo.");
-  const db = createAdminSupabase();
-  must(await db.from("survivor_paths").update({ claimed_at: iso(now) }).eq("id", pathId).is("claimed_at", null));
-  await logEvent(tournamentId, "path.claimed", userId, pathId);
-  await unlockReferral(snapshot, me, now);
+  await activatePath(snapshot, path, userId, now);
 }
 
 /** «Rientra in gioco» + «Ho pagato»: stesse regole del rientro fatto dall'admin. */
@@ -492,11 +502,17 @@ export async function playerBoard(userId: string, tournamentId: string, turn: nu
 
 // ---------- Strumenti admin ----------
 
-export async function setPaid(actorId: string, tournamentId: string, pathId: string, paid: boolean) {
-  await ownPath(tournamentId, pathId);
+/** «Pagato» dell'admin vale anche come «Ho pagato»: al giocatore non si chiede più niente. */
+export async function setPaid(actorId: string, tournamentId: string, pathId: string, paid: boolean, now = Date.now()) {
+  const { snapshot, path } = await ownPath(tournamentId, pathId);
   const db = createAdminSupabase();
   must(await db.from("survivor_paths").update({ paid, paid_at: paid ? iso(Date.now()) : null }).eq("id", pathId));
   await logEvent(tournamentId, "path.paid", actorId, pathId, { paid });
+  if (!paid || !path.unclaimed || path.removed || snapshot.tournament.status !== "open") return;
+  const turn = currentTurn(snapshot);
+  // A turno chiuso entrerebbe senza scelta, quindi eliminato: parte dopo il calcolo.
+  if (turn && turnClosed(turn, now)) return;
+  await activatePath(snapshot, path, actorId, now);
 }
 
 export async function setExcluded(actorId: string, tournamentId: string, pathId: string, excluded: boolean) {

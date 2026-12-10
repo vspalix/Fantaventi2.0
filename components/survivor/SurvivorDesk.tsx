@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { COMPETITIONS } from "@/lib/survivor/competition";
 import { pushToast } from "@/lib/toast";
 import type { AdminView } from "@/lib/survivor/views";
 
@@ -49,7 +50,7 @@ export function SurvivorDesk({ initial, homeOnly = false }: { initial: AdminView
       const data = await adminSend({ id: tournament.id, ...body });
       if (data.detail) setView(data.detail);
       if (done) pushToast("ok", done);
-      if (body.action === "delete") router.push("/admin/survivor");
+      if (body.action === "delete") router.push(COMPETITIONS[tournament.competition ?? "serie-a"].adminPath);
     } catch (error) {
       pushToast("err", (error as Error).message);
     } finally {
@@ -328,6 +329,7 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
   const clubs = new Map(view.clubs.map((club) => [club.id, club]));
   const open = tournament.status === "open";
   const test = tournament.isTest;
+  const premier = tournament.competition === "premier";
 
   return (
     <>
@@ -366,7 +368,9 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
         <div className="card stack">
           <p>
             {turn.closed ? "Scelte chiuse. " : turn.deadlineAt ? `Le scelte si chiudono ${WHEN.format(turn.deadlineAt)}. ` : ""}
-            Chiusura e verdetti sono automatici, con i risultati di FantaVenti. Rinvii e risultati si correggono in Giornata.
+            {premier
+              ? "Chiusura e verdetti sono automatici, con orari e risultati di Sky. Se qualcosa non torna, correggi la partita qui sotto."
+              : "Chiusura e verdetti sono automatici, con i risultati di FantaVenti. Rinvii e risultati si correggono in Giornata."}
           </p>
           {open ? <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "advance" }, "Aggiornato")}>Aggiorna adesso</button> : null}
         </div>
@@ -390,6 +394,7 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
                     ))}
                   </div>
                 ) : null}
+                {premier && !test && open ? <PremierFix matchId={match.id} held={match.held} busy={busy} act={act} /> : null}
               </li>
             );
           })}
@@ -402,6 +407,24 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
         </button>
       ) : null}
     </>
+  );
+}
+
+/** Correzione a mano di una partita di Premier, per quando Sky sbaglia o non risponde. */
+function PremierFix({ matchId, held, busy, act }: { matchId: string; held: boolean; busy: boolean; act: Act }) {
+  const [home, setHome] = useState("");
+  const [away, setAway] = useState("");
+  return (
+    <details className="sv-fix">
+      <summary>Correggi</summary>
+      <div className="user-actions">
+        <input type="number" inputMode="numeric" min={0} max={99} value={home} onChange={(event) => setHome(event.target.value)} aria-label="Gol in casa" />
+        <input type="number" inputMode="numeric" min={0} max={99} value={away} onChange={(event) => setAway(event.target.value)} aria-label="Gol in trasferta" />
+        <button type="button" disabled={busy || home === "" || away === ""} onClick={() => void act({ action: "premierMatch", matchId, goals: [Number(home), Number(away)] }, "Risultato salvato", `Salvare ${home}-${away}? La lettura di Sky non lo cambierà più.`)}>Salva risultato</button>
+        <button type="button" aria-pressed={held} disabled={busy} onClick={() => void act({ action: "premierMatch", matchId, held: !held }, held ? "Partita in programma" : "Segnata rinviata")}>Rinviata</button>
+        <button type="button" disabled={busy} onClick={() => void act({ action: "premierMatch", matchId, auto: true }, "Torna a seguire Sky")}>Torna automatico</button>
+      </div>
+    </details>
   );
 }
 
@@ -431,7 +454,7 @@ function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         </label>
         {draft && !tournament.isTest ? (
           <label>
-            Parte dalla giornata di Serie A
+            Parte dalla giornata di {COMPETITIONS[tournament.competition ?? "serie-a"].league}
             <input type="number" min={1} max={38} value={start} onChange={(event) => setStart(Number(event.target.value))} />
           </label>
         ) : null}

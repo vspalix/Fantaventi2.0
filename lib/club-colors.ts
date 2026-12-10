@@ -1,3 +1,5 @@
+import { PREMIER_CLUBS } from "@/lib/premier/clubs";
+
 export type ClubBadgeOverride = {
   code: string;
   primary: string;
@@ -38,10 +40,13 @@ export const SERIE_A_CLUBS: ClubColors[] = [
   { code: "verona", name: "Verona", short: "VER", colors: ["#FFD100", "#0033A0"] },
 ];
 
+/** Tutti i club con uno stemma: Serie A (FantaVenti e FantaSurvivor) e Premier (Last Man Standing). */
+export const BADGE_CLUBS: ClubColors[] = [...SERIE_A_CLUBS, ...PREMIER_CLUBS];
+
 const NEUTRAL: [string, string] = ["#3F3F46", "#27272A"];
 
 const INDEX = new Map<string, ClubColors>();
-for (const club of SERIE_A_CLUBS) {
+for (const club of BADGE_CLUBS) {
   INDEX.set(club.code, club);
   INDEX.set(club.short.toLowerCase(), club);
   INDEX.set(club.name.toLowerCase(), club);

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GameChooser } from "@/components/games/GameChooser";
+import { GAME_HOMES } from "@/lib/games";
 import { readBrand } from "@/lib/server/brand";
 import { gamesFor } from "@/lib/server/games-access";
 import { getSessionUser } from "@/lib/server/session";
@@ -10,7 +11,7 @@ export default async function GamesPage() {
   if (!user) redirect("/accesso");
   const [brand, games] = await Promise.all([readBrand(), gamesFor(user.id)]);
   // Un solo gioco visibile: non c'è nulla da scegliere.
-  if (games.visible.length === 1 && games.hidden.length === 0) redirect(games.visible[0] === "survivor" ? "/survivor" : "/");
+  if (games.visible.length === 1 && games.hidden.length === 0) redirect(GAME_HOMES[games.visible[0]]);
   return (
     <div className="stack">
       <h1 className="section-title">Scegli il gioco</h1>

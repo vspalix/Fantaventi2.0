@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
-import { SurvivorLogo } from "@/components/games/SurvivorLogo";
+import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
 import { Entrants, fetchBoard, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
 import { PayCard } from "@/components/survivor/PayCard";
@@ -11,10 +11,13 @@ import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
 import type { Board } from "@/lib/survivor/board";
+import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 import { untilText } from "@/lib/survivor/when";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
 
 export type Screen = {
+  /** Il campionato del gioco a schermo; assente = Serie A. */
+  competition?: Competition;
   /** Come si paga; assente = pagamento non disponibile. */
   pay?: PayInfo | null;
   tournaments: { id: string; name: string; isTest: boolean; finished: boolean }[];
@@ -37,7 +40,7 @@ const TABS = [
   { id: "home", label: "Home", icon: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" },
   { id: "turni", label: "Giornate", icon: "M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" },
   { id: "statistiche", label: "Statistiche", icon: "M5 20v-7M12 20V4M19 20v-11M3 20h18" },
-  { id: "seriea", label: "Serie A", icon: "M4 6.5h16V20H4zM8 4v4M16 4v4M4 11h16" },
+  { id: "campionato", label: "Campionato", icon: "M4 6.5h16V20H4zM8 4v4M16 4v4M4 11h16" },
 ] as const;
 
 type Tab = (typeof TABS)[number]["id"];
@@ -55,6 +58,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   /** L'ultimo tabellone riletto in diretta, se più nuovo della schermata. */
   const [fresh, setFresh] = useState<{ id: string; board: Board } | null>(null);
   const view = screen.view;
+  const competition = screen.competition ?? "serie-a";
+  const game = COMPETITIONS[competition];
   const [tab, setTab] = useState<Tab>("home");
   /** Il percorso per cui si sta guardando il pagamento del rientro. */
   const [rebuyFor, setRebuyFor] = useState<string | null>(null);
@@ -76,8 +81,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   if (!view) {
     return (
       <section className="card stack survivor-hero">
-        <SurvivorLogo className="game-logo" />
-        <h1>FantaSurvivor</h1>
+        <CompetitionLogo competition={competition} className="game-logo" />
+        <h1>{game.name}</h1>
         <p>Nessun torneo aperto in questo momento. Torna presto.</p>
       </section>
     );
@@ -119,10 +124,10 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   }
 
   async function share() {
-    const url = `${window.location.origin}/survivor`;
-    const text = `Entra in FantaSurvivor con me. Quando premi «Entra nella competizione» scrivi il mio codice: ${view!.inviteCode}`;
+    const url = `${window.location.origin}${game.path}`;
+    const text = `Entra in ${game.name} con me. Quando premi «Entra nella competizione» scrivi il mio codice: ${view!.inviteCode}`;
     try {
-      if (navigator.share) await navigator.share({ title: "FantaSurvivor", text, url });
+      if (navigator.share) await navigator.share({ title: game.name, text, url });
       else {
         await navigator.clipboard.writeText(`${text}\n${url}`);
         pushToast("ok", "Invito copiato");
@@ -155,24 +160,24 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
 
   return (
     <div className="stack sv">
-      <nav className="tabbar sv-tabbar" aria-label="Sezioni di FantaSurvivor">
+      <nav className="tabbar sv-tabbar" aria-label={`Sezioni di ${game.name}`}>
         {TABS.map((item) => (
           <button key={item.id} type="button" data-active={tab === item.id} aria-current={tab === item.id ? "page" : undefined} onClick={() => open(item.id)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            {item.label}
+            {item.id === "campionato" ? game.league : item.label}
           </button>
         ))}
       </nav>
 
       {tab === "turni" ? <SurvivorTurns key={tournament.id} tournamentId={tournament.id} latest={latest} team={team} onTeam={setTeam} /> : null}
       {tab === "statistiche" ? <SurvivorStats board={latest} /> : null}
-      {tab === "seriea" ? <SurvivorSerieA key={tournament.id} calendar={view.calendar} current={turn?.number ?? null} latest={latest} /> : null}
+      {tab === "campionato" ? <SurvivorSerieA key={tournament.id} calendar={view.calendar} current={turn?.number ?? null} latest={latest} /> : null}
 
       {tab !== "home" ? null : <>
       {screen.tournaments.length > 1 ? (
         <nav className="sv-chips" aria-label="Tornei">
           {screen.tournaments.map((item) => (
-            <a key={item.id} className="chip" data-active={item.id === tournament.id} href={`/survivor?torneo=${item.id}`}>
+            <a key={item.id} className="chip" data-active={item.id === tournament.id} href={`${game.path}?torneo=${item.id}`}>
               {item.name}{item.isTest ? " (prova)" : ""}
             </a>
           ))}
@@ -180,7 +185,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       ) : null}
 
       <section className="card sv-head">
-        <SurvivorLogo className="sv-mark" />
+        <CompetitionLogo competition={competition} className="sv-mark" />
         <div>
           <h1>{tournament.name}</h1>
           <p>
@@ -270,7 +275,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           <h2>{view.canEnter ? "Sei dei nostri?" : "Iscrizioni chiuse"}</h2>
           <p>
             {view.canEnter
-              ? "A ogni turno scegli una squadra di Serie A che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori."
+              ? "A ogni turno scegli una squadra di {game.league} che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori."
               : "Il torneo è già iniziato. Puoi seguire chi è ancora in gioco."}
           </p>
           {view.canEnter ? (

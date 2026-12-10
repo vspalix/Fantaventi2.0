@@ -1,0 +1,49 @@
+// La pagina del giocatore, la stessa per FantaSurvivor e Last Man Standing.
+import Link from "next/link";
+import { CompetitionLogo } from "@/components/games/CompetitionLogo";
+import { ViewSwitch } from "@/components/ViewSwitch";
+import { SurvivorGame } from "@/components/survivor/SurvivorGame";
+import { publicError } from "@/lib/server/api-error";
+import { isSuperAdmin } from "@/lib/server/platform-role";
+import { getSessionUser } from "@/lib/server/session";
+import { playerScreen } from "@/lib/server/survivor/service";
+import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
+import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
+
+export async function PlayerPage({ competition, wanted }: { competition: Competition; wanted: string | null }) {
+  const game = COMPETITIONS[competition];
+  const user = hasPublicSupabaseEnv() ? await getSessionUser() : null;
+  if (!user || !hasServiceSupabaseEnv()) {
+    return (
+      <section className="card stack survivor-hero">
+        <CompetitionLogo competition={competition} className="game-logo" />
+        <h1>{game.name}</h1>
+        <p>A ogni turno scegli una squadra di {game.league}. Se vince vai avanti, se pareggia o perde sei fuori. Vince l&apos;ultimo rimasto.</p>
+        <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account</Link>
+        <Link className="ghost" href="/accesso">Ho già un account</Link>
+      </section>
+    );
+  }
+  try {
+    const [screen, admin] = await Promise.all([
+      playerScreen(user.id, wanted, Date.now(), competition),
+      // Se il ruolo non si legge, il gioco si apre lo stesso senza il tasto.
+      isSuperAdmin(user.id).catch(() => false),
+    ]);
+    return (
+      <div className="stack">
+        <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} />
+        {admin ? <ViewSwitch to="host" href={game.adminPath} /> : null}
+      </div>
+    );
+  } catch (error) {
+    return (
+      <section className="card stack survivor-hero">
+        <CompetitionLogo competition={competition} className="game-logo" />
+        <h1>{game.name}</h1>
+        <p>{publicError(`Schermata ${game.name}`, error).message}</p>
+      </section>
+    );
+  }
+}

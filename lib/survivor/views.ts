@@ -115,6 +115,7 @@ export function playerView(snapshot: Snapshot, userId: string, now: number) {
   return {
     tournament: {
       id: snapshot.tournament.id,
+      competition: snapshot.tournament.competition ?? "serie-a",
       name: snapshot.tournament.name,
       prizeText: snapshot.tournament.prizeText,
       isTest: snapshot.tournament.isTest,

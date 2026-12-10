@@ -37,7 +37,7 @@ export type SendResult = {
   pushFailed: boolean;
 };
 
-export type Recipient = { id: string; name: string; email: string; devices: number; leagueIds: string[]; survivor: boolean };
+export type Recipient = { id: string; name: string; email: string; devices: number; leagueIds: string[]; survivor: boolean; lms?: boolean };
 export type RecipientList = { people: Recipient[]; leagues: { id: string; name: string }[] };
 
 export function matchingRecipients(people: readonly Recipient[], search: string) {

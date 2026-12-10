@@ -10,6 +10,7 @@ import {
   type SurvivorMatch,
   type TournamentVerdict,
 } from "./rules";
+import type { Competition } from "./competition";
 
 /** Nei tornei di prova non c'è un orario: le scelte si chiudono solo con il tasto dell'admin. */
 export const NO_DEADLINE = Date.UTC(2100, 0, 1);
@@ -20,6 +21,10 @@ export type Result = { state: "winner" | "split"; pathIds: string[] };
 export type Tournament = {
   id: string;
   seasonId: string;
+  /** Assente nei tornei nati prima di Last Man Standing: Serie A. */
+  competition?: Competition;
+  /** Solo Premier: la stagione delle partite. */
+  premierSeason?: string | null;
   name: string;
   startMatchday: number | null;
   status: "draft" | "open" | "finished";
@@ -40,7 +45,7 @@ export type TurnMatch = SurvivorMatch & {
 export type Turn = {
   id: string;
   number: number;
-  /** Giornata di Serie A; vuota nei tornei di prova. */
+  /** Giornata di campionato; vuota nei tornei di prova. */
   matchday: number | null;
   deadlineAt: number;
   lockedAt: number | null;

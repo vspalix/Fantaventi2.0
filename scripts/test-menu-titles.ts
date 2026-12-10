@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ADMIN_GROUPS, ADMIN_HOME, ADMIN_MENU, ADMIN_TABS } from "../lib/admin-area";
 import { hubTabOf } from "../lib/hub-tabs";
+import { COMPETITIONS } from "../lib/survivor/competition";
 
 type Case = { name: string; pass: boolean; detail: string };
 
@@ -42,7 +43,10 @@ export function runMenuTitleChecks() {
   }
   for (const section of sections) {
     const file = TITLE_ELSEWHERE[section.href] ?? `app${section.href}/page.tsx`;
-    const found = headings(read(file));
+    const game = Object.values(COMPETITIONS).find((item) => item.adminPath === section.href);
+    const found = game
+      ? read("components/survivor/AdminPages.tsx").includes(">{game.name}</h1>") ? [game.name] : []
+      : headings(read(file));
     add(
       `Admin «${section.label}»: stesso titolo nella pagina`,
       found.length > 0 && found.every((title) => title === section.label),

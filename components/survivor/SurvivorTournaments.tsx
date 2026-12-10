@@ -6,10 +6,12 @@ import { useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
 import { pushToast } from "@/lib/toast";
+import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
 type Row = { id: string; name: string; status: keyof typeof STATUS_LABEL; isTest: boolean; startMatchday: number | null };
 
-export function SurvivorTournaments({ tournaments, matchdays }: { tournaments: Row[]; matchdays: number[] }) {
+export function SurvivorTournaments({ competition, tournaments, matchdays }: { competition: Competition; tournaments: Row[]; matchdays: number[] }) {
+  const game = COMPETITIONS[competition];
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -18,8 +20,8 @@ export function SurvivorTournaments({ tournaments, matchdays }: { tournaments: R
   async function create(action: "create" | "createTest") {
     setBusy(action);
     try {
-      const data = await adminSend(action === "create" ? { action, name, startMatchday: start || null } : { action });
-      router.push(`/admin/survivor/${data.id}`);
+      const data = await adminSend(action === "create" ? { action, name, competition, startMatchday: start || null } : { action, competition });
+      router.push(`${game.adminPath}/${data.id}`);
     } catch (error) {
       pushToast("err", (error as Error).message);
       setBusy(null);
@@ -40,7 +42,7 @@ export function SurvivorTournaments({ tournaments, matchdays }: { tournaments: R
         <ul className="sv-list">
           {tournaments.map((item) => (
             <li key={item.id}>
-              <Link href={`/admin/survivor/${item.id}`}>
+              <Link href={`${game.adminPath}/${item.id}`}>
                 <strong>{item.name}</strong>
                 <small>{item.isTest ? "Prova" : item.startMatchday ? `Dalla giornata ${item.startMatchday}` : "Partenza da scegliere"}</small>
                 <i data-status={item.status}>{STATUS_LABEL[item.status]}</i>
@@ -54,10 +56,10 @@ export function SurvivorTournaments({ tournaments, matchdays }: { tournaments: R
         <h2>Nuovo torneo vero</h2>
         <label>
           Nome
-          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} placeholder="Survivor 2026" required />
+          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} placeholder={`${game.name} 2026`} required />
         </label>
         <label>
-          Parte dalla giornata di Serie A
+          Parte dalla giornata di {game.league}
           <select value={start} onChange={(event) => setStart(Number(event.target.value))}>
             {matchdays.map((number) => <option key={number} value={number}>Giornata {number}</option>)}
           </select>

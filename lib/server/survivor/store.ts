@@ -1,9 +1,12 @@
-// FantaSurvivor: letture. Di FantaVenti si leggono soltanto profili, club, giornate e partite.
+// FantaSurvivor e Last Man Standing: letture. Di FantaVenti si leggono soltanto profili, club, giornate e partite.
+import { PREMIER_COMPETITION_ID } from "@/lib/premier/clubs";
+import { premierRows } from "@/lib/server/premier";
 import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
 import { inParallel, readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { NO_DEADLINE, type Club, type Snapshot, type Tournament, type Turn, type TurnMatch } from "@/lib/survivor/engine";
 import type { PickOutcome } from "@/lib/survivor/rules";
+import { competitionOf, type Competition } from "@/lib/survivor/competition";
 
 export const DB_NOT_READY = "Il database di FantaSurvivor non è ancora pronto.";
 
@@ -12,7 +15,7 @@ export function fail(message: string, status = 409) {
 }
 
 export function missingTables(message: string) {
-  return /survivor_/i.test(message) && /could not find|schema cache|does not exist/i.test(message);
+  return /survivor_|premier_/i.test(message) && /could not find|schema cache|does not exist/i.test(message);
 }
 
 /** Il risultato di una richiesta al database, o l'errore giusto. */
@@ -25,6 +28,8 @@ export function must<T>(result: { data: T; error: { message: string } | null }):
 export type TournamentRow = {
   id: string;
   season_id: string;
+  competition?: string | null;
+  premier_season?: string | null;
   name: string;
   start_matchday: number | null;
   status: Tournament["status"];
@@ -38,6 +43,8 @@ export function tournamentOf(row: TournamentRow): Tournament {
   return {
     id: row.id,
     seasonId: row.season_id,
+    competition: competitionOf(row.competition),
+    premierSeason: row.premier_season ?? null,
     name: row.name,
     startMatchday: row.start_matchday,
     status: row.status,
@@ -47,17 +54,27 @@ export function tournamentOf(row: TournamentRow): Tournament {
   };
 }
 
-export async function listTournamentRows() {
+/** Senza campionato tornano tutti. Il filtro sta qui, così vale anche prima della colonna nel database. */
+export async function listTournamentRows(competition?: Competition) {
   const db = createAdminSupabase();
-  return must(await db.from("survivor_tournaments").select("*").order("created_at", { ascending: false })) as TournamentRow[];
+  const rows = must(await db.from("survivor_tournaments").select("*").order("created_at", { ascending: false })) as TournamentRow[];
+  return competition ? rows.filter((row) => competitionOf(row.competition) === competition) : rows;
 }
 
-export async function loadClubs(seasonId: string): Promise<Club[]> {
+type ClubRow = { club_id: string; clubs: { code: string; club_translations: { locale: string; name: string; short_name: string }[] | null } | null };
+
+async function clubRows(seasonId: string, competition: Competition): Promise<ClubRow[]> {
   const db = createAdminSupabase();
-  const rows = must(await db.from("season_clubs").select("club_id, clubs(code, club_translations(locale, name, short_name))").eq("season_id", seasonId)) as unknown as {
-    club_id: string;
-    clubs: { code: string; club_translations: { locale: string; name: string; short_name: string }[] | null } | null;
-  }[];
+  if (competition === "premier") {
+    const rows = must(await db.from("clubs").select("id, code, club_translations(locale, name, short_name)").eq("competition_id", PREMIER_COMPETITION_ID)) as unknown as
+      ({ id: string } & NonNullable<ClubRow["clubs"]>)[];
+    return rows.map((row) => ({ club_id: row.id, clubs: row }));
+  }
+  return must(await db.from("season_clubs").select("club_id, clubs(code, club_translations(locale, name, short_name))").eq("season_id", seasonId)) as unknown as ClubRow[];
+}
+
+export async function loadClubs(seasonId: string, competition: Competition = "serie-a"): Promise<Club[]> {
+  const rows = await clubRows(seasonId, competition);
   return rows.map((row) => {
     const names = row.clubs?.club_translations ?? [];
     const label = names.find((item) => item.locale === "it") ?? names[0];
@@ -94,13 +111,13 @@ export async function loadRealMatches(gameweekIds: string[]) {
   return must(result);
 }
 
-type TurnRow = { id: string; number: number; gameweek_id: string | null; deadline_at: string; locked_at: string | null; settled_at: string | null };
+type TurnRow = { id: string; number: number; gameweek_id: string | null; matchday?: number | null; deadline_at: string; locked_at: string | null; settled_at: string | null };
 
 const time = (value: string | null) => (value ? new Date(value).getTime() : null);
 
 async function loadTurns(tournament: Tournament): Promise<Turn[]> {
   const db = createAdminSupabase();
-  const rows = must(await db.from("survivor_turns").select("id, number, gameweek_id, deadline_at, locked_at, settled_at").eq("tournament_id", tournament.id).order("number")) as TurnRow[];
+  const rows = must(await db.from("survivor_turns").select("*").eq("tournament_id", tournament.id).order("number")) as TurnRow[];
   if (rows.length === 0) return [];
 
   const matches = new Map<string, TurnMatch[]>(rows.map((row) => [row.id, []]));
@@ -120,6 +137,22 @@ async function loadTurns(tournament: Tournament): Promise<Turn[]> {
         finished: match.home_goals !== null && match.away_goals !== null,
         held: match.held,
         kickoffAt: null,
+      });
+    }
+  } else if (tournament.competition === "premier") {
+    const real = await premierRows(tournament.premierSeason ?? "");
+    const turnOf = new Map(rows.map((row) => [row.matchday, row.id]));
+    for (const match of [...real].sort((a, b) => Date.parse(a.kickoff_at) - Date.parse(b.kickoff_at))) {
+      matches.get(turnOf.get(match.matchday) ?? "")?.push({
+        id: match.id,
+        homeClubId: match.home_club_id,
+        awayClubId: match.away_club_id,
+        homeGoals: match.home_goals,
+        awayGoals: match.away_goals,
+        finished: match.status === "finished",
+        held: match.admin_held ?? match.held,
+        kickoffAt: Date.parse(match.kickoff_at),
+        live: null,
       });
     }
   } else {
@@ -161,7 +194,7 @@ async function loadTurns(tournament: Tournament): Promise<Turn[]> {
     return {
       id: row.id,
       number: row.number,
-      matchday: row.gameweek_id ? numbers.get(row.gameweek_id) ?? null : null,
+      matchday: row.gameweek_id ? numbers.get(row.gameweek_id) ?? null : row.matchday ?? null,
       deadlineAt: deadline,
       lockedAt: time(row.locked_at),
       settledAt: time(row.settled_at),
@@ -176,7 +209,7 @@ export async function loadSnapshot(tournamentId: string): Promise<Snapshot> {
   if (!row) throw fail("Torneo non trovato.", 404);
   const tournament = tournamentOf(row);
   const [clubs, turns, playerRows, inviteRows] = await Promise.all([
-    loadClubs(tournament.seasonId),
+    loadClubs(tournament.seasonId, tournament.competition),
     loadTurns(tournament),
     readAllRows<{ id: string; user_id: string | null; nickname: string | null; invite_code: string; entered_at: string }>((from, to) => db
       .from("survivor_players").select("id, user_id, nickname, invite_code, entered_at").eq("tournament_id", tournamentId).order("id").range(from, to)),

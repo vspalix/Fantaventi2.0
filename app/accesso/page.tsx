@@ -7,6 +7,7 @@ import { SetupNotice } from "@/components/SetupNotice";
 import { socialPreview } from "@/lib/social";
 import { loadInvitePreview } from "@/lib/server/invite-preview";
 import { readBrand } from "@/lib/server/brand";
+import { GAME_NAMES } from "@/lib/games";
 import { INVITE_COOKIE, joinHref, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
 import { readHiddenGames, readSurvivorPay } from "@/lib/server/platform-settings";
 import { getSessionUser } from "@/lib/server/session";
@@ -35,9 +36,12 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
   if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? (cookieCode ? joinHref(cookieCode) : "/"));
   const [brand, invite] = await Promise.all([readBrand(), loadInvitePreview(inviteCodeOf(next))]);
   const signingUp = Boolean(invite) || query.nuovo === "1";
-  // La quota di FantaSurvivor si mostra a chi si registra, se il gioco è visibile agli utenti e il pagamento è disponibile.
+  // La quota si mostra a chi si registra, se almeno un gioco a pagamento è visibile agli utenti.
   const pay = signingUp && hasServiceSupabaseEnv()
-    ? await Promise.all([readHiddenGames(), readSurvivorPay()]).then(([hidden, info]) => (hidden.includes("survivor") ? null : info)).catch(() => null)
+    ? await Promise.all([readHiddenGames(), readSurvivorPay()]).then(([hidden, info]) => {
+      const games = (["survivor", "lms"] as const).filter((game) => !hidden.includes(game)).map((game) => GAME_NAMES[game]);
+      return games.length > 0 ? { info, games: games.join(" o ") } : null;
+    }).catch(() => null)
     : null;
   return (
     <section className="stack" style={{ maxWidth: 480 }}>
@@ -62,7 +66,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
       {hasPublicSupabaseEnv()
         ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" ? "sign-up" : "sign-in"} /></div>
         : <SetupNotice />}
-      {pay ? <PayCard pay={pay} title="Vuoi giocare a FantaSurvivor?" reason="il tuo nome e l'email con cui ti registri" /> : null}
+      {pay ? <PayCard pay={pay.info} title={`Vuoi giocare a ${pay.games}?`} reason="il tuo nome e l'email con cui ti registri" /> : null}
     </section>
   );
 }

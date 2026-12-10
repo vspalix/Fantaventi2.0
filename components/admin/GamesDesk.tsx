@@ -7,7 +7,7 @@ import { DEFAULT_PAYPAL_URL, GAME_IDS, GAME_NAMES, type GameId, type PayInfo } f
 
 type State = { hidden: GameId[]; pay: PayInfo };
 
-/** Quali giochi vedono gli utenti, e come si paga FantaSurvivor. */
+/** Quali giochi vedono gli utenti, e come si pagano FantaSurvivor e Last Man Standing. */
 export function GamesDesk({ initial }: { initial: State }) {
   const [state, setState] = useState(initial);
   const [link, setLink] = useState(initial.pay.paypalUrl);
@@ -49,8 +49,8 @@ export function GamesDesk({ initial }: { initial: State }) {
           );
         })}
       </section>
-      <section className="sa-card db-panel" aria-label="Pagamento FantaSurvivor">
-        <h2>Pagamento FantaSurvivor</h2>
+      <section className="sa-card db-panel" aria-label="Pagamento FantaSurvivor e Last Man Standing">
+        <h2>Pagamento FantaSurvivor e Last Man Standing</h2>
         <label className="adm-field">
           <span>Link di «Paga tramite PayPal»</span>
           <input type="url" inputMode="url" autoComplete="off" value={link} placeholder={DEFAULT_PAYPAL_URL} onChange={(event) => setLink(event.target.value)} />

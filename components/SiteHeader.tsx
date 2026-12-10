@@ -178,13 +178,14 @@ export function SiteHeader({
   /** Con «Altro» aperto si accende solo lui. */
   const on = open === "more" ? "altro" : lit;
 
-  // La scelta del gioco, FantaSurvivor e l'Account non hanno i menu di FantaVenti.
-  if (email && (pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/survivor"))) {
-    const survivor = pathname.startsWith("/survivor");
+  // La scelta del gioco, FantaSurvivor, Last Man Standing e l'Account non hanno i menu di FantaVenti.
+  if (email && (pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/survivor") || pathname.startsWith("/last-man-standing"))) {
+    const survivorName = pathname.startsWith("/survivor") ? "FantaSurvivor" : pathname.startsWith("/last-man-standing") ? "Last Man Standing" : null;
+    const survivor = survivorName !== null;
     return (
       <header className="site-header">
         <div className="shell dash-shell">
-          <span className="league-current">{survivor ? "FantaSurvivor" : pathname === "/account" ? "Account" : "I tuoi giochi"}</span>
+          <span className="league-current game-name">{survivorName ?? (pathname === "/account" ? "Account" : "I tuoi giochi")}</span>
           <div className="head-tools">
             {survivor && canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
             {/* «/» riapre l'ultimo gioco scelto. */}

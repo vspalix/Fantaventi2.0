@@ -2,7 +2,7 @@ import { reportError } from "@/lib/server/error-report";
 import { advanceAll } from "./service";
 import { DB_NOT_READY } from "./store";
 
-/** Con la sveglia dei voti: chiude i turni scaduti e risolve quelli con i risultati. */
+/** I due giochi, con la sveglia dei voti: chiude i turni scaduti e risolve quelli con i risultati. */
 export async function advanceSurvivorSafely() {
   try {
     await advanceAll();

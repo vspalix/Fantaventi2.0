@@ -45,6 +45,7 @@ const UNIQUE: Record<string, string[][]> = {
   engagement_notices: [["dedupe_key"]],
   league_badges: [["league_id", "gameweek_id", "kind"]],
   live_rank_snapshots: [["league_id", "gameweek_id", "fantasy_team_id"]],
+  premier_matches: [["season", "home_club_id", "away_club_id"]],
   survivor_players: [["tournament_id", "user_id"]],
   survivor_invites: [["tournament_id", "invitee_user_id"]],
   survivor_paths: [["player_id", "slot"]],

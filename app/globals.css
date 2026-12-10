@@ -3340,11 +3340,12 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-pick .cs-match { gap: 4px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
 .sv-pick .cs-middle { min-width: 46px; }
 .sv-pick .cs-time { padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--muted); }
-.sv-pick button.cs-team { display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-height: 44px; padding: 4px 8px; border-radius: 11px; border: 1px solid transparent; background: var(--surface); color: var(--text); text-align: left; }
+.sv-pick button.cs-team { display: flex; align-items: center; justify-content: flex-start; gap: 5px; min-height: 44px; padding: 4px 5px; border-radius: 11px; border: 1px solid transparent; background: var(--surface); color: var(--text); text-align: left; }
 .sv-pick button.cs-team[data-side="away"] { flex-direction: row-reverse; text-align: right; }
 .sv-pick button.cs-team .team-badge { flex: none; width: 22px; height: 22px; }
 .sv-pick button.cs-team .sv-shield { width: 30px; height: 30px; }
-.sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* I nomi lunghi vanno a capo: tagliati, due squadre della stessa città sembrano uguali. */
+.sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: var(--fs-sm); line-height: 1.15; overflow-wrap: break-word; }
 .sv-pick button.cs-team .team-badge + span { max-width: none; }
 .sv-pick button.cs-team small { color: var(--muted); font-size: 10px; text-transform: uppercase; }
 .sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
@@ -3499,6 +3500,8 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
   .head-tools .head-games { max-width: 76px; padding: 0 8px; font-size: var(--fs-xs); line-height: 1.15; text-align: center; white-space: normal; }
 }
 .head-tools .menu-pill { text-decoration: none; }
+/* «Last Man Standing» è lungo: sul telefono va su due righe invece di essere tagliato. */
+.league-current.game-name { display: flex; align-items: center; min-height: 44px; line-height: 1.15; white-space: normal; }
 .games-account { display: grid; gap: 4px; color: var(--text); text-decoration: none; text-align: center; }
 .games-account:hover { border-color: var(--accent); }
 .games-account small { color: var(--muted); font-size: var(--fs-sm); }
@@ -3523,3 +3526,8 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .adm-pick-list small { color: var(--muted); font-size: var(--fs-xs); }
 .adm-pick-list em { flex: none; color: var(--muted); font-size: var(--fs-xs); font-style: normal; }
 .adm-pick-list em[data-on="true"] { color: var(--ok); }
+
+/* Last Man Standing: correzione a mano di una partita di Premier. */
+.sv-fix { grid-column: 1 / -1; }
+.sv-fix summary { cursor: pointer; font-size: 0.85rem; opacity: 0.7; }
+.sv-fix input { width: 4.5rem; }

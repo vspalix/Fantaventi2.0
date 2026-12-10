@@ -1,4 +1,4 @@
-// FantaSurvivor: tutto ciò che scrive. Le regole stanno in lib/survivor, qui si salvano.
+// FantaSurvivor e Last Man Standing: tutto ciò che scrive. Le regole stanno in lib/survivor, qui si salvano.
 import { randomBytes, randomUUID } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import {
@@ -18,6 +18,8 @@ import {
 } from "@/lib/survivor/engine";
 import { reportError } from "@/lib/server/error-report";
 import { sendPushToUsers } from "@/lib/server/web-push";
+import { premierRows, syncPremierIfDue } from "@/lib/server/premier";
+import { COMPETITIONS, competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 import { readSurvivorPay } from "@/lib/server/platform-settings";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
@@ -93,21 +95,45 @@ async function addPath(playerId: string, slot: number, now: number, claimed = tr
 
 // ---------- Torneo e turni ----------
 
-/** Crea i turni dalle giornate di Serie A e aggiorna le chiusure di quelli ancora aperti. */
-async function syncRealTurns(tournamentId: string, seasonId: string, startMatchday: number) {
+type SeasonWeek = { number: number; gameweekId: string | null; deadline: number; matches: { kickoffAt: number; held: boolean }[] };
+type RealSource = { seasonId: string; competition?: Competition; premierSeason?: string | null };
+
+/** Le giornate del campionato del torneo, con le loro partite. */
+async function seasonWeeks(source: RealSource, startMatchday: number): Promise<SeasonWeek[]> {
+  const wanted = (number: number) => number >= startMatchday && number <= SEASON_LAST_MATCHDAY;
+  if (source.competition === "premier") {
+    const rows = (await premierRows(source.premierSeason ?? "")).filter((row) => wanted(row.matchday));
+    return [...new Set(rows.map((row) => row.matchday))].sort((a, b) => a - b).map((number) => {
+      const matches = rows.filter((row) => row.matchday === number).map((row) => ({ kickoffAt: Date.parse(row.kickoff_at), held: row.admin_held ?? row.held }));
+      return { number, gameweekId: null, deadline: Math.min(...matches.map((match) => match.kickoffAt)), matches };
+    });
+  }
   const db = createAdminSupabase();
-  const weeks = (must(await db.from("gameweeks").select("id, number, deadline_at").eq("season_id", seasonId).order("number")) as { id: string; number: number; deadline_at: string }[])
-    .filter((week) => week.number >= startMatchday && week.number <= SEASON_LAST_MATCHDAY);
+  const weeks = (must(await db.from("gameweeks").select("id, number, deadline_at").eq("season_id", source.seasonId).order("number")) as { id: string; number: number; deadline_at: string }[])
+    .filter((week) => wanted(week.number));
   const matches = await loadRealMatches(weeks.map((week) => week.id));
-  const existing = must(await db.from("survivor_turns").select("id, gameweek_id, deadline_at, locked_at").eq("tournament_id", tournamentId)) as { id: string; gameweek_id: string; deadline_at: string; locked_at: string | null }[];
-  const byWeek = new Map(existing.map((turn) => [turn.gameweek_id, turn]));
+  return weeks.map((week) => ({
+    number: week.number,
+    gameweekId: week.id,
+    deadline: new Date(week.deadline_at).getTime(),
+    matches: matches.filter((match) => match.gameweek_id === week.id).map((match) => ({ kickoffAt: new Date(match.kickoff_at).getTime(), held: heldRow(match) })),
+  }));
+}
+
+/** Crea i turni dalle giornate di campionato e aggiorna le chiusure di quelli ancora aperti. */
+async function syncRealTurns(tournamentId: string, source: RealSource, startMatchday: number) {
+  const db = createAdminSupabase();
+  const weeks = await seasonWeeks(source, startMatchday);
+  const existing = must(await db.from("survivor_turns").select("*").eq("tournament_id", tournamentId)) as { id: string; gameweek_id: string | null; matchday?: number | null; deadline_at: string; locked_at: string | null }[];
+  const byWeek = new Map(existing.map((turn) => [turn.gameweek_id ?? turn.matchday, turn]));
   const missing: Record<string, unknown>[] = [];
   for (const week of weeks) {
-    const kickoffs = matches.filter((match) => match.gameweek_id === week.id).map((match) => ({ kickoffAt: new Date(match.kickoff_at).getTime(), held: heldRow(match) }));
-    const deadline = iso(turnDeadline(kickoffs) ?? new Date(week.deadline_at).getTime());
-    const turn = byWeek.get(week.id);
+    const deadline = iso(turnDeadline(week.matches) ?? week.deadline);
+    const turn = byWeek.get(week.gameweekId ?? week.number);
     if (!turn) {
-      missing.push({ id: randomUUID(), tournament_id: tournamentId, number: week.number - startMatchday + 1, gameweek_id: week.id, deadline_at: deadline, locked_at: null, settled_at: null });
+      // La colonna «matchday» si scrive solo per la Premier, che non ha le giornate di FantaVenti.
+      const own = week.gameweekId ? {} : { matchday: week.number };
+      missing.push({ id: randomUUID(), tournament_id: tournamentId, number: week.number - startMatchday + 1, gameweek_id: week.gameweekId, ...own, deadline_at: deadline, locked_at: null, settled_at: null });
     } else if (!turn.locked_at && new Date(turn.deadline_at).getTime() !== new Date(deadline).getTime()) {
       must(await db.from("survivor_turns").update({ deadline_at: deadline }).eq("id", turn.id));
     }
@@ -125,9 +151,9 @@ function shuffled<T>(items: T[]) {
 }
 
 /** Un turno di prova: partite inventate tra i 20 club. */
-async function createTestTurn(tournamentId: string, seasonId: string, number: number) {
+async function createTestTurn(tournamentId: string, seasonId: string, competition: Competition, number: number) {
   const db = createAdminSupabase();
-  const clubs = shuffled(await loadClubs(seasonId));
+  const clubs = shuffled(await loadClubs(seasonId, competition));
   const turnId = randomUUID();
   must(await db.from("survivor_turns").insert({ id: turnId, tournament_id: tournamentId, number, gameweek_id: null, deadline_at: iso(NO_DEADLINE), locked_at: null, settled_at: null }));
   const matches = Array.from({ length: Math.floor(clubs.length / 2) }, (_, index) => ({
@@ -143,7 +169,8 @@ async function createTestTurn(tournamentId: string, seasonId: string, number: nu
   must(await db.from("survivor_test_matches").insert(matches));
 }
 
-export async function createTournament(actorId: string, input: { name: string; isTest: boolean; seasonId: string; startMatchday: number | null }, now = Date.now()) {
+export async function createTournament(actorId: string, input: { name: string; isTest: boolean; seasonId: string; startMatchday: number | null; competition?: Competition }, now = Date.now()) {
+  const competition = input.competition ?? "serie-a";
   const name = input.name.trim().slice(0, 60);
   if (!name) throw fail("Dai un nome al torneo.", 400);
   const db = createAdminSupabase();
@@ -151,6 +178,8 @@ export async function createTournament(actorId: string, input: { name: string; i
   must(await db.from("survivor_tournaments").insert({
     id,
     season_id: input.seasonId,
+    // Le due colonne si scrivono solo per la Premier: FantaSurvivor funziona anche senza.
+    ...(competition === "premier" ? { competition, premier_season: premierSeason(now) } : {}),
     name,
     start_matchday: input.isTest ? null : input.startMatchday,
     // Il torneo di prova è subito giocabile, quello vero resta in bozza finché non lo apri.
@@ -160,7 +189,7 @@ export async function createTournament(actorId: string, input: { name: string; i
     result: null,
     created_at: iso(now),
   }));
-  if (input.isTest) await createTestTurn(id, input.seasonId, 1);
+  if (input.isTest) await createTestTurn(id, input.seasonId, competition, 1);
   await logEvent(id, "tournament.created", actorId);
   return id;
 }
@@ -194,7 +223,8 @@ export async function openTournament(actorId: string, id: string, now = Date.now
   if (!tournament.isTest) {
     const start = tournament.startMatchday;
     if (!start) throw fail("Scegli prima la giornata di partenza.", 400);
-    await syncRealTurns(id, tournament.seasonId, start);
+    if (tournament.competition === "premier") await syncPremierIfDue(now);
+    await syncRealTurns(id, tournament, start);
     const first = (await loadSnapshot(id)).turns.find((turn) => turn.number === 1);
     if (!first || first.matches.length === 0 || now >= first.deadlineAt) {
       // Niente turni lasciati a metà: si potrà scegliere un'altra giornata.
@@ -249,7 +279,7 @@ export async function advance(tournamentId: string, now = Date.now()) {
   const { tournament } = snapshot;
   if (tournament.status !== "open") return { settled };
   if (!tournament.isTest && tournament.startMatchday) {
-    await syncRealTurns(tournamentId, tournament.seasonId, tournament.startMatchday);
+    await syncRealTurns(tournamentId, tournament, tournament.startMatchday);
     snapshot = await loadSnapshot(tournamentId);
   }
   const db = createAdminSupabase();
@@ -274,7 +304,7 @@ export async function advance(tournamentId: string, now = Date.now()) {
       await activatePath(snapshot, path, null, now);
     }
     if (tournament.isTest && !snapshot.turns.some((item) => item.number === turn.number + 1)) {
-      await createTestTurn(tournamentId, tournament.seasonId, turn.number + 1);
+      await createTestTurn(tournamentId, tournament.seasonId, tournament.competition ?? "serie-a", turn.number + 1);
     }
     snapshot = await loadSnapshot(tournamentId);
   }
@@ -282,10 +312,13 @@ export async function advance(tournamentId: string, now = Date.now()) {
 }
 
 export async function advanceAll(now = Date.now()) {
-  for (const row of await listTournamentRows()) {
-    // Quelli di prova li muove l'admin con i suoi tasti.
-    if (row.status === "open" && !row.is_test) await advance(row.id, now);
+  // Quelli di prova li muove l'admin con i suoi tasti.
+  const open = (await listTournamentRows()).filter((row) => row.status === "open" && !row.is_test);
+  // La Premier si legge solo se c'è un torneo che la usa. Se Sky non risponde, gli altri vanno avanti.
+  if (open.some((row) => competitionOf(row.competition) === "premier")) {
+    await syncPremierIfDue(now).catch((error: unknown) => reportError("Last Man Standing: calendario e risultati", error));
   }
+  for (const row of open) await advance(row.id, now);
 }
 
 /** Rimette in gioco l'ultimo turno risolto, per correggere un risultato sbagliato. */
@@ -361,10 +394,11 @@ async function unlockReferral(snapshot: Snapshot, me: { id: string; userId: stri
   await logEvent(tournamentId, "referral.unlocked", me.userId);
   if (inviter.userId) {
     // L'avviso è un di più: se non parte, il percorso c'è lo stesso.
+    const game = COMPETITIONS[snapshot.tournament.competition ?? "serie-a"];
     await sendPushToUsers([inviter.userId], {
-      title: "FantaSurvivor",
+      title: game.name,
       body: "Il tuo referral si è iscritto: hai un nuovo percorso disponibile.",
-      url: "/survivor",
+      url: game.path,
     }).catch((error: unknown) => reportError("Avviso referral FantaSurvivor", error));
   }
 }
@@ -451,7 +485,7 @@ export async function adminPick(actorId: string, tournamentId: string, pathId: s
 async function screenSnapshot(tournamentId: string, now: number) {
   const snapshot = await loadSnapshot(tournamentId);
   if (skyTurns(snapshot, now).length === 0) return snapshot;
-  return withSkyScores(snapshot, await skyLiveScores(), now);
+  return withSkyScores(snapshot, await skyLiveScores(snapshot.tournament.competition), now);
 }
 
 /** Il proprio codice invito, creato la prima volta che va mostrato. */
@@ -471,8 +505,12 @@ async function readableCode(userId: string, current: string) {
 }
 
 /** Il torneo da mostrare ai giocatori: quello richiesto, o il vero più recente, o la prova. */
-export async function playerScreen(userId: string, wanted: string | null, now = Date.now()) {
-  const rows = (await listTournamentRows()).filter((row) => row.status !== "draft");
+export async function playerScreen(userId: string, wanted: string | null, now = Date.now(), game: Competition = "serie-a") {
+  const all = (await listTournamentRows()).filter((row) => row.status !== "draft");
+  // Il torneo richiesto dice da sé il suo gioco.
+  const asked = all.find((row) => row.id === wanted);
+  const competition = asked ? competitionOf(asked.competition) : game;
+  const rows = all.filter((row) => competitionOf(row.competition) === competition);
   const pick = rows.find((row) => row.id === wanted)
     ?? rows.find((row) => !row.is_test && row.status === "open")
     ?? rows.find((row) => row.status === "open")
@@ -486,6 +524,7 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     });
   }
   return {
+    competition,
     // Se le impostazioni non si leggono, il pagamento semplicemente non si mostra.
     pay: await readSurvivorPay().catch(() => null),
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),

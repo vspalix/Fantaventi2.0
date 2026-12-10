@@ -8,7 +8,7 @@ import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, RowState } from "@/lib/survivor/board";
 import type { PlayerView } from "@/lib/survivor/views";
 
-// Le sezioni sotto la Home: Giornate, Statistiche e Serie A.
+// Le sezioni sotto la Home: Giornate, Statistiche e il campionato.
 
 const PAGE = 60;
 const STATES: { id: RowState; label: string }[] = [
@@ -197,7 +197,7 @@ export function SurvivorStats({ board }: { board: Board }) {
   );
 }
 
-/** Le partite di Serie A del torneo, giornata per giornata. */
+/** Le partite di campionato del torneo, giornata per giornata. */
 export function SurvivorSerieA({ calendar, current, latest }: {
   calendar: PlayerView["calendar"];
   current: number | null;

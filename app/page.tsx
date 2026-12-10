@@ -6,6 +6,7 @@ import { HomeDashboard } from "@/components/home/HomeDashboard";
 import { HowToPlay } from "@/components/home/HowToPlay";
 import { LegalLinks } from "@/components/LegalLinks";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
+import { GAME_HOMES } from "@/lib/games";
 import { readBrand } from "@/lib/server/brand";
 import { gamesFor } from "@/lib/server/games-access";
 import { loadHomeBoard } from "@/lib/server/home-board";
@@ -21,7 +22,7 @@ export default async function HomePage() {
     // La prima volta si sceglie il gioco, poi si resta in quello scelto.
     const landing = gameLanding((await cookies()).get(GAME_COOKIE)?.value, (await gamesFor(user.id)).visible);
     if (landing === "chooser") redirect("/giochi");
-    if (landing === "survivor") redirect("/survivor");
+    if (landing !== "fantaventi") redirect(GAME_HOMES[landing]);
     try {
       const board = await loadHomeBoard(user.id);
       return (

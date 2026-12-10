@@ -14,6 +14,7 @@ export function RecipientPicker({ list, selected, onChange }: {
   const groups = [
     { id: "push", name: "Con notifiche accese", ids: list.people.filter((person) => person.devices > 0).map((person) => person.id) },
     { id: "survivor", name: "In gioco in Survivor", ids: list.people.filter((person) => person.survivor).map((person) => person.id) },
+    { id: "lms", name: "In gioco in Last Man Standing", ids: list.people.filter((person) => person.lms).map((person) => person.id) },
     ...list.leagues.map((league) => ({
       id: league.id,
       name: league.name,

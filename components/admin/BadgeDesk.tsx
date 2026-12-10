@@ -4,17 +4,17 @@ import { useEffect, useState } from "react";
 import { AdminSheet } from "@/components/admin/AdminSheet";
 import { json, request, useSave } from "@/components/admin/save";
 import { TeamBadge } from "@/components/TeamBadge";
-import { SERIE_A_CLUBS, type ClubBadgeOverride } from "@/lib/club-colors";
+import { BADGE_CLUBS, type ClubBadgeOverride } from "@/lib/club-colors";
 import { readableError } from "@/lib/feedback";
 import { pushToast } from "@/lib/toast";
 
 const FILE_LIMIT = 40_000;
 
 const official = (code: string): ClubBadgeOverride | null => {
-  const club = SERIE_A_CLUBS.find((item) => item.code === code);
+  const club = BADGE_CLUBS.find((item) => item.code === code);
   return club ? { code: club.code, primary: club.colors[0], secondary: club.colors[1], logoUrl: null } : null;
 };
-const clubName = (code: string) => SERIE_A_CLUBS.find((item) => item.code === code)?.name ?? code;
+const clubName = (code: string) => BADGE_CLUBS.find((item) => item.code === code)?.name ?? code;
 
 function BadgeEditor({ row, onSaved, onClose }: { row: ClubBadgeOverride; onSaved: (row: ClubBadgeOverride) => void; onClose: () => void }) {
   const [draft, setDraft] = useState(row);
@@ -79,7 +79,7 @@ export function BadgeDesk() {
     let cancelled = false;
     void request<{ clubs?: ClubBadgeOverride[] }>("/api/admin/club-badges")
       .then((body) => {
-        if (!cancelled) setRows(body.clubs ?? SERIE_A_CLUBS.flatMap((club) => official(club.code) ?? []));
+        if (!cancelled) setRows(body.clubs ?? BADGE_CLUBS.flatMap((club) => official(club.code) ?? []));
       })
       .catch((reason) => {
         if (!cancelled) setError(readableError(reason, "Colori non disponibili."));

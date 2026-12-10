@@ -21,7 +21,7 @@ import { INVITE_COOKIE, joinHref, normalizeInviteCode } from "@/lib/invite";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { listLeaguesForUser } from "@/lib/server/leagues";
 import { mustResetPassword } from "@/lib/server/account-password";
-import { gameOfPath, visibleGames } from "@/lib/games";
+import { gameOfPath, visibleGames, GAME_HOMES } from "@/lib/games";
 import { readMaintenanceBanner } from "@/lib/server/maintenance";
 import { readHiddenGames } from "@/lib/server/platform-settings";
 import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
@@ -109,7 +109,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const shownGames = visibleGames(hiddenGames, platformAdmin);
   // Un gioco nascosto agli utenti non si apre nemmeno da un vecchio link: chi gestisce la piattaforma lo vede sempre.
   const wantedGame = gameOfPath(path);
-  if (user && service && wantedGame && !shownGames.includes(wantedGame)) redirect(shownGames.length === 1 ? (shownGames[0] === "survivor" ? "/survivor" : "/") : "/giochi");
+  if (user && service && wantedGame && !shownGames.includes(wantedGame)) redirect(shownGames.length === 1 ? GAME_HOMES[shownGames[0]] : "/giochi");
   if (user && service && needsReset && !path.startsWith("/accesso/nuova-password")) {
     const code = normalizeInviteCode(jar.get(INVITE_COOKIE)?.value);
     redirect(code ? `/accesso/nuova-password?next=${encodeURIComponent(joinHref(code))}` : "/accesso/nuova-password");

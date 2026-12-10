@@ -10,6 +10,7 @@ import { leagueTeamIds } from "@/lib/server/league-members";
 import { survivorInGame } from "@/lib/server/matchday-notices";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { listTournamentRows, loadSnapshot } from "@/lib/server/survivor/store";
+import type { Competition } from "@/lib/survivor/competition";
 import { sendPushToEveryone, sendPushToUsers, webPushReady } from "@/lib/server/web-push";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -43,10 +44,10 @@ export async function loadAudience(leagueId: string | null): Promise<Audience> {
   return { people: ids.length, devices: devices.error ? 0 : devices.data.length };
 }
 
-/** Chi è in gioco in Survivor; se non si legge, il tasto del gruppo semplicemente non c'è. */
-async function survivorUserIds() {
+/** Chi è in gioco in Survivor o in Last Man Standing; se non si legge, il tasto del gruppo non c'è. */
+async function survivorUserIds(competition: Competition) {
   try {
-    const open = (await listTournamentRows()).filter((row) => row.status === "open" && !row.is_test);
+    const open = (await listTournamentRows(competition)).filter((row) => row.status === "open" && !row.is_test);
     const snapshots = await Promise.all(open.map((row) => loadSnapshot(row.id)));
     return new Set(snapshots.flatMap(survivorInGame));
   } catch (error) {
@@ -58,12 +59,13 @@ async function survivorUserIds() {
 /** L'elenco di «Scelgo io»: gli utenti veri, con notifiche accese e gruppi. */
 export async function loadRecipients(): Promise<RecipientList> {
   const admin = createAdminSupabase();
-  const [profiles, devices, leagues, teams, survivors] = await Promise.all([
+  const [profiles, devices, leagues, teams, survivors, standing] = await Promise.all([
     readAllRows((from, to) => admin.from("profiles").select("id, email, display_name").order("id").range(from, to)),
     readAllRows((from, to) => admin.from("push_subscriptions").select("endpoint, user_id").order("endpoint").range(from, to)),
     listBroadcastLeagues(),
     readAllRows((from, to) => admin.from("fantasy_teams").select("id, user_id").order("id").range(from, to)),
-    survivorUserIds(),
+    survivorUserIds("serie-a"),
+    survivorUserIds("premier"),
   ]);
   const failed = profiles.error ?? teams.error;
   if (failed) throw new Error(failed.message);
@@ -89,6 +91,7 @@ export async function loadRecipients(): Promise<RecipientList> {
       devices: count.get(row.id as string) ?? 0,
       leagueIds: [...(memberships.get(row.id as string) ?? [])],
       survivor: survivors.has(row.id as string),
+      lms: standing.has(row.id as string),
     }))
     .sort((left, right) => left.name.localeCompare(right.name, "it"));
   return { people, leagues };

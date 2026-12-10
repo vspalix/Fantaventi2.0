@@ -1,6 +1,6 @@
 // Due avvisi che partono con la sveglia dei voti:
 // - «Giornata iniziata»: PROVA richiesta per il solo 4/12/2026, poi non parte più;
-// - FantaSurvivor: «scegli la squadra», qualche ora prima della chiusura, a chi non ha scelto.
+// - FantaSurvivor e Last Man Standing: «scegli la squadra», qualche ora prima della chiusura, a chi non ha scelto.
 // Ogni persona riceve ciascun avviso una volta sola (chiavi in engagement_notices).
 import { logSkippedJob, realNotificationsAllowed } from "@/lib/outbound";
 import { reportError } from "@/lib/server/error-report";
@@ -13,6 +13,7 @@ import { romeParts } from "@/lib/server/vote-schedule";
 import { sendPushToUsers, type PushPayload } from "@/lib/server/web-push";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { currentTurn, turnClosed, type Snapshot } from "@/lib/survivor/engine";
+import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
 const HOUR = 3_600_000;
 
@@ -71,11 +72,12 @@ export function survivorPending(snapshot: Snapshot, now: number) {
   return users.length > 0 ? { turn, userIds: [...new Set(users)] } : null;
 }
 
-export function survivorReminderText(deadline: number, now: number): PushPayload {
+export function survivorReminderText(deadline: number, now: number, competition: Competition = "serie-a"): PushPayload {
+  const game = COMPETITIONS[competition];
   return {
-    title: "FantaSurvivor: scegli la squadra",
+    title: `${game.name}: scegli la squadra`,
     body: `Non hai ancora scelto. Chiude ${closingWords(deadline, now)}: senza scelta sei eliminato.`,
-    url: "/survivor",
+    url: game.path,
   };
 }
 
@@ -147,7 +149,7 @@ async function runStartNotice(now: number) {
     if (!startNoticeDue(new Date(week.deadline_at as string).getTime(), now)) continue;
     const players = await lineupPlayers(week.season_id as string, Number(week.number));
     const survivors = (await openSurvivorSnapshots())
-      .filter((snapshot) => snapshot.tournament.seasonId === week.season_id)
+      .filter((snapshot) => snapshot.tournament.seasonId === week.season_id && snapshot.tournament.competition !== "premier")
       .flatMap(survivorInGame);
     // Senza leghe vere questa non è la giornata che si sta giocando.
     if (players.length === 0 && survivors.length === 0) continue;
@@ -171,10 +173,10 @@ async function runSurvivorReminder(now: number) {
     const result = await sendOnce(
       `survivor-reminder:${due.turn.id}`,
       due.userIds,
-      survivorReminderText(due.turn.deadlineAt, now),
+      survivorReminderText(due.turn.deadlineAt, now, snapshot.tournament.competition),
       (due.turn.deadlineAt - now) / 1000,
     );
-    if (result) await record(`Promemoria FantaSurvivor, turno ${due.turn.number}`, result);
+    if (result) await record(`Promemoria ${COMPETITIONS[snapshot.tournament.competition ?? "serie-a"].name}, turno ${due.turn.number}`, result);
   }
 }
 

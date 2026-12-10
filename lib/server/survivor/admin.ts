@@ -1,23 +1,43 @@
-// Cosa vede il pannello admin di FantaSurvivor e i suoi comandi.
+// Cosa vede il pannello admin di FantaSurvivor e di Last Man Standing, e i suoi comandi.
 import { getCurrentSeason } from "@/lib/server/catalog";
+import { reportError } from "@/lib/server/error-report";
+import { editPremierMatch, premierRows, syncPremier, syncPremierIfDue } from "@/lib/server/premier";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 import { adminView } from "@/lib/survivor/views";
 import * as service from "./service";
 import { fail, listTournamentRows, loadSnapshot, must } from "./store";
 
-export async function adminList(now = Date.now()) {
+/** Le giornate da cui un torneo può ancora partire. */
+async function startableMatchdays(competition: Competition, now: number) {
+  if (competition === "premier") {
+    try {
+      await syncPremierIfDue(now);
+      const first = new Map<number, number>();
+      for (const row of await premierRows(premierSeason(now))) {
+        first.set(row.matchday, Math.min(first.get(row.matchday) ?? Infinity, Date.parse(row.kickoff_at)));
+      }
+      return [...first].filter(([, kickoff]) => kickoff > now).map(([number]) => number).sort((a, b) => a - b);
+    } catch (error) {
+      // Il pannello si apre lo stesso: la tendina resta vuota.
+      await reportError("Last Man Standing: calendario e risultati", error);
+      return [];
+    }
+  }
   const db = createAdminSupabase();
   const season = await getCurrentSeason(db);
-  const [rows, weeks] = await Promise.all([
-    listTournamentRows(),
-    db.from("gameweeks").select("number, deadline_at").eq("season_id", season.id).order("number"),
-  ]);
+  const weeks = await db.from("gameweeks").select("number, deadline_at").eq("season_id", season.id).order("number");
+  return (must(weeks) as { number: number; deadline_at: string }[])
+    .filter((week) => new Date(week.deadline_at).getTime() > now)
+    .map((week) => week.number);
+}
+
+export async function adminList(competition: Competition = "serie-a", now = Date.now()) {
+  const [rows, matchdays] = await Promise.all([listTournamentRows(competition), startableMatchdays(competition, now)]);
   return {
+    competition,
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, status: row.status, isTest: row.is_test, startMatchday: row.start_matchday })),
-    /** Le giornate da cui un torneo può ancora partire. */
-    matchdays: (must(weeks) as { number: number; deadline_at: string }[])
-      .filter((week) => new Date(week.deadline_at).getTime() > now)
-      .map((week) => week.number),
+    matchdays,
   };
 }
 
@@ -43,6 +63,10 @@ export type AdminAction = {
   excluded?: boolean;
   count?: number;
   onlyFake?: boolean;
+  competition?: string;
+  held?: boolean;
+  goals?: [number, number];
+  auto?: boolean;
 };
 
 /** Esegue un comando e restituisce il torneo su cui lavorare. */
@@ -57,6 +81,7 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
       isTest,
       seasonId: season.id,
       startMatchday: input.startMatchday ?? null,
+      competition: competitionOf(input.competition),
     });
     if (isTest) await service.addFakePlayers(created, 6);
     return created;
@@ -75,7 +100,19 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
   else if (input.action === "linkReferral") await service.setBroughtBy(actorId, id, pathId, input.inviteeUserId ?? "");
   else if (input.action === "unlinkReferral") await service.removeBroughtBy(actorId, id, pathId);
   else if (input.action === "pick") await service.adminPick(actorId, id, pathId, input.clubId ?? "");
-  else if (input.action === "advance") await service.advance(id);
+  else if (input.action === "advance") {
+    // In Last Man Standing «Aggiorna adesso» rilegge subito Sky.
+    const { tournament } = await loadSnapshot(id);
+    if (tournament.competition === "premier" && !tournament.isTest) await syncPremier();
+    await service.advance(id);
+  } else if (input.action === "premierMatch") {
+    const snapshot = await loadSnapshot(id);
+    const matchId = input.matchId ?? "";
+    if (snapshot.tournament.competition !== "premier" || !snapshot.turns.some((turn) => turn.matches.some((match) => match.id === matchId))) {
+      throw fail("Partita non trovata.", 404);
+    }
+    await editPremierMatch(matchId, { held: input.held, goals: input.goals, auto: input.auto });
+  }
   else if (input.action === "reopen") await service.reopenLastTurn(actorId, id);
   else if (input.action === "declare") await service.declareAliveWinners(actorId, id);
   else if (input.action === "fakePlayers") await service.addFakePlayers(id, Math.min(Math.max(input.count ?? 1, 1), 50));

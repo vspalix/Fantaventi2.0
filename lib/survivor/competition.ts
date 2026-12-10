@@ -1,0 +1,30 @@
+// Lo stesso gioco su due campionati: FantaSurvivor (Serie A) e Last Man Standing (Premier).
+import type { GameId } from "@/lib/games";
+
+export type Competition = "serie-a" | "premier";
+
+export type CompetitionInfo = {
+  competition: Competition;
+  game: GameId;
+  name: string;
+  /** Come si chiama il campionato nelle scritte. */
+  league: string;
+  path: string;
+  adminPath: string;
+};
+
+export const COMPETITIONS: Record<Competition, CompetitionInfo> = {
+  "serie-a": { competition: "serie-a", game: "survivor", name: "FantaSurvivor", league: "Serie A", path: "/survivor", adminPath: "/admin/survivor" },
+  premier: { competition: "premier", game: "lms", name: "Last Man Standing", league: "Premier", path: "/last-man-standing", adminPath: "/admin/last-man-standing" },
+};
+
+export function competitionOf(value: unknown): Competition {
+  return value === "premier" ? "premier" : "serie-a";
+}
+
+/** La stagione di Premier in corso a una certa data: da luglio si passa alla successiva. */
+export function premierSeason(now: number) {
+  const date = new Date(now);
+  const year = date.getUTCMonth() >= 6 ? date.getUTCFullYear() : date.getUTCFullYear() - 1;
+  return `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
+}

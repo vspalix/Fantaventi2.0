@@ -1,15 +1,19 @@
 // I giochi della piattaforma e quali si vedono. Senza database né rete: prove in scripts/test-games.ts.
 // «Nascosto» vuol dire solo non visibile agli utenti: calcoli, letture e cron di quel gioco continuano.
 
-export type GameId = "fantaventi" | "survivor";
-export const GAME_IDS: readonly GameId[] = ["fantaventi", "survivor"];
+export type GameId = "fantaventi" | "survivor" | "lms";
+export const GAME_IDS: readonly GameId[] = ["fantaventi", "survivor", "lms"];
 
-export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "FantaSurvivor" };
+export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "FantaSurvivor", lms: "Last Man Standing" };
+
+/** La prima pagina di ogni gioco. */
+export const GAME_HOMES: Record<GameId, string> = { fantaventi: "/", survivor: "/survivor", lms: "/last-man-standing" };
 
 /** Le pagine di ogni gioco. «/» e le pagine comuni (account, accesso, termini…) non appartengono a nessuno. */
 const PREFIXES: Record<GameId, readonly string[]> = {
   fantaventi: ["/leghe", "/rosa", "/calendario", "/albo", "/join"],
   survivor: ["/survivor"],
+  lms: ["/last-man-standing"],
 };
 
 export function gameOfPath(path: string): GameId | null {

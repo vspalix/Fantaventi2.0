@@ -144,11 +144,11 @@ export function runSurvivorChecks() {
   same("Il cookie su un gioco nascosto si ignora", gameLanding("fantaventi", ["survivor"]), "survivor");
   same("Due giochi visibili e cookie valido", gameLanding("fantaventi", ["fantaventi", "survivor"]), "fantaventi");
 
-  same("Utente: FantaVenti nascosto, vede solo Survivor", visibleGames(["fantaventi"], false), ["survivor"]);
-  same("Super admin: vede tutto anche se nascosto", visibleGames(["fantaventi"], true), ["fantaventi", "survivor"]);
-  same("Niente nascosto: due giochi", visibleGames([], false), ["fantaventi", "survivor"]);
-  same("Tutti nascosti: l'utente non vede nulla", visibleGames(["fantaventi", "survivor"], false), []);
-  same("Tutti nascosti: il super admin vede tutto", visibleGames(["fantaventi", "survivor"], true), ["fantaventi", "survivor"]);
+  same("Utente: FantaVenti nascosto, vede solo Survivor", visibleGames(["fantaventi"], false), ["survivor", "lms"]);
+  same("Super admin: vede tutto anche se nascosto", visibleGames(["fantaventi"], true), ["fantaventi", "survivor", "lms"]);
+  same("Niente nascosto: tre giochi", visibleGames([], false), ["fantaventi", "survivor", "lms"]);
+  same("Tutti nascosti: l'utente non vede nulla", visibleGames(["fantaventi", "survivor", "lms"], false), []);
+  same("Tutti nascosti: il super admin vede tutto", visibleGames(["fantaventi", "survivor"], true), ["fantaventi", "survivor", "lms"]);
   same("Nessun gioco visibile: si va alla scelta", gameLanding("survivor", []), "chooser");
   same("Valori salvati strani si ignorano", parseHidden(["fantaventi", "x", 3]), ["fantaventi"]);
   same("Valore non lista: niente nascosto", parseHidden("fantaventi"), []);

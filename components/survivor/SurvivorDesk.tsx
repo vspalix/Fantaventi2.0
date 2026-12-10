@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
-import { TeamBadge } from "@/components/TeamBadge";
+import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
 import type { AdminView } from "@/lib/survivor/views";
 
@@ -380,9 +380,9 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
             const result = match.held ? "held" : !match.finished ? "clear" : match.homeGoals! > match.awayGoals! ? "home" : match.homeGoals! < match.awayGoals! ? "away" : "draw";
             return (
               <li key={match.id}>
-                <span><TeamBadge teamName={home?.name ?? ""} /> {home?.name}</span>
+                <span><SurvivorBadge teamName={home?.name ?? ""} /> {home?.name}</span>
                 <b>{match.held ? "rinv." : match.finished ? `${match.homeGoals}-${match.awayGoals}` : "–"}</b>
-                <span><TeamBadge teamName={away?.name ?? ""} /> {away?.name}</span>
+                <span><SurvivorBadge teamName={away?.name ?? ""} /> {away?.name}</span>
                 {test && open ? (
                   <div>
                     {([["home", "1"], ["draw", "X"], ["away", "2"], ["held", "Rinviata"]] as const).map(([score, label]) => (

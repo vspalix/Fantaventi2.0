@@ -1687,6 +1687,11 @@ button.shirt-empty:disabled { cursor: default; }
   border-radius: 4px;
   object-fit: cover;
 }
+/* Scudetti di FantaSurvivor: la forma è nel disegno, senza angoli del riquadro. */
+.sv-shield { border-radius: 0; }
+.sv-shield-line { fill: none; stroke: var(--accent); }
+.sv-shield-label { fill: var(--bg); }
+.sv-shield-code { fill: var(--text); font-size: 8px; font-weight: 500; letter-spacing: 0.5px; }
 
 .gw-stepper { display: flex; align-items: center; gap: 8px; }
 .gw-stepper select { flex: 1; min-width: 0; }

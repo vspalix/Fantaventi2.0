@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ComponentType, type ReactNode } from "react";
 import { TeamBadge } from "@/components/TeamBadge";
 
 // Le partite divise per giorno, con orario o risultato: usate dal Calendario Serie A e da FantaSurvivor.
@@ -39,16 +39,19 @@ export function MatchDays<T extends ListedMatch>({
   matches,
   team,
   below,
+  badge: Badge = TeamBadge,
 }: {
   matches: T[];
   /** Per rendere toccabile una squadra; senza, si vedono solo stemma e nome. */
   team?: (match: T, side: "home" | "away", content: ReactNode) => ReactNode;
   below?: (match: T) => ReactNode;
+  /** Lo stemma da mostrare: FantaSurvivor usa i suoi scudetti. */
+  badge?: ComponentType<{ teamName: string; size?: number }>;
 }) {
   const cell = (match: T, side: "home" | "away") => {
     const content = (
       <>
-        <TeamBadge teamName={match[side]} size={30} />
+        <Badge teamName={match[side]} size={30} />
         <span>{side === "home" ? match.homeName : match.awayName}</span>
       </>
     );

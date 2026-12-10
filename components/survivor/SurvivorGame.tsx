@@ -7,7 +7,7 @@ import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
 import { Entrants, fetchBoard, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
 import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
-import { TeamBadge } from "@/components/TeamBadge";
+import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
 import type { Board } from "@/lib/survivor/board";
@@ -206,7 +206,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                   {item.thanksTo ? <small className="sv-thanks">Attivo grazie a {item.thanksTo}</small> : null}
                 </span>
                 {!inGame || !turn || tournament.finished ? null : item.pick ? (
-                  <b><TeamBadge teamName={item.pick.name} size={24} />{item.pick.name}</b>
+                  <b><SurvivorBadge teamName={item.pick.name} size={24} />{item.pick.name}</b>
                 ) : (
                   <em>{turn.closed ? "nessuna scelta" : "da scegliere"}</em>
                 )}
@@ -277,7 +277,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                   </p>
                   {path.choices.length > 0 && turn ? (
                     <div className="cs sv-pick">
-                      <MatchDays
+                      <MatchDays badge={SurvivorBadge}
                         matches={turn.matches}
                         team={(match, side, content) => {
                           const choice = path.choices.find((item) => item.id === (side === "home" ? match.homeId : match.awayId));
@@ -321,7 +321,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       {asking && turn ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setAsking(null)}>
           <div className="modal stack sv-confirm" role="dialog" aria-modal="true" aria-labelledby="sv-confirm-title" onClick={(event) => event.stopPropagation()}>
-            <TeamBadge teamName={asking.name} size={56} />
+            <SurvivorBadge teamName={asking.name} size={56} />
             <h2 id="sv-confirm-title">Confermi di scegliere {asking.name}?</h2>
             <p>
               {turn.deadlineAt

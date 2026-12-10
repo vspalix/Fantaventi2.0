@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TeamBadge } from "@/components/TeamBadge";
+import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import type { Board, BoardTeam, RoundBoard } from "@/lib/survivor/board";
 
 // I pezzi della Home: quanti sono ancora vivi e le scelte del turno, in poco spazio.
@@ -90,7 +90,7 @@ export function TurnPicks({ round, onTeam }: { round: RoundBoard; onTeam: (clubI
             <li key={team.id}>
               <button type="button" data-outcome={team.outcome} data-standing={team.playing?.standing} onClick={() => onTeam(team.id)}>
                 <i style={{ width: `${(team.people / most) * 100}%` }} aria-hidden="true" />
-                <TeamBadge teamName={team.name} size={22} />
+                <SurvivorBadge teamName={team.name} size={22} />
                 <span>
                   <strong>{team.name}</strong>
                   <small>{team.outcome === "lost" ? <Skull className="sv-skull" /> : null}{teamNote(team)}</small>

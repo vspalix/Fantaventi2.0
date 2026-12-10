@@ -11,6 +11,14 @@ export function ClubBadgeProvider({ badges, children }: { badges: ClubBadgeOverr
   return <BadgeContext.Provider value={badges}>{children}</BadgeContext.Provider>;
 }
 
+/** I due colori di un club: quelli impostati in Admin, altrimenti quelli di partenza. */
+export function useClubColors(teamName: string): [string, string] {
+  const overrides = useContext(BadgeContext);
+  const club = clubByName(teamName);
+  const custom = club ? overrides.find((badge) => badge.code === club.code) : undefined;
+  return custom ? [custom.primary, custom.secondary] : colorsFor(teamName);
+}
+
 export function TeamBadge({
   teamName,
   size = 16,

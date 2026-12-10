@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { RoundTitle, share, Skull, STANDING, TurnBar } from "@/components/survivor/SurvivorBoard";
-import { TeamBadge } from "@/components/TeamBadge";
+import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, RowState } from "@/lib/survivor/board";
 import type { PlayerView } from "@/lib/survivor/views";
@@ -113,7 +113,7 @@ function Rows({ entries, teams }: { entries: BoardEntry[]; teams: BoardTeam[] })
               {entry.label === "Percorso 1" ? null : <small>{entry.label.replace("Percorso ", "P")}</small>}
             </span>
             <span className="sv-what">
-              {club ? <><TeamBadge teamName={club.name} size={18} /><b>{club.short}</b></> : <b>nessuna</b>}
+              {club ? <><SurvivorBadge teamName={club.name} size={18} /><b>{club.short}</b></> : <b>nessuna</b>}
               <small>{entry.state === "out" ? <Skull className="sv-skull" /> : null}{entry.standing ? STANDING[entry.standing] : ENTRY_STATE[entry.state]}</small>
             </span>
           </li>
@@ -165,7 +165,7 @@ export function SurvivorStats({ board }: { board: Board }) {
                 const burned = share(team.used, paths);
                 return (
                   <li key={team.id}>
-                    <TeamBadge teamName={team.name} size={20} />
+                    <SurvivorBadge teamName={team.name} size={20} />
                     <strong>{team.name}</strong>
                     <span className="sv-meter" aria-hidden="true"><i style={{ width: `${burned}%` }} /></span>
                     <b data-hot={burned >= 50}>{burned}%</b>
@@ -183,7 +183,7 @@ export function SurvivorStats({ board }: { board: Board }) {
             {board.favourites.map((team, index) => (
               <li key={team.id}>
                 <small>{index + 1}</small>
-                <TeamBadge teamName={team.name} size={20} />
+                <SurvivorBadge teamName={team.name} size={20} />
                 <strong>{team.name}</strong>
                 <span className="sv-meter" aria-hidden="true"><i style={{ width: `${(team.picks / most) * 100}%` }} /></span>
                 <b aria-label={`${team.picks} scelte`}>{team.picks}</b>
@@ -219,7 +219,7 @@ export function SurvivorSerieA({ calendar, current, latest }: {
         <button type="button" className="ghost" aria-label="Giornata successiva" disabled={index >= calendar.length - 1} onClick={() => setTurn(calendar[index + 1].turn)}>›</button>
       </div>
       <div className="cs sv-calendar">
-        <MatchDays matches={matches} />
+        <MatchDays badge={SurvivorBadge} matches={matches} />
       </div>
     </div>
   );

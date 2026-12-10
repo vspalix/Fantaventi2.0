@@ -63,6 +63,17 @@ export type Path = {
   removed: boolean;
   /** «Ho pagato» non ancora premuto: il percorso non gioca, e non viene eliminato. */
   unclaimed: boolean;
+  createdAt?: number;
+};
+
+/** Un iscritto arrivato grazie a un giocatore: dal suo link, oppure collegato a mano dall'admin. */
+export type Invite = {
+  id: string;
+  inviterPlayerId: string;
+  inviteeUserId: string;
+  inviteeName: string;
+  /** Quando l'invito ha «contato»; null finché l'amico non preme «Ho pagato». */
+  qualifiedAt: number | null;
 };
 
 export type Pick = { id: string; pathId: string; turnId: string; clubId: string; cycle: number; outcome: PickOutcome };
@@ -76,6 +87,7 @@ export type Snapshot = {
   paths: Path[];
   picks: Pick[];
   rebuys: Rebuy[];
+  invites?: Invite[];
 };
 
 export function turnClosed(turn: Turn, now: number) {

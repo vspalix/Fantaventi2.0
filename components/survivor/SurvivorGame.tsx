@@ -201,6 +201,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 <span>
                   <strong>{item.label}</strong>
                   <small>{going ?? pathState(item)}</small>
+                  {item.thanksTo ? <small className="sv-thanks">Attivo grazie a {item.thanksTo}</small> : null}
                 </span>
                 {!inGame || !turn || tournament.finished ? null : item.pick ? (
                   <b><TeamBadge teamName={item.pick.name} size={24} />{item.pick.name}</b>

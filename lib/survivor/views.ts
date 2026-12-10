@@ -11,7 +11,7 @@ import {
   type Snapshot,
 } from "./engine";
 import { boardView, matchViews } from "./board";
-import { pathLabel } from "./labels";
+import { inviteOf, pathLabel } from "./labels";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, type PickOutcome } from "./rules";
 
 function clubLookup(snapshot: Snapshot) {
@@ -40,6 +40,8 @@ export type PathView = {
   eliminatedTurn: number | null;
   paid: boolean;
   referral: boolean;
+  /** Per un percorso in regalo: il nome dell'iscritto che l'ha fatto arrivare. */
+  thanksTo: string | null;
   /** La squadra scelta nel turno in corso. */
   pick: ClubView | null;
   choices: ChoiceView[];
@@ -82,6 +84,7 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
     eliminatedTurn: path.eliminatedTurn,
     paid: path.paid,
     referral: isReferralSlot(path.slot),
+    thanksTo: inviteOf(path, snapshot.invites)?.inviteeName ?? null,
     pick: current ? plainClub(clubs, current.clubId) : null,
     choices,
     history: picks
@@ -147,8 +150,27 @@ export function adminView(snapshot: Snapshot, now: number) {
   const turnNumber = new Map(snapshot.turns.map((item) => [item.id, item.number]));
   const judged = verdict(snapshot, now);
 
+  const invites = snapshot.invites ?? [];
+  const playerName = new Map(snapshot.players.map((player) => [player.id, player.name]));
+  const inviterOf = new Map(invites.map((invite) => [invite.inviteeUserId, playerName.get(invite.inviterPlayerId) ?? "Giocatore"]));
+  /** Gli inviti che hanno già un percorso, per iscritto invitato. */
+  const linked = new Set(snapshot.paths.flatMap((path) => inviteOf(path, invites)?.inviteeUserId ?? []));
+
   const players = snapshot.players.map((player) => ({
     id: player.id,
+    /** Chi l'ha invitato in FantaSurvivor. */
+    invitedBy: player.userId ? inviterOf.get(player.userId) ?? null : null,
+    /** Chi ha invitato, e se gli ha già fruttato un percorso. */
+    invited: invites.filter((invite) => invite.inviterPlayerId === player.id).map((invite) => ({
+      name: invite.inviteeName,
+      state: linked.has(invite.inviteeUserId) ? "gift" as const : invite.qualifiedAt === null ? "waiting" as const : "nogift" as const,
+    })),
+    /** Chi si può indicare a mano: un iscritto vero, senza percorso già collegato e non invitato da altri. */
+    candidates: snapshot.players.flatMap((other) => {
+      if (!other.userId || other.id === player.id || linked.has(other.userId)) return [];
+      const known = invites.find((invite) => invite.inviteeUserId === other.userId);
+      return known && known.inviterPlayerId !== player.id ? [] : [{ userId: other.userId, name: other.name }];
+    }),
     name: player.name,
     email: player.email,
     fake: player.userId === null,
@@ -160,6 +182,7 @@ export function adminView(snapshot: Snapshot, now: number) {
         id: path.id,
         label: pathLabel(path, snapshot.paths),
         referral: isReferralSlot(path.slot),
+        broughtBy: inviteOf(path, invites)?.inviteeName ?? null,
         /** Un percorso a pagamento può essere segnato come referral, e viceversa. */
         canBeReferral: !isReferralSlot(path.slot) && nextReferralSlot(snapshot.paths.filter((other) => other.playerId === player.id).map((other) => other.slot)) !== null,
         canBePaid: isReferralSlot(path.slot) && nextPaidSlot(snapshot.paths.filter((other) => other.playerId === player.id).map((other) => other.slot)) !== null,

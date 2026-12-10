@@ -21,6 +21,7 @@ import { sendPushToUsers } from "@/lib/server/web-push";
 import { readSurvivorPay } from "@/lib/server/platform-settings";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
+import { inviteOf } from "@/lib/survivor/labels";
 import { skyLiveScores } from "@/lib/server/sky-live";
 import { skyTurns, withSkyScores } from "@/lib/survivor/sky";
 import { playerView } from "@/lib/survivor/views";
@@ -523,6 +524,33 @@ export async function setReferral(actorId: string, tournamentId: string, pathId:
   const db = createAdminSupabase();
   must(await db.from("survivor_paths").update({ slot, origin: referral ? "referral" : "paid", paid: referral, paid_at: referral ? iso(now) : null }).eq("id", pathId));
   await logEvent(tournamentId, "path.referral", actorId, pathId, { referral });
+}
+
+/** L'admin indica a mano grazie a quale iscritto è arrivato un percorso in regalo. */
+export async function setBroughtBy(actorId: string, tournamentId: string, pathId: string, inviteeUserId: string, now = Date.now()) {
+  const { snapshot, path } = await ownPath(tournamentId, pathId);
+  if (!isReferralSlot(path.slot) || path.createdAt === undefined) throw fail("Questo percorso non è un referral.");
+  if (inviteOf(path, snapshot.invites)) throw fail("Questo percorso ha già un nome: toglilo prima di cambiarlo.");
+  const invitee = snapshot.players.find((player) => player.userId === inviteeUserId);
+  if (!invitee || invitee.id === path.playerId) throw fail("Scegli un altro iscritto al torneo.");
+  const known = snapshot.invites?.find((invite) => invite.inviteeUserId === inviteeUserId);
+  if (known && known.inviterPlayerId !== path.playerId) throw fail(`${invitee.name} risulta già invitato da un altro giocatore.`);
+  if (known && snapshot.paths.some((other) => inviteOf(other, snapshot.invites)?.id === known.id)) throw fail(`${invitee.name} ha già portato un altro percorso.`);
+  const db = createAdminSupabase();
+  const qualifiedAt = iso(path.createdAt);
+  if (known) must(await db.from("survivor_invites").update({ qualified_at: qualifiedAt }).eq("id", known.id));
+  else must(await db.from("survivor_invites").insert({ id: randomUUID(), tournament_id: tournamentId, inviter_player_id: path.playerId, invitee_user_id: inviteeUserId, registered_at: iso(now), qualified_at: qualifiedAt }));
+  await logEvent(tournamentId, "referral.linked", actorId, pathId, { inviteeUserId });
+}
+
+/** Toglie un nome messo per sbaglio. Il percorso resta. */
+export async function removeBroughtBy(actorId: string, tournamentId: string, pathId: string) {
+  const { snapshot, path } = await ownPath(tournamentId, pathId);
+  const invite = inviteOf(path, snapshot.invites);
+  if (!invite) return;
+  const db = createAdminSupabase();
+  must(await db.from("survivor_invites").delete().eq("id", invite.id));
+  await logEvent(tournamentId, "referral.removed", actorId, pathId, { inviteeUserId: invite.inviteeUserId });
 }
 
 // ---------- Solo tornei di prova ----------

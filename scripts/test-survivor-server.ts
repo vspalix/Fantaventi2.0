@@ -93,6 +93,11 @@ async function main() {
   snap = await loadSnapshot(real);
   check("L'amico preme «Ho pagato»: Anna ha il percorso regalo", [Boolean(idOf("anna", 4)), Boolean(idOf("bruno", 4))], [true, false]);
   check("Il regalo si sblocca una volta sola", snap.paths.filter((path) => path.slot >= 4).length, 1);
+  const thanks = async (user: string) => playerView(await loadSnapshot(real), user, NOW).paths.map((path) => path.thanksTo);
+  check("Anna legge grazie a chi ha il percorso regalo", await thanks("anna"), [null, "bruno"]);
+  const trace = adminView(await loadSnapshot(real), NOW).players;
+  const traced = (name: string) => trace.find((player) => player.name === name)!;
+  check("L'admin vede chi ha invitato chi", [traced("anna").invited, traced("bruno").invitedBy, traced("anna").invitedBy], [[{ name: "bruno", state: "gift" }], "anna", null]);
   await service.addSecondPath("anna", real, NOW);
   snap = await loadSnapshot(real);
   await refused("Il secondo percorso non gioca finché non premi «Ho pagato»", () => service.savePick("anna", real, idOf("anna", 2), "club-3", NOW));
@@ -183,6 +188,22 @@ async function main() {
   const lives = async () => playerView(await loadSnapshot(test), "carla", NOW).paths.map((path) => path.label);
   const carla = (await loadSnapshot(test)).players.find((player) => player.userId === "carla")!;
   await service.adminAddPath("admin", test, carla.id, true, NOW);
+  // Il percorso dato a mano: l'admin dice grazie a chi.
+  const friend = await (async () => {
+    await service.enterTournament("bruno", test, NOW);
+    return (await loadSnapshot(test)).players.find((player) => player.userId === "bruno")!;
+  })();
+  const gifted = (await loadSnapshot(test)).paths.find((path) => path.playerId === carla.id && path.slot === 4)!;
+  await refused("Il nome si mette solo sui referral", async () => service.setBroughtBy("admin", test, (await loadSnapshot(test)).paths.find((path) => path.playerId === carla.id && path.slot === 1)!.id, "bruno", NOW));
+  await refused("Nessuno porta se stesso", () => service.setBroughtBy("admin", test, gifted.id, "carla", NOW));
+  await service.setBroughtBy("admin", test, gifted.id, "bruno", NOW + 5);
+  const shown = async () => playerView(await loadSnapshot(test), "carla", NOW).paths.map((path) => path.thanksTo);
+  check("Il nome messo dall'admin si legge", await shown(), [null, "bruno"]);
+  await refused("Un nome già messo non si sovrascrive", () => service.setBroughtBy("admin", test, gifted.id, "bruno", NOW));
+  await service.removeBroughtBy("admin", test, gifted.id);
+  check("Tolto il nome, il percorso resta", await shown(), [null, null]);
+  fake.tables.survivor_players = fake.tables.survivor_players.filter((player) => player.id !== friend.id);
+  fake.tables.survivor_paths = fake.tables.survivor_paths.filter((path) => path.player_id !== friend.id);
   const row = adminView(await loadSnapshot(test), NOW).players.find((player) => player.id === carla.id)!;
   check("Vita da referral: la prima è già a posto e ne resta un'altra", [await lives(), row.paths.map((path) => [path.referral, path.paid]), row.canAddReferral], [["Percorso 1", "Percorso 2 · referral"], [[false, false], [true, true]], true]);
   await service.adminAddPath("admin", test, carla.id, true, NOW);

@@ -28,6 +28,12 @@ const FILTERS = [
   { id: "nopick", label: "Senza scelta", match: (player: Player) => player.paths.some((path) => path.options.length > 0 && !path.pickClubId) },
 ] as const;
 
+const INVITE_STATE = {
+  gift: "percorso regalato",
+  waiting: "non ha ancora premuto «Ho pagato»",
+  nogift: "nessun percorso collegato",
+} as const;
+
 /** `homeOnly`: solo il riepilogo, per la prima pagina del pannello. */
 export function SurvivorDesk({ initial, homeOnly = false }: { initial: AdminView; homeOnly?: boolean }) {
   const router = useRouter();
@@ -193,6 +199,15 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
             </button>
             {open === player.id ? (
               <div className="user-panel">
+                {player.invitedBy || player.invited.length > 0 ? (
+                  <div className="sv-path">
+                    <p><strong>Referral</strong></p>
+                    {player.invitedBy ? <p>Invitato da <strong>{player.invitedBy}</strong></p> : null}
+                    {player.invited.map((item, index) => (
+                      <p key={index}>Ha invitato <strong>{item.name}</strong> <small className="muted">· {INVITE_STATE[item.state]}</small></p>
+                    ))}
+                  </div>
+                ) : null}
                 {view.tournament.status === "open" && (player.canAddPaid || player.canAddReferral) ? (
                   <div className="sv-path">
                     <p><strong>Aggiungi una vita</strong></p>
@@ -220,6 +235,26 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                     ) : (
                       <Paid label="Quota" paid={path.paid} disabled={busy} onToggle={() => void act({ action: "paid", pathId: path.id, paid: !path.paid }, path.paid ? "Segnato da pagare" : "Segnato pagato")} />
                     )}
+                    {path.broughtBy ? (
+                      <>
+                        <p>Grazie all&apos;iscrizione di <strong>{path.broughtBy}</strong></p>
+                        <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "unlinkReferral", pathId: path.id }, "Nome tolto", `Togliere ${path.broughtBy} da «${path.label}» di ${player.name}? Il percorso resta.`)}>
+                          Togli il nome
+                        </button>
+                      </>
+                    ) : path.referral && player.candidates.length > 0 ? (
+                      <label>
+                        Grazie a chi si è iscritto?
+                        <select
+                          value=""
+                          disabled={busy}
+                          onChange={(event) => event.target.value && void act({ action: "linkReferral", pathId: path.id, inviteeUserId: event.target.value }, "Nome salvato", `«${path.label}» di ${player.name} è arrivato grazie a ${player.candidates.find((item) => item.userId === event.target.value)?.name}?`)}
+                        >
+                          <option value="">Non indicato</option>
+                          {player.candidates.map((item) => <option key={item.userId} value={item.userId}>{item.name}</option>)}
+                        </select>
+                      </label>
+                    ) : null}
                     {path.canBeReferral ? (
                       <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "setReferral", pathId: path.id, referral: true }, "Segnata da referral", `La vita «${path.label}» di ${player.name} viene da un referral? Non andrà più nei pagamenti.`)}>
                         Viene da un referral

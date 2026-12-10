@@ -34,6 +34,7 @@ export type AdminAction = {
   pathId?: string;
   playerId?: string;
   referral?: boolean;
+  inviteeUserId?: string;
   clubId?: string;
   rebuyId?: string;
   matchId?: string;
@@ -71,6 +72,8 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
   else if (input.action === "rebuy") await service.addRebuy(actorId, id, pathId);
   else if (input.action === "addLife") await service.adminAddPath(actorId, id, input.playerId ?? "", input.referral === true);
   else if (input.action === "setReferral") await service.setReferral(actorId, id, pathId, input.referral === true);
+  else if (input.action === "linkReferral") await service.setBroughtBy(actorId, id, pathId, input.inviteeUserId ?? "");
+  else if (input.action === "unlinkReferral") await service.removeBroughtBy(actorId, id, pathId);
   else if (input.action === "pick") await service.adminPick(actorId, id, pathId, input.clubId ?? "");
   else if (input.action === "advance") await service.advance(id);
   else if (input.action === "reopen") await service.reopenLastTurn(actorId, id);

@@ -175,20 +175,24 @@ export async function loadSnapshot(tournamentId: string): Promise<Snapshot> {
   const row = must(await db.from("survivor_tournaments").select("*").eq("id", tournamentId).maybeSingle()) as TournamentRow | null;
   if (!row) throw fail("Torneo non trovato.", 404);
   const tournament = tournamentOf(row);
-  const [clubs, turns, playerRows] = await Promise.all([
+  const [clubs, turns, playerRows, inviteRows] = await Promise.all([
     loadClubs(tournament.seasonId),
     loadTurns(tournament),
     readAllRows<{ id: string; user_id: string | null; nickname: string | null; invite_code: string; entered_at: string }>((from, to) => db
       .from("survivor_players").select("id, user_id, nickname, invite_code, entered_at").eq("tournament_id", tournamentId).order("id").range(from, to)),
+    readAllRows<{ id: string; inviter_player_id: string; invitee_user_id: string; qualified_at: string | null }>((from, to) => db
+      .from("survivor_invites").select("id, inviter_player_id, invitee_user_id, qualified_at").eq("tournament_id", tournamentId).order("id").range(from, to)),
   ]);
   const players = must(playerRows);
-  const userIds = players.flatMap((player) => (player.user_id ? [player.user_id] : []));
+  const invites = must(inviteRows);
+  // Anche chi si è registrato da un invito ma non è ancora entrato ha un nome.
+  const userIds = [...new Set([...players.flatMap((player) => (player.user_id ? [player.user_id] : [])), ...invites.map((invite) => invite.invitee_user_id)])];
   const [profiles, pathRows] = await Promise.all([
     readAllChunks<{ id: string; display_name: string; email: string | null }>(userIds, (chunk, from, to) => db
       .from("profiles").select("id, display_name, email").in("id", chunk).order("id").range(from, to)),
-    readAllChunks<{ id: string; player_id: string; slot: number; status: "alive" | "out"; eliminated_turn: number | null; paid: boolean; excluded_at: string | null; claimed_at: string | null }>(
+    readAllChunks<{ id: string; player_id: string; slot: number; status: "alive" | "out"; eliminated_turn: number | null; paid: boolean; excluded_at: string | null; claimed_at: string | null; created_at: string }>(
       players.map((player) => player.id),
-      (chunk, from, to) => db.from("survivor_paths").select("id, player_id, slot, status, eliminated_turn, paid, excluded_at, claimed_at").in("player_id", chunk).order("id").range(from, to),
+      (chunk, from, to) => db.from("survivor_paths").select("id, player_id, slot, status, eliminated_turn, paid, excluded_at, claimed_at, created_at").in("player_id", chunk).order("id").range(from, to),
     ),
   ]);
   const profile = new Map(must(profiles).map((item) => [item.id, item]));
@@ -222,6 +226,14 @@ export async function loadSnapshot(tournamentId: string): Promise<Snapshot> {
       excluded: path.excluded_at !== null || !path.claimed_at,
       removed: path.excluded_at !== null,
       unclaimed: !path.claimed_at,
+      createdAt: new Date(path.created_at).getTime(),
+    })),
+    invites: invites.map((invite) => ({
+      id: invite.id,
+      inviterPlayerId: invite.inviter_player_id,
+      inviteeUserId: invite.invitee_user_id,
+      inviteeName: profile.get(invite.invitee_user_id)?.display_name || "Giocatore",
+      qualifiedAt: time(invite.qualified_at),
     })),
     picks: must(picks).map((pick) => ({
       id: pick.id as string,

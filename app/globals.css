@@ -3307,6 +3307,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 18px; }
 .sv-head h1 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: var(--title-tracking); text-transform: uppercase; overflow-wrap: anywhere; }
 .sv-mark { width: 52px; height: 52px; color: var(--accent); }
+img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-prize { grid-column: 1 / -1; display: grid; justify-items: center; gap: 2px; padding: 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); text-align: center; box-shadow: var(--glow); }
 .sv-prize small { color: var(--muted); letter-spacing: var(--title-tracking); text-transform: uppercase; font-size: var(--fs-xs); }
 .sv-prize strong { color: var(--accent); font-size: 24px; white-space: pre-line; overflow-wrap: anywhere; }

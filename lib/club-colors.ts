@@ -43,6 +43,14 @@ export const SERIE_A_CLUBS: ClubColors[] = [
 /** Tutti i club con uno stemma: Serie A (FantaVenti e FantaSurvivor) e Premier (Last Man Standing). */
 export const BADGE_CLUBS: ClubColors[] = [...SERIE_A_CLUBS, ...PREMIER_CLUBS];
 
+/** I loghi delle due leghe, in testa ai giochi: non sono club, ma si caricano come gli stemmi. */
+export const LEAGUE_BADGES: ClubColors[] = [
+  { code: "lega serie-a", name: "Logo Serie A", short: "SA", colors: ["#0057FF", "#000A3C"] },
+  { code: "lega premier", name: "Logo Premier League", short: "PL", colors: ["#3D195B", "#FFFFFF"] },
+];
+/** Tutto ciò che si può cambiare in Admin › Colori sociali. */
+export const ADMIN_BADGES: ClubColors[] = [...BADGE_CLUBS, ...LEAGUE_BADGES];
+
 const NEUTRAL: [string, string] = ["#3F3F46", "#27272A"];
 
 const INDEX = new Map<string, ClubColors>();

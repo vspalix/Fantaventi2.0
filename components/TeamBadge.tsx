@@ -26,6 +26,11 @@ export function useClubLogo(teamName: string): string | null {
   return (club ? overrides.find((badge) => badge.code === club.code)?.logoUrl : null) ?? null;
 }
 
+/** Il logo caricato per un codice preciso (le leghe, che non sono club). */
+export function useLogoByCode(code: string): string | null {
+  return useContext(BadgeContext).find((badge) => badge.code === code)?.logoUrl ?? null;
+}
+
 export function TeamBadge({
   teamName,
   size = 16,

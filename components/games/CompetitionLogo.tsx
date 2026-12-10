@@ -1,4 +1,7 @@
+"use client";
+
 import { SurvivorLogo } from "@/components/games/SurvivorLogo";
+import { useLogoByCode } from "@/components/TeamBadge";
 import type { Competition } from "@/lib/survivor/competition";
 
 /** Logo di Last Man Standing: l'ultimo rimasto in piedi sul podio, con la corona. */
@@ -19,6 +22,9 @@ function LmsLogo({ className }: { className?: string }) {
   );
 }
 
+/** In testa al gioco il logo della lega caricato in Admin › Colori sociali; senza, quello disegnato. */
 export function CompetitionLogo({ competition, className }: { competition: Competition; className?: string }) {
+  const logo = useLogoByCode(`lega ${competition}`);
+  if (logo) return <img className={`${className ?? ""} league-logo`} src={logo} alt={competition === "premier" ? "Premier League" : "Serie A"} />;
   return competition === "premier" ? <LmsLogo className={className} /> : <SurvivorLogo className={className} />;
 }

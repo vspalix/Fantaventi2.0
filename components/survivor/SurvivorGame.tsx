@@ -218,7 +218,10 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                     {!now.inGame || !turn || tournament.finished ? (
                       <em>{item.unclaimed && !item.excluded ? "paga" : now.alive ? "ok" : "fuori"}</em>
                     ) : item.pick ? (
-                      <SurvivorBadge teamName={item.pick.name} size={30} />
+                      <>
+                        <SurvivorBadge teamName={item.pick.name} size={28} />
+                        <span>{item.pick.name}</span>
+                      </>
                     ) : (
                       <em>{turn.closed ? "–" : "?"}</em>
                     )}

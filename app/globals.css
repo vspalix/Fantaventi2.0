@@ -1690,8 +1690,10 @@ button.shirt-empty:disabled { cursor: default; }
 /* Scudetti di FantaSurvivor: la forma è nel disegno, senza angoli del riquadro. */
 .sv-shield { border-radius: 0; }
 .sv-shield-line { fill: none; stroke: var(--accent); }
-.sv-shield-label { fill: var(--bg); }
-.sv-shield-code { fill: var(--text); font-size: 8px; font-weight: 500; letter-spacing: 0.5px; }
+.sv-shield-disc { fill: var(--bg); stroke: var(--accent); stroke-width: 0.8; }
+.sv-shield-ink { fill: var(--text); }
+.sv-shield-stroke { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.sv-shield-cut { fill: var(--bg); }
 
 .gw-stepper { display: flex; align-items: center; gap: 8px; }
 .gw-stepper select { flex: 1; min-width: 0; }
@@ -3070,6 +3072,7 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 .cs-match { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 14px 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
 .cs-team { display: grid; justify-items: center; gap: 6px; min-width: 0; text-align: center; }
 .cs-team .team-badge { width: 30px; height: 30px; }
+.cs-team .sv-shield { width: 38px; height: 38px; }
 .cs-team span { max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-md); font-weight: 600; line-height: 1.2; }
 .cs-middle { display: grid; justify-items: center; gap: 2px; min-width: 70px; }
 .cs-score { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3316,6 +3319,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-tabs button { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 68px; padding: 6px 2px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
 .sv-tabs button[aria-selected="true"] { border-color: var(--accent); background: var(--surface-solid); box-shadow: inset 0 0 0 1px var(--accent); }
 .sv-tabs button[data-out="true"] { opacity: 0.55; }
+.sv-tabs .sv-shield { width: 30px; height: 30px; }
 .sv-tabs small { color: var(--muted); font-size: var(--fs-sm); }
 .sv-tabs span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.2; }
 .sv-tabs em { color: var(--muted); font-style: normal; font-size: var(--fs-sm); line-height: 30px; }
@@ -3339,6 +3343,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-pick button.cs-team { display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-height: 44px; padding: 4px 8px; border-radius: 11px; border: 1px solid transparent; background: var(--surface); color: var(--text); text-align: left; }
 .sv-pick button.cs-team[data-side="away"] { flex-direction: row-reverse; text-align: right; }
 .sv-pick button.cs-team .team-badge { flex: none; width: 22px; height: 22px; }
+.sv-pick button.cs-team .sv-shield { width: 30px; height: 30px; }
 .sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-pick button.cs-team .team-badge + span { max-width: none; }
 .sv-pick button.cs-team small { color: var(--muted); font-size: 10px; text-transform: uppercase; }

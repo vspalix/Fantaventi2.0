@@ -3,6 +3,7 @@
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { GAME_COOKIE, type Game } from "@/lib/game-choice";
 import { GAME_HOMES, type GameId } from "@/lib/games";
+import { COMPETITIONS } from "@/lib/survivor/competition";
 
 const YEAR = 60 * 60 * 24 * 365;
 
@@ -24,13 +25,15 @@ export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLog
       {visible.includes("survivor") ? <button type="button" className="card game-tile" onClick={() => open("survivor")}>
         <CompetitionLogo competition="serie-a" className="game-logo" />
         <strong>FantaSurvivor</strong>
-        <small>Scegli chi vince. Vince l&apos;ultimo rimasto.</small>
+        <em className="game-slogan">{COMPETITIONS["serie-a"].slogan}</em>
+        <small>{COMPETITIONS["serie-a"].pitch}</small>
         {hidden.includes("survivor") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
       </button> : null}
       {visible.includes("lms") ? <button type="button" className="card game-tile" onClick={() => open("lms")}>
         <CompetitionLogo competition="premier" className="game-logo" />
         <strong>Last Man Standing</strong>
-        <small>Come FantaSurvivor, sulla Premier League.</small>
+        <em className="game-slogan">{COMPETITIONS.premier.slogan}</em>
+        <small>{COMPETITIONS.premier.pitch}</small>
         {hidden.includes("lms") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
       </button> : null}
     </div>

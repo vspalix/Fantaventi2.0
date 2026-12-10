@@ -9,13 +9,16 @@ export type CompetitionInfo = {
   name: string;
   /** Come si chiama il campionato nelle scritte. */
   league: string;
+  /** La frase a effetto e la riga che la segue, sotto il nome del gioco. */
+  slogan: string;
+  pitch: string;
   path: string;
   adminPath: string;
 };
 
 export const COMPETITIONS: Record<Competition, CompetitionInfo> = {
-  "serie-a": { competition: "serie-a", game: "survivor", name: "FantaSurvivor", league: "Serie A", path: "/survivor", adminPath: "/admin/survivor" },
-  premier: { competition: "premier", game: "lms", name: "Last Man Standing", league: "Premier", path: "/last-man-standing", adminPath: "/admin/last-man-standing" },
+  "serie-a": { competition: "serie-a", game: "survivor", name: "FantaSurvivor", league: "Serie A", slogan: "La Serie A non perdona", pitch: "Una squadra a turno, un errore e sei fuori. Ne resterà uno solo.", path: "/survivor", adminPath: "/admin/survivor" },
+  premier: { competition: "premier", game: "lms", name: "Last Man Standing", league: "Premier", slogan: "Il brivido della Premier League", pitch: "Scegli, resisti, sopravvivi. Cadono tutti, tranne uno.", path: "/last-man-standing", adminPath: "/admin/last-man-standing" },
 };
 
 export function competitionOf(value: unknown): Competition {

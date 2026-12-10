@@ -19,7 +19,8 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
       <section className="card stack survivor-hero">
         <CompetitionLogo competition={competition} className="game-logo" />
         <h1>{game.name}</h1>
-        <p>A ogni turno scegli una squadra di {game.league}. Se vince vai avanti, se pareggia o perde sei fuori. Vince l&apos;ultimo rimasto.</p>
+        <em className="game-slogan">{game.slogan}</em>
+        <p>Una squadra di {game.league} a turno: se vince vai avanti, se pareggia o perde sei fuori. L&apos;ultimo che resta, vince.</p>
         <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account</Link>
         <Link className="ghost" href="/accesso">Ho già un account</Link>
       </section>

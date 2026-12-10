@@ -39,7 +39,9 @@ function check<T>(result: { data: T; error: { message: string } | null }): T {
 export async function premierRows(season: string): Promise<PremierRow[]> {
   const db = createAdminSupabase();
   return check(await readAllRows<PremierRow>((from, to) => db
-    .from("premier_matches").select("*").eq("season", season).order("id").range(from, to)));
+    .from("premier_matches").select("*").eq("season", season).order("id").range(from, to)
+    // Con un segnale Next non ricorda la risposta: nella stessa pagina si legge prima e dopo l'aggiornamento da Sky.
+    .abortSignal(new AbortController().signal)));
 }
 
 /** Scrive solo le partite nuove o cambiate, senza toccare quello che ha deciso l'admin. */

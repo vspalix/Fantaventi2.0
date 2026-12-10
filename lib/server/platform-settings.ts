@@ -1,10 +1,14 @@
 import { cache } from "react";
 import { cleanBank, cleanPayLink, DEFAULT_PAYPAL_URL, parseHidden, type GameId, type PayInfo } from "@/lib/games";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
+import type { Competition } from "@/lib/survivor/competition";
 
 const HIDDEN_KEY = "hidden_games";
-const PAY_LINK_KEY = "survivor_pay_link";
-const PAY_BANK_KEY = "survivor_pay_bank";
+/** Ogni gioco ha il suo conto: le due coppie di voci sono indipendenti. */
+const PAY_KEYS: Record<Competition, { link: string; bank: string }> = {
+  "serie-a": { link: "survivor_pay_link", bank: "survivor_pay_bank" },
+  premier: { link: "lms_pay_link", bank: "lms_pay_bank" },
+};
 
 function missing(message: string) {
   return /platform_settings|schema cache|could not find|relation|does not exist/i.test(message);
@@ -25,10 +29,11 @@ export async function readHiddenGames(): Promise<GameId[]> {
   return parseHidden((await readAll()).get(HIDDEN_KEY));
 }
 
-/** Come si paga FantaSurvivor. Il link di PayPal ha sempre un valore (quello di partenza); il bonifico solo se l'admin ha messo le coordinate. */
-export async function readSurvivorPay(): Promise<PayInfo> {
+/** Come si paga un gioco. Il link di PayPal ha sempre un valore (quello di partenza); il bonifico solo se l'admin ha messo le coordinate. */
+export async function readGamePay(competition: Competition = "serie-a"): Promise<PayInfo> {
   const all = await readAll();
-  return { paypalUrl: cleanPayLink(all.get(PAY_LINK_KEY)) || DEFAULT_PAYPAL_URL, bank: cleanBank(all.get(PAY_BANK_KEY)) };
+  const keys = PAY_KEYS[competition];
+  return { paypalUrl: cleanPayLink(all.get(keys.link)) || DEFAULT_PAYPAL_URL, bank: cleanBank(all.get(keys.bank)) };
 }
 
 async function save(key: string, value: unknown, actorId: string) {
@@ -51,12 +56,13 @@ export async function setHiddenGames(actorId: string, hidden: readonly GameId[])
 }
 
 /** Link vuoto = si torna a quello di partenza. Coordinate vuote = niente bonifico. */
-export async function setSurvivorPay(actorId: string, input: { paypalUrl?: unknown; bank?: unknown }) {
+export async function setGamePay(actorId: string, competition: Competition, input: { paypalUrl?: unknown; bank?: unknown }) {
+  const keys = PAY_KEYS[competition];
   if (input.paypalUrl !== undefined) {
     const raw = typeof input.paypalUrl === "string" ? input.paypalUrl.trim() : "";
     const link = cleanPayLink(raw);
     if (raw && !link) throw Object.assign(new Error("Il link deve iniziare con https:// e non avere spazi."), { status: 400 });
-    await save(PAY_LINK_KEY, link, actorId);
+    await save(keys.link, link, actorId);
   }
-  if (input.bank !== undefined) await save(PAY_BANK_KEY, cleanBank(input.bank), actorId);
+  if (input.bank !== undefined) await save(keys.bank, cleanBank(input.bank), actorId);
 }

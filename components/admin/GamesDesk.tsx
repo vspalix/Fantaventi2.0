@@ -4,22 +4,21 @@ import { useState } from "react";
 import { Switch } from "@/components/admin/AdminSheet";
 import { json, request, useSave } from "@/components/admin/save";
 import { DEFAULT_PAYPAL_URL, GAME_IDS, GAME_NAMES, type GameId, type PayInfo } from "@/lib/games";
+import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
-type State = { hidden: GameId[]; pay: PayInfo };
+type State = { hidden: GameId[]; pay: Record<Competition, PayInfo> };
+type Change = { hidden?: GameId[]; game?: Competition; paypalUrl?: string; bank?: string };
+type Save = (body: Change, done: string) => Promise<void>;
 
-/** Quali giochi vedono gli utenti, e come si pagano FantaSurvivor e Last Man Standing. */
+/** Quali giochi vedono gli utenti, e come si pagano FantaSurvivor e Last Man Standing: un conto per ciascuno. */
 export function GamesDesk({ initial }: { initial: State }) {
   const [state, setState] = useState(initial);
-  const [link, setLink] = useState(initial.pay.paypalUrl);
-  const [bank, setBank] = useState(initial.pay.bank);
   const { pending, run } = useSave();
 
-  async function save(body: { hidden?: GameId[]; paypalUrl?: string; bank?: string }, done: string) {
+  async function save(body: Change, done: string) {
     await run(async () => {
       const next = await request<State>("/api/admin/games", json(body));
       setState(next);
-      setLink(next.pay.paypalUrl);
-      setBank(next.pay.bank);
       return done;
     });
   }
@@ -49,25 +48,45 @@ export function GamesDesk({ initial }: { initial: State }) {
           );
         })}
       </section>
-      <section className="sa-card db-panel" aria-label="Pagamento FantaSurvivor e Last Man Standing">
-        <h2>Pagamento FantaSurvivor e Last Man Standing</h2>
-        <label className="adm-field">
-          <span>Link di «Paga tramite PayPal»</span>
-          <input type="url" inputMode="url" autoComplete="off" value={link} placeholder={DEFAULT_PAYPAL_URL} onChange={(event) => setLink(event.target.value)} />
-        </label>
-        <small className="muted">Deve iniziare con https://. Lasciandolo vuoto torna l&apos;invio di denaro di PayPal.</small>
-        {link.trim() !== state.pay.paypalUrl ? (
-          <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ paypalUrl: link }, "Link salvato.")}>Salva il link</button>
-        ) : null}
-        <label className="adm-field">
-          <span>Coordinate per «Paga tramite bonifico bancario»</span>
-          <textarea rows={4} value={bank} placeholder={"Intestatario\nIBAN\nBanca"} onChange={(event) => setBank(event.target.value)} />
-        </label>
-        <small className="muted">Una riga per dato. Vuote, il bonifico non compare tra le scelte.</small>
-        {bank.trim() !== state.pay.bank ? (
-          <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ bank }, "Coordinate salvate.")}>Salva le coordinate</button>
-        ) : null}
-      </section>
+      {(["serie-a", "premier"] as const).map((competition) => (
+        <PayForm key={competition} competition={competition} pay={state.pay[competition]} pending={pending} save={save} />
+      ))}
     </div>
+  );
+}
+
+function PayForm({ competition, pay, pending, save }: { competition: Competition; pay: PayInfo; pending: boolean; save: Save }) {
+  const [link, setLink] = useState(pay.paypalUrl);
+  const [bank, setBank] = useState(pay.bank);
+  const { name } = COMPETITIONS[competition];
+
+  // Dopo un salvataggio il campo mostra il valore ripulito dal server; l'altro, se è a metà, resta com'è.
+  const [saved, setSaved] = useState(pay);
+  if (saved.paypalUrl !== pay.paypalUrl || saved.bank !== pay.bank) {
+    if (saved.paypalUrl !== pay.paypalUrl) setLink(pay.paypalUrl);
+    if (saved.bank !== pay.bank) setBank(pay.bank);
+    setSaved(pay);
+  }
+
+  return (
+    <section className="sa-card db-panel" aria-label={`Pagamento ${name}`}>
+      <h2>Pagamento {name}</h2>
+      <label className="adm-field">
+        <span>Link di «Paga tramite PayPal»</span>
+        <input type="url" inputMode="url" autoComplete="off" value={link} placeholder={DEFAULT_PAYPAL_URL} onChange={(event) => setLink(event.target.value)} />
+      </label>
+      <small className="muted">Deve iniziare con https://. Lasciandolo vuoto torna l&apos;invio di denaro di PayPal.</small>
+      {link.trim() !== pay.paypalUrl ? (
+        <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ game: competition, paypalUrl: link }, `Link di ${name} salvato.`)}>Salva il link</button>
+      ) : null}
+      <label className="adm-field">
+        <span>Coordinate per «Paga tramite bonifico bancario»</span>
+        <textarea rows={4} value={bank} placeholder={"Intestatario\nIBAN\nBanca"} onChange={(event) => setBank(event.target.value)} />
+      </label>
+      <small className="muted">Una riga per dato. Vuote, il bonifico non compare tra le scelte.</small>
+      {bank.trim() !== pay.bank ? (
+        <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ game: competition, bank }, `Coordinate di ${name} salvate.`)}>Salva le coordinate</button>
+      ) : null}
+    </section>
   );
 }

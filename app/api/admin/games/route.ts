@@ -3,11 +3,12 @@ import { apiError } from "@/lib/server/api-error";
 import { writeAdminAudit } from "@/lib/server/audit";
 import { assertServiceEnv } from "@/lib/server/catalog";
 import { requireSuperAdmin } from "@/lib/server/platform-role";
-import { readHiddenGames, readSurvivorPay, setHiddenGames, setSurvivorPay } from "@/lib/server/platform-settings";
+import { readGamePay, readHiddenGames, setGamePay, setHiddenGames } from "@/lib/server/platform-settings";
+import { competitionOf } from "@/lib/survivor/competition";
 import type { GameId } from "@/lib/games";
 
 async function state() {
-  return { hidden: await readHiddenGames(), pay: await readSurvivorPay() };
+  return { hidden: await readHiddenGames(), pay: { "serie-a": await readGamePay("serie-a"), premier: await readGamePay("premier") } };
 }
 
 export async function GET() {
@@ -24,14 +25,15 @@ export async function POST(request: Request) {
   try {
     assertServiceEnv();
     const admin = await requireSuperAdmin();
-    const body = (await request.json()) as { hidden?: GameId[]; paypalUrl?: string; bank?: string };
+    const body = (await request.json()) as { hidden?: GameId[]; game?: string; paypalUrl?: string; bank?: string };
     if (body.hidden !== undefined) {
       const hidden = await setHiddenGames(admin.id, body.hidden);
       await writeAdminAudit(admin.id, { action: "games.visibility", targetType: "platform", detail: { hidden } });
     }
     if (body.paypalUrl !== undefined || body.bank !== undefined) {
-      await setSurvivorPay(admin.id, { paypalUrl: body.paypalUrl, bank: body.bank });
-      await writeAdminAudit(admin.id, { action: "games.pay", targetType: "platform", detail: { paypal: body.paypalUrl !== undefined, bank: body.bank !== undefined } });
+      const competition = competitionOf(body.game);
+      await setGamePay(admin.id, competition, { paypalUrl: body.paypalUrl, bank: body.bank });
+      await writeAdminAudit(admin.id, { action: "games.pay", targetType: "platform", detail: { competition, paypal: body.paypalUrl !== undefined, bank: body.bank !== undefined } });
     }
     return NextResponse.json(await state());
   } catch (error) {

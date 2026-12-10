@@ -20,7 +20,7 @@ import { reportError } from "@/lib/server/error-report";
 import { sendPushToUsers } from "@/lib/server/web-push";
 import { premierRows, syncPremierIfDue } from "@/lib/server/premier";
 import { COMPETITIONS, competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
-import { readSurvivorPay } from "@/lib/server/platform-settings";
+import { readGamePay } from "@/lib/server/platform-settings";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView } from "@/lib/survivor/board";
 import { codeKey, isReadableCode, nextCode } from "@/lib/survivor/invite";
@@ -526,7 +526,7 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
   return {
     competition,
     // Se le impostazioni non si leggono, il pagamento semplicemente non si mostra.
-    pay: await readSurvivorPay().catch(() => null),
+    pay: await readGamePay(competition).catch(() => null),
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),
     view,
   };

@@ -92,7 +92,7 @@ export const SHIELD_SYMBOLS: Record<string, ShieldSymbol> = {
   leeds: { name: "La civetta", fill: "M-5-5L-2-3.5H2L5-5V1C5 8-5 8-5 1Z", cut: "M-3.8-.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM.4-.8a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0ZM0 1L1.2 2.200L0 3.800L-1.2 2.200Z" },
   liverpool: { name: "L'ancora del porto", fill: "M-1.700-5a1.700 1.700 0 1 0 3.4 0a1.700 1.700 0 1 0 -3.4 0Z", line: "M0-3.5V6M-3-1.5H3M-6 1C-5 8 5 8 6 1" },
   "man. city": { name: "L'ape operaia", fill: "M-3 1C-3-4 3-4 3 1C3 5 1 6 0 7C-1 6-3 5-3 1ZM-2-2C-8-7-8 1-2 .5ZM2-2C8-7 8 1 2 .5Z", cut: "M-3 .5H3V1.800H-3ZM-2.600 3.200H2.600V4.400H-2.600Z" },
-  "man. united": { name: "La fabbrica", fill: "M-6.5 6V0L-2.5-2.5V0L1.5-2.5V0H2.5V-7H4.5V0H6.5V6Z", cut: "M-4.5 2h1.600v2h-1.600ZM-1 2h1.600v2H-1ZM2.5 2h1.600v2H2.5Z" },
+  "man. united": { name: "Il diavolo rosso", fill: "M-4.6-1C-4.6-6 4.6-6 4.6-1C4.6 3 2 4 0 8C-2 4-4.6 3-4.6-1ZM-3.4-3.6C-7.5-3.8-8-6.8-6-8.4C-6-6 -4-5.4-1.8-4.8ZM3.4-3.6C7.5-3.8 8-6.8 6-8.4C6-6 4-5.4 1.8-4.8Z", cut: "M-3.2-2L-.8-.8C-1.4 .4-3 0-3.2-2ZM3.2-2L.8-.8C1.4 .4 3 0 3.2-2ZM-2.4 1.8Q0 3 2.4 1.8Q0 5.2-2.4 1.8Z" },
   newcastle: { name: "Il Tyne Bridge", fill: "M-7 2H7V3.5H-7ZM-6.5 3.5H-5V6H-6.5ZM5 3.5H6.5V6H5Z", line: "M-6 2C-4-7 4-7 6 2M-3-2.600V2M0-4.700V2M3-2.600V2" },
   "nottingham forest": { name: "L'arco di Robin Hood", fill: "M6-6L5.5-2.500L2.5-5.5Z", line: "M-4-6C4-5 6 4 5 5M-4-6L5 5M-6 6L4-4" },
   sunderland: { name: "Il monumento di Penshaw", fill: "M-7-2.5L0-6.5L7-2.5V-1H-7ZM-6 0h2v4h-2ZM-2.5 0h1.600v4h-1.600ZM.9 0h1.600v4H.9ZM4 0h2v4H4ZM-7 4.5H7V6H-7Z" },

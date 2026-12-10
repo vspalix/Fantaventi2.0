@@ -275,7 +275,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           <h2>{view.canEnter ? "Sei dei nostri?" : "Iscrizioni chiuse"}</h2>
           <p>
             {view.canEnter
-              ? "A ogni turno scegli una squadra di {game.league} che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori."
+              ? `A ogni turno scegli una squadra di ${game.league} che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori.`
               : "Il torneo è già iniziato. Puoi seguire chi è ancora in gioco."}
           </p>
           {view.canEnter ? (

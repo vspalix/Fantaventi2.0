@@ -52,6 +52,8 @@ function page(matches: { status: string; date: string; home: [string, number]; a
   return `<script type="application/json" data-props="true">${JSON.stringify(data)}</script>`;
 }
 
+import { DEFAULT_PAYPAL_URL } from "../lib/games";
+
 async function main() {
   const failures: string[] = [];
   let total = 0;
@@ -155,6 +157,14 @@ async function main() {
   await service.advance(trial, NOW);
   const test = await loadSnapshot(trial);
   check("Il torneo di prova va avanti con squadre di Premier", [test.turns[0].matches.length, test.turns[0].settledAt !== null, test.clubs.every((club) => clubByName(club.name))], [10, true, true]);
+
+  // Ogni gioco ha il suo conto.
+  const { readGamePay, setGamePay } = await import("../lib/server/platform-settings");
+  await setGamePay("admin", "serie-a", { paypalUrl: "https://paypal.me/survivor", bank: "Conto Survivor" });
+  check("Il conto di FantaSurvivor non vale per Last Man Standing", await readGamePay("premier"), { paypalUrl: DEFAULT_PAYPAL_URL, bank: "" });
+  await setGamePay("admin", "premier", { paypalUrl: "https://paypal.me/lms" });
+  check("I due conti restano separati", [(await readGamePay("serie-a")).paypalUrl, (await readGamePay("premier")).paypalUrl, (await readGamePay("serie-a")).bank], ["https://paypal.me/survivor", "https://paypal.me/lms", "Conto Survivor"]);
+  check("La schermata di Last Man Standing mostra il suo", (await service.playerScreen("anna", real, NOW, "premier")).pay?.paypalUrl, "https://paypal.me/lms");
 
   await fake.stop();
   for (const failure of failures) console.log(`- ${failure}`);

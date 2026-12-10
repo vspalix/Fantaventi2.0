@@ -7,9 +7,9 @@ import { SetupNotice } from "@/components/SetupNotice";
 import { socialPreview } from "@/lib/social";
 import { loadInvitePreview } from "@/lib/server/invite-preview";
 import { readBrand } from "@/lib/server/brand";
-import { GAME_NAMES } from "@/lib/games";
+import { COMPETITIONS } from "@/lib/survivor/competition";
 import { INVITE_COOKIE, joinHref, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
-import { readHiddenGames, readSurvivorPay } from "@/lib/server/platform-settings";
+import { readGamePay, readHiddenGames } from "@/lib/server/platform-settings";
 import { getSessionUser } from "@/lib/server/session";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
@@ -36,13 +36,12 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
   if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? (cookieCode ? joinHref(cookieCode) : "/"));
   const [brand, invite] = await Promise.all([readBrand(), loadInvitePreview(inviteCodeOf(next))]);
   const signingUp = Boolean(invite) || query.nuovo === "1";
-  // La quota si mostra a chi si registra, se almeno un gioco a pagamento è visibile agli utenti.
+  // La quota si mostra a chi si registra, una scheda per ogni gioco a pagamento visibile: ognuno ha il suo conto.
   const pay = signingUp && hasServiceSupabaseEnv()
-    ? await Promise.all([readHiddenGames(), readSurvivorPay()]).then(([hidden, info]) => {
-      const games = (["survivor", "lms"] as const).filter((game) => !hidden.includes(game)).map((game) => GAME_NAMES[game]);
-      return games.length > 0 ? { info, games: games.join(" o ") } : null;
-    }).catch(() => null)
-    : null;
+    ? await readHiddenGames().then((hidden) => Promise.all((["serie-a", "premier"] as const)
+      .filter((competition) => !hidden.includes(COMPETITIONS[competition].game))
+      .map(async (competition) => ({ info: await readGamePay(competition), name: COMPETITIONS[competition].name })))).catch(() => [])
+    : [];
   return (
     <section className="stack" style={{ maxWidth: 480 }}>
       {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="FantaVenti" /> : null}
@@ -66,7 +65,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
       {hasPublicSupabaseEnv()
         ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" ? "sign-up" : "sign-in"} /></div>
         : <SetupNotice />}
-      {pay ? <PayCard pay={pay.info} title={`Vuoi giocare a ${pay.games}?`} reason="il tuo nome e l'email con cui ti registri" /> : null}
+      {pay.map((item) => <PayCard key={item.name} pay={item.info} title={`Vuoi giocare a ${item.name}?`} reason="il tuo nome e l'email con cui ti registri" />)}
     </section>
   );
 }

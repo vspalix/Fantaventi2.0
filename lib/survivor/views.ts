@@ -113,6 +113,8 @@ export function playerView(snapshot: Snapshot, userId: string, now: number) {
   });
 
   return {
+    /** L'ora del server: il conto alla rovescia parte da qui, non dall'orologio del telefono. */
+    now,
     tournament: {
       id: snapshot.tournament.id,
       competition: snapshot.tournament.competition ?? "serie-a",

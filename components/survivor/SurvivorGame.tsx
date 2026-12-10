@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
+import { Countdown } from "@/components/survivor/Countdown";
 import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
 import { Entrants, fetchBoard, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
 import { PayCard } from "@/components/survivor/PayCard";
@@ -201,40 +202,40 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         ) : null}
       </section>
 
-      <SurvivorTotals board={latest} />
+      {turn ? <Countdown deadline={turn.deadlineAt} serverNow={view.now} closed={turn.closed} finished={tournament.finished} /> : null}
 
       {path ? (
         <div className="sv-mine">
-          {view.paths.length > 1 ? (
-            <div className="sv-tabs" role="tablist" aria-label="I tuoi percorsi">
-              {view.paths.map((item, index) => {
-                const now = standingOf(item);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={item.id === path.id}
-                    aria-label={`${item.label}: ${now.text}${item.pick ? `, ${item.pick.name}` : ""}`}
-                    data-out={!now.alive}
-                    onClick={() => setSelected(item.id)}
-                  >
-                    <small>{index + 1}</small>
-                    {!now.inGame || !turn || tournament.finished ? (
-                      <em>{item.unclaimed && !item.excluded ? (item.paid ? "attesa" : "paga") : now.alive ? "ok" : "fuori"}</em>
-                    ) : item.pick ? (
-                      <>
-                        <SurvivorBadge teamName={item.pick.name} size={28} />
-                        <span>{item.pick.name}</span>
-                      </>
-                    ) : (
-                      <em>{turn.closed ? "–" : "?"}</em>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
+          <div className="sv-lives-head">
+            <h2>{view.paths.length > 1 ? "Le tue vite" : "La tua vita"}</h2>
+            {view.paths.length > 1 ? <span>{view.paths.filter((item) => standingOf(item).alive).length} su {view.paths.length} in gioco</span> : null}
+          </div>
+          <div className="sv-tabs" role="tablist" aria-label="I tuoi percorsi" data-count={view.paths.length}>
+            {view.paths.map((item, index) => {
+              const now = standingOf(item);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={item.id === path.id}
+                  aria-label={`${item.label}: ${now.text}${item.pick ? `, ${item.pick.name}` : ""}`}
+                  data-out={!now.alive}
+                  onClick={() => setSelected(item.id)}
+                >
+                  <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
+                  {!now.inGame || !turn || tournament.finished ? (
+                    <em>{item.unclaimed && !item.excluded ? (item.paid ? "attesa" : "paga") : now.alive ? "ok" : "fuori"}</em>
+                  ) : item.pick ? (
+                    <SurvivorBadge teamName={item.pick.name} size={34} />
+                  ) : (
+                    <em>{turn.closed ? "–" : "?"}</em>
+                  )}
+                  <small>{index + 1}</small>
+                </button>
+              );
+            })}
+          </div>
           {(() => {
             const now = standingOf(path);
             return (
@@ -377,6 +378,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           </div>
         </div>
       ) : null}
+
+      <SurvivorTotals board={latest} />
 
       {view.canAddPath ? (
         <button type="button" className="ghost sv-big" disabled={busy !== null} onClick={() => void send({ action: "addPath" }, "addPath")}>

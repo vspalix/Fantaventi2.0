@@ -108,11 +108,11 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         setPending({});
         setFresh(null);
       }
-      return true;
+      return data;
     } catch (error) {
       setPending({});
       pushToast("err", error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Connessione assente. Riprova.");
-      return false;
+      return null;
     } finally {
       if (ticket === turnOfRequest.current) setBusy(null);
     }
@@ -122,6 +122,16 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
     setAsking(null);
     setPending((current) => ({ ...current, [pathId]: clubId }));
     if (await send({ action: "pick", pathId, clubId }, "pick")) pushToast("ok", `Scelta salvata: ${name}`);
+  }
+
+  /** Il percorso nuovo si apre subito, accanto agli altri. */
+  async function addPath() {
+    const before = new Set(view!.paths.map((item) => item.id));
+    const data = await send({ action: "addPath" }, "addPath");
+    const added = data?.view?.paths.find((item) => !before.has(item.id));
+    if (!added) return;
+    setSelected(added.id);
+    pushToast("ok", `${added.label} aggiunto`);
   }
 
   async function share() {
@@ -210,7 +220,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
             <h2>{view.paths.length > 1 ? "Le tue vite" : "La tua vita"}</h2>
             {view.paths.length > 1 ? <span>{view.paths.filter((item) => standingOf(item).alive).length} su {view.paths.length} in gioco</span> : null}
           </div>
-          <div className="sv-tabs" role="tablist" aria-label="I tuoi percorsi" data-count={view.paths.length}>
+          <div className="sv-tabs" data-count={view.paths.length + (view.canAddPath ? 1 : 0)}>
+            <div className="sv-tablist" role="tablist" aria-label="I tuoi percorsi">
             {view.paths.map((item, index) => {
               const now = standingOf(item);
               return (
@@ -220,7 +231,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                   role="tab"
                   aria-selected={item.id === path.id}
                   aria-label={`${item.label}: ${now.text}${item.pick ? `, ${item.pick.name}` : ""}`}
-                  data-out={!now.alive}
+                  data-out={!now.alive && !(item.unclaimed && !item.excluded)}
+                  data-wait={item.unclaimed && !item.excluded}
                   onClick={() => setSelected(item.id)}
                 >
                   <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
@@ -235,6 +247,19 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 </button>
               );
             })}
+            </div>
+            {busy === "addPath" ? (
+              <button type="button" className="sv-adding" disabled aria-label="Aggiungo il percorso">
+                <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
+                <em>…</em>
+                <small>{view.paths.length + 1}</small>
+              </button>
+            ) : view.canAddPath ? (
+              <button type="button" className="sv-add" disabled={busy !== null} aria-label="Aggiungi un altro percorso" onClick={() => void addPath()}>
+                <b aria-hidden="true">+</b>
+                <small>aggiungi</small>
+              </button>
+            ) : null}
           </div>
           {(() => {
             const now = standingOf(path);
@@ -380,12 +405,6 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       ) : null}
 
       <SurvivorTotals board={latest} />
-
-      {view.canAddPath ? (
-        <button type="button" className="ghost sv-big" disabled={busy !== null} onClick={() => void send({ action: "addPath" }, "addPath")}>
-          <BusyLabel pending={busy === "addPath"} idle="Aggiungi un altro percorso" busy="Aggiungo…" />
-        </button>
-      ) : null}
 
       {view.inviteCode ? (
         <section className="card stack">

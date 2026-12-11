@@ -3323,12 +3323,19 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-lives-head h2 { font-size: var(--fs-sm); font-weight: 500; letter-spacing: var(--title-tracking); text-transform: uppercase; color: var(--muted); }
 .sv-lives-head span { font-size: var(--fs-md); }
 .sv-tabs { display: flex; justify-content: center; gap: 6px; }
+.sv-tablist { display: contents; }
+.sv-tabs button.sv-add { border-style: dashed; border-color: var(--accent); background: transparent; color: var(--accent); }
+.sv-add b { font-size: 30px; font-weight: 300; line-height: 1; }
+.sv-tabs .sv-add small { color: var(--accent); }
+.sv-tabs button.sv-adding { opacity: 1; animation: sv-adding 0.9s ease-in-out infinite alternate; }
+@keyframes sv-adding { from { opacity: 0.45; } to { opacity: 1; } }
 .sv-tabs button { flex: 1 1 0; max-width: 76px; display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 84px; padding: 10px 0 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
 .sv-tabs[data-count="1"] button, .sv-tabs[data-count="2"] button { max-width: 92px; }
 .sv-tabs button[aria-selected="true"] { border-color: var(--accent); background: var(--surface-solid); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent); }
 .sv-tabs button[data-out="true"] { opacity: 0.5; }
 .sv-heart { width: 16px; height: 16px; fill: var(--accent); stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; }
 .sv-tabs button[data-out="true"] .sv-heart { fill: none; stroke: var(--muted-dim); }
+.sv-tabs button[data-wait="true"] .sv-heart { fill: none; }
 .sv-tabs .sv-shield { width: 34px; height: 34px; }
 .sv-tabs small { color: var(--muted); font-size: var(--fs-xs); }
 .sv-tabs em { color: var(--muted); font-style: normal; font-size: var(--fs-sm); line-height: 34px; }

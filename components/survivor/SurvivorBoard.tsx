@@ -65,7 +65,7 @@ export function TurnBar({ round }: { round: RoundBoard }) {
 export function RoundTitle({ round }: { round: RoundBoard }) {
   return (
     <div className="sv-board-title">
-      <h2>Turno {round.turn}{round.matchday ? ` · Giornata ${round.matchday}` : ""}</h2>
+      <h2><span className="nw">{round.matchday ? `Turno ${round.turn} ·` : `Turno ${round.turn}`}</span>{round.matchday ? <> <span className="nw">Giornata {round.matchday}</span></> : null}</h2>
       {round.live ? <span className="sv-live">In corso</span> : null}
     </div>
   );

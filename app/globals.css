@@ -3075,7 +3075,7 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 .cs-team { display: grid; justify-items: center; gap: 6px; min-width: 0; text-align: center; }
 .cs-team .team-badge { width: 30px; height: 30px; }
 .cs-team .sv-shield { width: 38px; height: 38px; }
-.cs-team span { max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-md); font-weight: 600; line-height: 1.2; }
+.cs-team span { max-width: 100%; overflow-wrap: break-word; text-wrap: balance; font-size: var(--fs-md); font-weight: 600; line-height: 1.2; }
 .cs-middle { display: grid; justify-items: center; gap: 2px; min-width: 70px; }
 .cs-score { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cs-time { padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-deep); font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -3306,7 +3306,7 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv p { margin: 0; }
 .sv-big { width: 100%; min-height: 54px; font-size: 16px; }
 .sv-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; }
-.sv-head h1 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: var(--title-tracking); text-transform: uppercase; overflow-wrap: anywhere; }
+.sv-head h1 { margin: 0; font-size: 17px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; overflow-wrap: break-word; text-wrap: balance; }
 .sv-mark { width: 40px; height: 40px; color: var(--accent); }
 img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-prize { display: grid; justify-items: end; gap: 2px; max-width: 42vw; text-align: right; }
@@ -3419,7 +3419,8 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-teams b { display: grid; justify-items: end; font-size: 18px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .sv-board-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .sv-board-title h2 { margin: 0; }
-.sv-live { padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.nw { white-space: nowrap; }
+.sv-live { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
 .cs-middle small[data-live] { color: var(--accent); }
 .sv-tabbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sv-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
@@ -3430,7 +3431,7 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-deep); }
 .sv-switch button { min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-weight: 600; }
 .sv-switch button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
-.sv-stat-head, .sv-stat li { display: grid; grid-template-columns: 20px minmax(0, 84px) minmax(0, 1fr) 58px 48px; align-items: center; gap: 8px; }
+.sv-stat-head, .sv-stat li { display: grid; grid-template-columns: 20px minmax(0, 132px) minmax(24px, 1fr) 46px 42px; align-items: center; gap: 8px; }
 .sv-stat-head { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
 .sv-stat-head span:first-child { grid-column: 1 / span 3; }
 .sv-stat-head span:not(:first-child) { text-align: right; }
@@ -3455,6 +3456,8 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: var(--fs-sm); }
 .sv-who, .sv-what { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sv-what { justify-content: flex-end; }
+.sv-me { flex: none; color: var(--accent); }
+.sv-mail { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .sv-rows strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-rows small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .sv-rows li[data-mine="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
@@ -3553,3 +3556,18 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-fix { grid-column: 1 / -1; }
 .sv-fix summary { cursor: pointer; font-size: 0.85rem; opacity: 0.7; }
 .sv-fix input { width: 4.5rem; }
+
+/* Telefoni stretti: il montepremi scende sotto il titolo, le statistiche perdono la barra. */
+@media (max-width: 400px) {
+  .sv-head { grid-template-columns: auto minmax(0, 1fr); }
+  .sv-prize { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; max-width: none; text-align: left; padding-top: 10px; border-top: 1px solid var(--line); }
+  .sv-stat-head, .sv-stat li { grid-template-columns: 20px minmax(0, 1fr) 46px 42px; }
+  .sv-stat-head span:first-child { grid-column: 1 / span 2; }
+  .sv-stat .sv-meter { display: none; }
+  .cs-team span { font-size: 13px; }
+  /* Nella scelta della squadra ogni nome ha poco spazio: meno bordi, scudetto più piccolo. */
+  .sv-pick .cs-middle { min-width: 40px; }
+  .sv-pick button.cs-team { gap: 4px; padding: 4px 3px; }
+  .sv-pick button.cs-team .sv-shield, .sv-pick button.cs-team .team-badge { width: 24px; height: 24px; }
+  .sv-pick button.cs-team span { font-size: 12px; hyphens: auto; }
+}

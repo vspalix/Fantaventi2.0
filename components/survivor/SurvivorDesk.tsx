@@ -127,7 +127,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
             <li key={item.key}>
               <span>
                 <strong>{item.player.name}</strong>
-                <small>{item.what}{item.player.email ? ` · ${item.player.email}` : ""}</small>
+                <small>{item.what}{item.player.email ? <> · <span className="sv-mail">{item.player.email}</span></> : null}</small>
               </span>
               <button type="button" className="primary" disabled={busy} onClick={() => void act(item.body, `${item.player.name}: pagato`)}>Pagato</button>
               <button type="button" className="danger" disabled={busy} onClick={() => void act({ action: "exclude", pathId: item.path.id, excluded: true }, "Escluso", `Escludere ${item.player.name} (${item.path.label})? Potrai riammetterlo da Giocatori.`)}>Escludi</button>
@@ -153,7 +153,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
 
       {view.turn && !view.turn.closed && view.tournament.status === "open" ? (
         <section className="card stack">
-          <h2>Devono ancora scegliere ({missing.length})</h2>
+          <h2>{`Devono ancora scegliere (${missing.length})`}</h2>
           <p>{view.turn.deadlineAt ? `Si chiude ${WHEN.format(view.turn.deadlineAt)}.` : "Chiudi tu le scelte da «Turno»."}</p>
           {missing.length > 0 ? <p className="sv-names">{missing.slice(0, 40).map((item) => item.player.name).join(", ")}{missing.length > 40 ? ` e altri ${missing.length - 40}` : ""}</p> : null}
         </section>

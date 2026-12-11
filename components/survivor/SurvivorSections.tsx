@@ -109,7 +109,8 @@ function Rows({ entries, teams }: { entries: BoardEntry[]; teams: BoardTeam[] })
         return (
           <li key={entry.id} data-state={entry.state} data-mine={entry.mine}>
             <span className="sv-who">
-              <strong>{entry.name}{entry.mine ? " (tu)" : ""}</strong>
+              <strong>{entry.name}</strong>
+              {entry.mine ? <small className="sv-me">(tu)</small> : null}
               {entry.label === "Percorso 1" ? null : <small>{entry.label.replace("Percorso ", "P")}</small>}
             </span>
             <span className="sv-what">
@@ -134,7 +135,7 @@ export function Entrants({ board }: { board: Board }) {
       <ul className="sv-rows">
         {board.entrants.slice(0, limit).map((item, index) => (
           <li key={index} data-mine={item.mine}>
-            <span className="sv-who"><strong>{item.name}{item.mine ? " (tu)" : ""}</strong></span>
+            <span className="sv-who"><strong>{item.name}</strong>{item.mine ? <small className="sv-me">(tu)</small> : null}</span>
             <span className="sv-what"><small>{item.paths === 1 ? "1 percorso" : `${item.paths} percorsi`}</small></span>
           </li>
         ))}
@@ -158,7 +159,7 @@ export function SurvivorStats({ board }: { board: Board }) {
       {view === "bruciate" ? (
         paths === 0 ? <p className="muted">Nessun percorso ancora in gioco.</p> : (
           <>
-            <p className="muted">Tra i percorsi ancora in gioco ({paths}): quanti hanno già usato la squadra e quanti possono ancora sceglierla.</p>
+            <p className="muted">{`Tra i percorsi ancora in gioco (${paths}): quanti hanno già usato la squadra e quanti possono ancora sceglierla.`}</p>
             <div className="sv-stat-head" aria-hidden="true"><span>Squadra</span><span>Bruciata</span><span>Libera</span></div>
             <ul className="sv-stat">
               {teams.map((team) => {

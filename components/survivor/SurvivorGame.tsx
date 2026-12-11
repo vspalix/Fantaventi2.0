@@ -191,7 +191,12 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           <h1>{tournament.name}</h1>
           <p>
             {tournament.isTest ? "Torneo di prova · " : ""}
-            {tournament.finished ? "Concluso" : turn ? `Turno ${turn.number}${turn.matchday ? ` · Giornata ${turn.matchday}` : ""}` : "In preparazione"}
+            {tournament.finished ? "Concluso" : turn ? (
+              <>
+                <span className="nw">{turn.matchday ? `Turno ${turn.number} ·` : `Turno ${turn.number}`}</span>
+                {turn.matchday ? <> <span className="nw">Giornata {turn.matchday}</span></> : null}
+              </>
+            ) : "In preparazione"}
           </p>
         </div>
         {tournament.prizeText ? (

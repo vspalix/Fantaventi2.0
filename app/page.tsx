@@ -1,12 +1,14 @@
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { RememberBoard } from "@/components/home/HomeCache";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
-import { HowToPlay } from "@/components/home/HowToPlay";
 import { LegalLinks } from "@/components/LegalLinks";
+import { CompetitionLogo } from "@/components/games/CompetitionLogo";
+import { TeamBadge } from "@/components/TeamBadge";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
 import { GAME_HOMES } from "@/lib/games";
+import { SERIE_A_CLUBS } from "@/lib/club-colors";
+import { PREMIER_CLUBS } from "@/lib/premier/clubs";
 import { readBrand } from "@/lib/server/brand";
 import { gamesFor } from "@/lib/server/games-access";
 import { loadHomeBoard } from "@/lib/server/home-board";
@@ -14,6 +16,9 @@ import { publicError } from "@/lib/server/api-error";
 import { getSessionUser } from "@/lib/server/session";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+import { COMPETITIONS } from "@/lib/survivor/competition";
+
+const SERIE_A_HOME_CLUBS = SERIE_A_CLUBS.filter(({ code }) => !["cremonese", "pisa", "verona"].includes(code));
 
 export default async function HomePage() {
   const brand = await readBrand();
@@ -42,29 +47,44 @@ export default async function HomePage() {
   }
 
   return (
-    <div className="landing stack">
-      <section className="hero">
-        {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="" /> : null}
-        <h1>Raggiungi la vetta</h1>
-        <p className="lede">Il fantacalcio gratuito tra amici con venti scelte: un calciatore per ogni club di Serie A.</p>
-        <div className="landing-actions">
-          <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account gratis</Link>
-          <Link className="ghost" href="/accesso">Ho già un account</Link>
-        </div>
-      </section>
-      <section className="card stack">
-        <h2>Come si gioca in 3 passi</h2>
-        <HowToPlay />
-      </section>
-      <section className="card stack">
-        <h2>In breve</h2>
-        <ul className="landing-points">
-          <li>Gratis: niente crediti, quote o premi in denaro.</li>
-          <li>Crei la tua lega e inviti gli amici con un link.</li>
-          <li>Voti e bonus arrivano a fine partita, con la classifica in diretta.</li>
-          <li>Se dimentichi di schierare, la lega ha una regola per te.</li>
-        </ul>
-        <Link className="ghost" href="/regolamento">Leggi il regolamento</Link>
+    <div className="survivor-landing">
+      <header className="survivor-landing__hero">
+        <h1>Un solo vincitore!</h1>
+        <p>Scegli, resisti, sopravvivi.</p>
+      </header>
+      <section className="survivor-landing__competitions" aria-label="Scegli la sfida">
+        <article className="card survivor-landing__competition">
+          <CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />
+          <div className="survivor-landing__competition-heading">
+            <h2>Survivor</h2>
+            <p>Serie A</p>
+          </div>
+          <ul className="survivor-landing__teams" aria-label="Squadre di Serie A">
+            {SERIE_A_HOME_CLUBS.map((club) => (
+              <li key={club.code} className="survivor-team-logo">
+                <span role="img" aria-label={`Logo ${club.name}`}>
+                  <TeamBadge teamName={club.name} size={30} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </article>
+        <article className="card survivor-landing__competition">
+          <CompetitionLogo competition="premier" className="game-logo survivor-landing__logo" />
+          <div className="survivor-landing__competition-heading">
+            <h2>{COMPETITIONS.premier.name}</h2>
+            <p>Premier League</p>
+          </div>
+          <ul className="survivor-landing__teams" aria-label="Squadre della Premier League">
+            {PREMIER_CLUBS.map((club) => (
+              <li key={club.code} className="survivor-team-logo">
+                <span role="img" aria-label={`Logo ${club.name}`}>
+                  <TeamBadge teamName={club.name} size={30} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </article>
       </section>
       <LegalLinks />
     </div>

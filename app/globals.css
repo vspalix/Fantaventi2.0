@@ -3621,7 +3621,13 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-lives-count small { color: var(--muted); font-size: 0.68rem; line-height: 1.2; }
 .sv-lives-count b { color: var(--accent); font-size: var(--fs-xl, 1.4rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .sv-lives-count > span[data-empty="true"] { opacity: 0.45; }
-.sv-people > .stack { margin-top: 12px; }
+.sv-top h2 { margin: 0 0 10px; font-size: var(--fs-md, 1rem); }
+.sv-top ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.sv-top li { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 12px; text-align: center; transition: opacity .2s; }
+.sv-top li[data-alive="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 22%, transparent); }
+.sv-top li[data-alive="false"] { opacity: 0.38; filter: grayscale(1); }
+.sv-top b { color: var(--accent); font-size: var(--fs-xl, 1.4rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sv-top small { color: var(--muted); font-size: 0.68rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Regolamento e FAQ aperti dentro la Home: una colonna sola anche sul computer. */
 .sv-doc { margin-top: 12px; }
 .sv-doc .rg { grid-template-columns: minmax(0, 1fr); }

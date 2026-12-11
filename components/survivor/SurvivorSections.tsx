@@ -6,7 +6,6 @@ import { Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from 
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, PathHistory, RowState } from "@/lib/survivor/board";
-import { PAID_SLOTS, REFERRAL_SLOTS } from "@/lib/survivor/rules";
 import type { PlayerView } from "@/lib/survivor/views";
 
 // Le sezioni sotto la Home: Giornate, Statistiche e il campionato.
@@ -225,50 +224,26 @@ function TeamGroups({ entries, teams, tournamentId, open, onOpen }: {
   );
 }
 
-const FOLD_PAGE = 20;
-/** Cinque vite al massimo: tre a pagamento e due in regalo. */
-const LIVES = [...PAID_SLOTS, ...REFERRAL_SLOTS].map((_, index, all) => all.length - index);
+const TOP_TEAMS = 5;
 
-function EntrantRows({ entrants }: { entrants: Board["entrants"] }) {
+/** In Home: le 5 squadre più scelte nel turno, accese se sono ancora in gioco e spente se hanno già fatto cadere chi le ha scelte. */
+export function TopPicks({ board }: { board: Board }) {
+  const { round } = board;
+  if (!round || round.teams.length === 0) return null;
+  const top = [...round.teams].sort((a, b) => b.people - a.people).slice(0, TOP_TEAMS);
   return (
-    <ul className="sv-rows">
-      {entrants.map((item, index) => (
-        <li key={index} data-mine={item.mine}>
-          <span className="sv-who"><strong>{item.name}{item.mine ? " (tu)" : ""}</strong></span>
-          <span className="sv-what"><small>{item.paths === 0 ? "eliminato" : item.paths === 1 ? "1 percorso" : `${item.paths} percorsi`}</small></span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** In Home: quanti giocatori hanno 5, 4… 1 percorsi vivi; l'elenco dei nomi si apre al tocco. */
-export function Participants({ board }: { board: Board }) {
-  const [limit, setLimit] = useState(FOLD_PAGE);
-  const { entrants } = board;
-  return (
-    <details className="card sv-rules sv-people">
-      <summary>
-        Chi partecipa · {entrants.length}
-        <span className="sv-lives-count">
-          {LIVES.map((lives) => {
-            const people = entrants.filter((item) => item.paths === lives).length;
-            return (
-              <span key={lives} data-empty={people === 0}>
-                <small>{lives === 1 ? "1 percorso" : `${lives} percorsi`}</small>
-                <b>{people}</b>
-                <small>{people === 1 ? "giocatore" : "giocatori"}</small>
-              </span>
-            );
-          })}
-        </span>
-      </summary>
-      <div className="stack">
-        {board.round ? null : <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>}
-        <EntrantRows entrants={entrants.slice(0, limit)} />
-        {entrants.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({entrants.length - limit})</button> : null}
-      </div>
-    </details>
+    <section className="card sv-top" aria-label="Le squadre più scelte">
+      <h2>Le più scelte</h2>
+      <ul>
+        {top.map((team) => (
+          <li key={team.id} data-alive={teamMood(team) !== "skull"} title={teamNote(team)}>
+            <SurvivorBadge teamName={team.name} size={44} />
+            <b>{team.people}</b>
+            <small>{team.short || team.name}</small>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

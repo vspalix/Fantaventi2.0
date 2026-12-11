@@ -6,7 +6,7 @@ import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { Countdown } from "@/components/survivor/Countdown";
 import { GameInfo } from "@/components/survivor/GameInfo";
 import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
-import { fetchBoard, Participants, SurvivorSerieA, SurvivorTurns } from "@/components/survivor/SurvivorSections";
+import { fetchBoard, SurvivorSerieA, TopPicks, SurvivorTurns } from "@/components/survivor/SurvivorSections";
 import { SurvivorStats } from "@/components/survivor/SurvivorStats";
 import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
@@ -423,7 +423,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       ) : null}
 
       {latest.round && (latest.round.live || tournament.finished) ? <TurnPicks round={latest.round} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} /> : null}
-      {latest.entrants.length > 0 ? <Participants board={latest} /> : null}
+      <TopPicks board={latest} />
       {latest.round && !latest.round.live && !tournament.finished ? <p className="muted">Le scelte degli altri compaiono alla chiusura. I turni passati sono in «Giornate».</p> : null}
 
       <GameInfo competition={competition} />

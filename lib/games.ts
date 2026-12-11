@@ -1,19 +1,20 @@
 // I giochi della piattaforma e quali si vedono. Senza database né rete: prove in scripts/test-games.ts.
 // «Nascosto» vuol dire solo non visibile agli utenti: calcoli, letture e cron di quel gioco continuano.
 
-export type GameId = "fantaventi" | "survivor" | "lms";
-export const GAME_IDS: readonly GameId[] = ["fantaventi", "survivor", "lms"];
+export type GameId = "fantaventi" | "survivor" | "lms" | "player-survivor";
+export const GAME_IDS: readonly GameId[] = ["fantaventi", "survivor", "lms", "player-survivor"];
 
-export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "FantaSurvivor", lms: "Last Man Standing" };
+export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "FantaSurvivor", lms: "Last Man Standing", "player-survivor": "Player Survivor" };
 
 /** La prima pagina di ogni gioco. */
-export const GAME_HOMES: Record<GameId, string> = { fantaventi: "/", survivor: "/survivor", lms: "/last-man-standing" };
+export const GAME_HOMES: Record<GameId, string> = { fantaventi: "/", survivor: "/survivor", lms: "/last-man-standing", "player-survivor": "/player-survivor" };
 
 /** Le pagine di ogni gioco. «/» e le pagine comuni (account, accesso, termini…) non appartengono a nessuno. */
 const PREFIXES: Record<GameId, readonly string[]> = {
   fantaventi: ["/leghe", "/rosa", "/calendario", "/albo", "/join", "/faq"],
   survivor: ["/survivor"],
   lms: ["/last-man-standing"],
+  "player-survivor": ["/player-survivor"],
 };
 
 export function gameOfPath(path: string): GameId | null {
@@ -23,10 +24,20 @@ export function gameOfPath(path: string): GameId | null {
   return null;
 }
 
-/** Dal valore salvato ai giochi nascosti: ciò che non si riconosce si ignora. */
+/**
+ * I giochi che nascono nascosti: l'admin li apre da Admin › Giochi quando sono pronti.
+ * Un elenco salvato prima che un gioco esistesse non lo nomina, quindi non può dire che è aperto:
+ * l'elenco nuovo porta in fondo `LIST_VERSION`, e solo da lì in poi vale quello che dice.
+ */
+export const DEFAULT_HIDDEN: readonly GameId[] = ["player-survivor"];
+export const LIST_VERSION = "v2";
+
+/** Dal valore salvato ai giochi nascosti: ciò che non si riconosce si ignora. Senza valore, quelli nascosti di partenza. */
 export function parseHidden(value: unknown): GameId[] {
-  if (!Array.isArray(value)) return [];
-  return GAME_IDS.filter((game) => value.includes(game));
+  if (!Array.isArray(value)) return [...DEFAULT_HIDDEN];
+  const listed = GAME_IDS.filter((game) => value.includes(game));
+  if (value.includes(LIST_VERSION)) return listed;
+  return GAME_IDS.filter((game) => listed.includes(game) || DEFAULT_HIDDEN.includes(game));
 }
 
 /** Chi gestisce la piattaforma vede tutto; gli altri solo i giochi non nascosti. */

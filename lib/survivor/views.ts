@@ -7,6 +7,7 @@ import {
   started,
   turnClosed,
   verdict,
+  withAutoPicks,
   type Path,
   type Snapshot,
 } from "./engine";
@@ -101,7 +102,8 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
 
 export type PlayerView = ReturnType<typeof playerView>;
 
-export function playerView(snapshot: Snapshot, userId: string, now: number) {
+export function playerView(raw: Snapshot, userId: string, now: number) {
+  const snapshot = withAutoPicks(raw, now);
   const clubs = clubLookup(snapshot);
   const me = snapshot.players.find((player) => player.userId === userId) ?? null;
   const turn = currentTurn(snapshot);

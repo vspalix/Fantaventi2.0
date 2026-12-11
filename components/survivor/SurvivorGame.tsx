@@ -6,7 +6,8 @@ import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { Countdown } from "@/components/survivor/Countdown";
 import { GameInfo } from "@/components/survivor/GameInfo";
 import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
-import { fetchBoard, Participants, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
+import { fetchBoard, Participants, SurvivorSerieA, SurvivorTurns } from "@/components/survivor/SurvivorSections";
+import { SurvivorStats } from "@/components/survivor/SurvivorStats";
 import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
@@ -280,7 +281,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 {!now.inGame || !turn || tournament.finished ? null : path.pick ? (
                   <b><SurvivorBadge teamName={path.pick.name} size={24} />{path.pick.name}</b>
                 ) : (
-                  <em>{turn.closed ? "nessuna scelta" : "da scegliere"}</em>
+                  <em>{turn.closed ? "scelta d'ufficio" : "da scegliere"}</em>
                 )}
                 {path.unclaimed || path.excluded ? null : (
                   <small>

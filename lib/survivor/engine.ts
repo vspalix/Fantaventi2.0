@@ -168,8 +168,45 @@ export function rebuyCheck(snapshot: Snapshot, path: Path, now: number): string 
 }
 
 /**
+ * Scelta d'ufficio per chi non ha scelto: la prima squadra in ordine alfabetico tra quelle che il percorso
+ * può ancora usare e che giocano nel turno (non rinviate). `null` se non ce n'è nessuna: allora è eliminato.
+ */
+export function autoClub(snapshot: Snapshot, path: Path, turn: Turn): Club | null {
+  const free = clubChoices(snapshot.clubs.map((club) => club.id), usedClubs(snapshot, path.id, turn.id)).available;
+  const playing = new Set(turn.matches.filter((match) => !match.held).flatMap((match) => [match.homeClubId, match.awayClubId]));
+  const candidates = snapshot.clubs.filter((club) => free.includes(club.id) && playing.has(club.id));
+  candidates.sort((left, right) => left.name.localeCompare(right.name, "it") || left.id.localeCompare(right.id));
+  return candidates[0] ?? null;
+}
+
+/** Le scelte d'ufficio da scrivere alla chiusura del turno, una per percorso in gioco che non ha scelto. */
+export function missingPicks(snapshot: Snapshot, turn: Turn) {
+  const rows: { pathId: string; clubId: string; cycle: number }[] = [];
+  for (const path of snapshot.paths) {
+    if (path.status !== "alive" || path.excluded) continue;
+    if (snapshot.picks.some((pick) => pick.pathId === path.id && pick.turnId === turn.id)) continue;
+    const club = autoClub(snapshot, path, turn);
+    if (club) rows.push({ pathId: path.id, clubId: club.id, cycle: cycleFor(snapshot, path.id, turn.id) });
+  }
+  return rows;
+}
+
+/**
+ * Per le schermate: tra la chiusura del turno e il giro che scrive le scelte d'ufficio,
+ * chi non ha scelto si vede già con la sua squadra. Non salva niente.
+ */
+export function withAutoPicks(snapshot: Snapshot, now: number): Snapshot {
+  const turn = currentTurn(snapshot);
+  if (!turn || snapshot.tournament.status !== "open" || !turnClosed(turn, now) || turn.matches.length === 0) return snapshot;
+  const extra = missingPicks(snapshot, turn).map((row) => ({
+    id: `auto-${row.pathId}-${turn.id}`, pathId: row.pathId, turnId: turn.id, clubId: row.clubId, cycle: row.cycle, outcome: "pending" as const,
+  }));
+  return extra.length === 0 ? snapshot : { ...snapshot, picks: [...snapshot.picks, ...extra] };
+}
+
+/**
  * Cosa succede risolvendo un turno chiuso. `null` finché manca almeno un risultato che serve.
- * Chi non ha scelto è eliminato.
+ * Chi non ha scelto ha già ricevuto la sua squadra d'ufficio (`missingPicks`); resta eliminato solo se non ne aveva di libere.
  */
 export function settlement(snapshot: Snapshot, turn: Turn, now: number) {
   if (turn.settledAt !== null || !turnClosed(turn, now)) return null;

@@ -16,7 +16,7 @@ Una squadra di ${league} a turno: se vince vai avanti, altrimenti sei fuori. L'u
 - Paga la quota e premi **«Ho pagato»** **prima dell'inizio del torneo**.
 - L'inizio è il calcio d'inizio della prima partita del primo turno.
 - Chi non preme «Ho pagato» entro l'inizio **è fuori e non partecipa**, anche se si è iscritto.
-- Dopo aver premuto «Ho pagato» devi **scegliere la squadra**: senza scelta sei eliminato.
+- Dopo aver premuto «Ho pagato» devi **scegliere la squadra** entro la chiusura del turno. Se non scegli, ti assegniamo noi una squadra (vedi il punto 4).
 - L'organizzatore controlla i pagamenti e toglie i percorsi non pagati.
 
 ## 2. Percorsi (le tue vite)
@@ -36,6 +36,7 @@ Una squadra di ${league} a turno: se vince vai avanti, altrimenti sei fuori. L'u
 - A ogni turno scegli, per ogni percorso, una squadra che gioca in quel turno.
 - Puoi cambiarla fino alla chiusura: il calcio d'inizio della prima partita del turno.
 - In un percorso non puoi usare due volte la stessa squadra. Usate tutte le 20, si ricomincia.
+- **Se hai pagato e non scegli in tempo**, alla chiusura ti assegniamo in automatico la prima squadra in ordine alfabetico tra quelle che quel percorso può ancora usare e che giocano nel turno. Vale come una tua scelta: la squadra resta usata e il risultato conta. Se non ne resta nessuna, il percorso è eliminato.
 - Le scelte degli altri si vedono appena inizia il turno, cioè al calcio d'inizio della prima partita. Prima restano segrete.
 - Le scelte dei turni passati si possono rivedere sempre, in «Giornate».
 - Anche le partite e i risultati delle giornate passate si possono rivedere sempre, in «${league}».
@@ -47,7 +48,7 @@ Una squadra di ${league} a turno: se vince vai avanti, altrimenti sei fuori. L'u
 | Vince | Passi il turno |
 | Pareggia | Sei fuori |
 | Perde | Sei fuori |
-| Nessuna scelta | Sei fuori |
+| Nessuna scelta | Ti assegniamo una squadra in ordine alfabetico: vale come la tua scelta |
 
 ## 6. Partite rinviate o sospese
 

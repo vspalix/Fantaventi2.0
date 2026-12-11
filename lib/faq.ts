@@ -94,7 +94,7 @@ Fino al calcio d'inizio della prima partita del turno.
 
 ## Cosa succede se dimentico di scegliere?
 
-Sei eliminato, come se la squadra avesse perso.
+Non sei eliminato: alla chiusura ti assegniamo in automatico la prima squadra in ordine alfabetico tra quelle che quel percorso può ancora usare e che giocano nel turno. Vale come una tua scelta: passi se vince, esci se pareggia o perde.
 
 ## E se la mia squadra pareggia?
 

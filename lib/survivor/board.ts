@@ -1,6 +1,6 @@
 // Il tabellone del turno: chi va avanti, chi è caduto, quali squadre sono state scelte.
 // Le scelte degli altri entrano qui solo a turno chiuso.
-import { currentTurn, turnClosed, usedClubs, type Path, type Pick, type Snapshot, type Turn, type TurnMatch } from "./engine";
+import { currentTurn, turnClosed, usedClubs, withAutoPicks, type Path, type Pick, type Snapshot, type Turn, type TurnMatch } from "./engine";
 import { clubChoices, pickOutcome, type PickOutcome } from "./rules";
 import { pathLabel } from "./labels";
 
@@ -51,7 +51,39 @@ export type RoundBoard = {
 };
 
 /** Quante volte una squadra è stata scelta nei turni chiusi, e quante è costata l'eliminazione. */
-export type BoardFavourite = { id: string; name: string; short: string; picks: number; out: number };
+export type BoardFavourite = { id: string; name: string; short: string; picks: number; out: number; pending: number };
+
+/** Un turno visto dall'alto: quanti sono passati o caduti, chi era il gregge, chi ha fatto strage. */
+export type TurnDigest = {
+  turn: number;
+  matchday: number | null;
+  live: boolean;
+  passed: number;
+  waiting: number;
+  out: number;
+  /** Di cui senza scelta. */
+  noPick: number;
+  /** La squadra scelta da più percorsi. */
+  crowd: DigestTeam | null;
+  /** La squadra che ha fatto cadere più percorsi. */
+  killer: DigestTeam | null;
+  /** La squadra scelta da meno gente, con chi l'ha scelta. Solo con almeno 8 scelte e al massimo 3 percorsi. */
+  rarest: (DigestTeam & { who: string[] }) | null;
+};
+export type DigestTeam = { id: string; name: string; short: string; paths: number; outcome: PickOutcome };
+
+/** Le statistiche in più, tutte ricavate dai turni chiusi: nessuna scelta ancora segreta. */
+export type BoardInsights = {
+  /** Dal primo turno al più recente. */
+  turns: TurnDigest[];
+  /** Percorsi tornati in vita con un rebuy. */
+  rebought: number;
+  /** I percorsi di chi guarda: quante squadre gli restano libere. */
+  mine: { label: string; alive: boolean; free: number }[];
+  /** Squadre libere in media tra i percorsi ancora in gioco. */
+  avgFree: number | null;
+  clubCount: number;
+};
 
 export type Board = {
   /** Percorsi ancora in gioco e percorsi caduti, adesso. */
@@ -65,6 +97,7 @@ export type Board = {
   usage: { paths: number; teams: { id: string; name: string; short: string; used: number }[] };
   /** Chi partecipa, con quanti percorsi ha ancora vivi (0 = eliminato). */
   entrants: { name: string; mine: boolean; paths: number }[];
+  insights: BoardInsights;
 };
 
 /** La partita come la mostra il calendario Serie A. */
@@ -215,19 +248,92 @@ function roundBoard(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn:
 function favourites(snapshot: Snapshot, shown: Turn[]): BoardFavourite[] {
   const counted = new Set(snapshot.paths.filter((path) => !path.excluded).map((path) => path.id));
   const turns = new Map(shown.map((turn) => [turn.id, turn.settledAt === null ? turn.matches.map(shownMatch) : null]));
-  const totals = new Map<string, { picks: number; out: number }>();
+  const totals = new Map<string, { picks: number; out: number; pending: number }>();
   for (const pick of snapshot.picks) {
     const matches = turns.get(pick.turnId);
     if (matches === undefined || !counted.has(pick.pathId)) continue;
     const outcome = matches ? pickOutcome(pick.clubId, matches) : pick.outcome;
-    const total = totals.get(pick.clubId) ?? { picks: 0, out: 0 };
+    const total = totals.get(pick.clubId) ?? { picks: 0, out: 0, pending: 0 };
     total.picks += 1;
     if (outcome === "lost") total.out += 1;
+    if (outcome === "pending") total.pending += 1;
     totals.set(pick.clubId, total);
   }
   const clubs = new Map(snapshot.clubs.map((club) => [club.id, club]));
   return [...totals].map(([id, total]) => ({ id, name: clubs.get(id)?.name ?? "Squadra", short: clubs.get(id)?.short ?? "?", ...total }))
     .sort((left, right) => right.picks - left.picks || left.name.localeCompare(right.name, "it"));
+}
+
+function digest(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn: Turn): TurnDigest {
+  const clubs = new Map(snapshot.clubs.map((club) => [club.id, club]));
+  const matches = turn.matches.map(shownMatch);
+  const teams = new Map<string, { paths: number; out: number; outcome: PickOutcome; who: string[] }>();
+  let passed = 0;
+  let waiting = 0;
+  let out = 0;
+  let noPick = 0;
+  for (const path of snapshot.paths) {
+    if (path.excluded) continue;
+    const found = entryFor(index, path, turn, matches);
+    if (!found) continue;
+    if (found.state === "passed") passed += 1;
+    else if (found.state === "waiting") waiting += 1;
+    else out += 1;
+    if (!found.clubId) {
+      noPick += 1;
+      continue;
+    }
+    const team = teams.get(found.clubId) ?? { paths: 0, out: 0, outcome: found.outcome ?? "pending", who: [] };
+    team.paths += 1;
+    if (found.state === "out") team.out += 1;
+    if (team.who.length < 3) team.who.push(index.players.get(path.playerId)?.name ?? "");
+    teams.set(found.clubId, team);
+  }
+  const named = (id: string, team: { paths: number; outcome: PickOutcome }): DigestTeam => ({
+    id,
+    name: clubs.get(id)?.name ?? "Squadra",
+    short: clubs.get(id)?.short ?? "?",
+    paths: team.paths,
+    outcome: team.outcome,
+  });
+  const byName = (left: string, right: string) => (clubs.get(left)?.name ?? "").localeCompare(clubs.get(right)?.name ?? "", "it");
+  const rows = [...teams];
+  const crowd = [...rows].sort((a, b) => b[1].paths - a[1].paths || byName(a[0], b[0]))[0];
+  const killer = [...rows].filter(([, team]) => team.out > 0).sort((a, b) => b[1].out - a[1].out || byName(a[0], b[0]))[0];
+  const rarest = rows.length >= 2 ? [...rows].sort((a, b) => a[1].paths - b[1].paths || byName(a[0], b[0]))[0] : undefined;
+  const picks = rows.reduce((sum, [, team]) => sum + team.paths, 0);
+  return {
+    turn: turn.number,
+    matchday: turn.matchday,
+    live: turn.settledAt === null,
+    passed,
+    waiting,
+    out,
+    noPick,
+    crowd: crowd ? named(crowd[0], crowd[1]) : null,
+    killer: killer ? { ...named(killer[0], killer[1]), paths: killer[1].out } : null,
+    rarest: rarest && picks >= 8 && rarest[1].paths <= 3 ? { ...named(rarest[0], rarest[1]), who: rarest[1].who } : null,
+  };
+}
+
+function insights(snapshot: Snapshot, index: ReturnType<typeof indexed>, shown: Turn[], standing: Path[], userId: string | null): BoardInsights {
+  // Come in `usage`: i turni ancora aperti non si guardano, lì le scelte sono segrete.
+  const visible = new Set(shown.map((turn) => turn.id));
+  const seen = { ...snapshot, picks: snapshot.picks.filter((pick) => visible.has(pick.turnId)) };
+  const ids = snapshot.clubs.map((club) => club.id);
+  const free = (path: Path) => clubChoices(ids, usedClubs(seen, path.id)).available.length;
+  const alive = new Set(standing.map((path) => path.id));
+  const mine = userId === null ? [] : snapshot.paths
+    .filter((path) => !path.excluded && index.players.get(path.playerId)?.userId === userId)
+    .map((path) => ({ label: pathLabel(path, snapshot.paths), alive: alive.has(path.id), free: free(path) }));
+  const total = standing.reduce((sum, path) => sum + free(path), 0);
+  return {
+    turns: [...shown].reverse().map((turn) => digest(snapshot, index, turn)),
+    rebought: snapshot.rebuys.length,
+    mine,
+    avgFree: standing.length > 0 ? total / standing.length : null,
+    clubCount: ids.length,
+  };
 }
 
 function usage(snapshot: Snapshot, alive: Path[], shown: Turn[]) {
@@ -247,7 +353,8 @@ function usage(snapshot: Snapshot, alive: Path[], shown: Turn[]) {
   };
 }
 
-export function boardView(snapshot: Snapshot, userId: string | null, now: number, wantedTurn: number | null = null): Board {
+export function boardView(raw: Snapshot, userId: string | null, now: number, wantedTurn: number | null = null): Board {
+  const snapshot = withAutoPicks(raw, now);
   const index = indexed(snapshot);
   const current = currentTurn(snapshot);
   // Oltre il turno da giudicare non si guarda: lì non si sa ancora chi c'è.
@@ -279,6 +386,7 @@ export function boardView(snapshot: Snapshot, userId: string | null, now: number
     favourites: favourites(snapshot, shown),
     usage: usage(snapshot, standing, shown),
     entrants,
+    insights: insights(snapshot, index, shown, standing, userId),
   };
 }
 

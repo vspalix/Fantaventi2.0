@@ -1973,7 +1973,7 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   align-items: center;
   gap: 16px;
 }
-.survivor-landing .survivor-landing__logo { width: 68px; height: 68px; }
+.survivor-landing__competition .survivor-landing__logo { width: 68px; height: 68px; }
 .survivor-landing__competition-heading h2 { margin: 0; }
 .survivor-landing__competition-heading p { margin: 6px 0 0; color: var(--muted); }
 .survivor-landing__teams {
@@ -2000,9 +2000,15 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   height: auto;
   aspect-ratio: 1;
 }
+.survivor-landing__competition--button { width: 100%; text-align: left; color: var(--text); cursor: pointer; font: inherit; }
+.survivor-landing__competition--button:hover { border-color: var(--accent); }
+.survivor-landing__title { display: block; font-size: var(--fs-lg); letter-spacing: var(--title-tracking); }
+.survivor-landing__description, .survivor-landing__note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.survivor-landing__competitions > :last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 8px); }
 @media (max-width: 600px) {
   .survivor-landing { margin-top: 16px; }
   .survivor-landing__competitions { grid-template-columns: 1fr; }
+  .survivor-landing__competitions > :last-child:nth-child(odd):not(:only-child) { width: 100%; }
   .survivor-landing__competition { min-height: 180px; }
 }
 .invite-card { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }

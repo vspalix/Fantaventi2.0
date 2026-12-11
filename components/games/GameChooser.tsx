@@ -1,47 +1,58 @@
 "use client";
 
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
+import { GameCard, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
 import { GAME_COOKIE, type Game } from "@/lib/game-choice";
 import { GAME_HOMES, type GameId } from "@/lib/games";
 import { COMPETITIONS } from "@/lib/survivor/competition";
 
 const YEAR = 60 * 60 * 24 * 365;
+const HIDDEN_NOTE = "Nascosto agli utenti: lo vedi solo tu.";
 
-/** `hidden` sono i giochi nascosti agli utenti che solo chi gestisce la piattaforma vede. */
+/** `hidden` sono i giochi nascosti agli utenti che solo chi gestisce la piattaforma vede. Le schede sono le stesse della pagina iniziale. */
 export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLogo: string; visible: GameId[]; hidden: GameId[] }) {
   function open(game: Game) {
     document.cookie = `${GAME_COOKIE}=${game}; Path=/; Max-Age=${YEAR}; SameSite=Lax`;
     window.location.assign(GAME_HOMES[game]);
   }
+  const note = (game: GameId) => (hidden.includes(game) ? HIDDEN_NOTE : undefined);
 
   return (
-    <div className="games">
-      {visible.includes("fantaventi") ? <button type="button" className="card game-tile" onClick={() => open("fantaventi")}>
-        <img className="game-logo" src={fantaventiLogo} alt="" />
-        <strong>FantaVenti</strong>
-        <small>Venti calciatori, una formazione a giornata.</small>
-        {hidden.includes("fantaventi") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
-      </button> : null}
-      {visible.includes("survivor") ? <button type="button" className="card game-tile" onClick={() => open("survivor")}>
-        <CompetitionLogo competition="serie-a" className="game-logo" />
-        <strong>FantaSurvivor</strong>
-        <em className="game-slogan">{COMPETITIONS["serie-a"].slogan}</em>
-        <small>{COMPETITIONS["serie-a"].pitch}</small>
-        {hidden.includes("survivor") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
-      </button> : null}
-      {visible.includes("lms") ? <button type="button" className="card game-tile" onClick={() => open("lms")}>
-        <CompetitionLogo competition="premier" className="game-logo" />
-        <strong>Last Man Standing</strong>
-        <em className="game-slogan">{COMPETITIONS.premier.slogan}</em>
-        <small>{COMPETITIONS.premier.pitch}</small>
-        {hidden.includes("lms") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
-      </button> : null}
-      {visible.includes("player-survivor") ? <button type="button" className="card game-tile" onClick={() => open("player-survivor")}>
-        <CompetitionLogo competition="serie-a" className="game-logo" />
-        <strong>Player Survivor</strong>
-        <small>Un difensore, un centrocampista e un attaccante a giornata.</small>
-        {hidden.includes("player-survivor") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
-      </button> : null}
+    <div className="survivor-landing__competitions" data-count={visible.length}>
+      {visible.includes("fantaventi") ? <GameCard
+        logo={<img className="game-logo survivor-landing__logo" src={fantaventiLogo} alt="" />}
+        title="FantaVenti"
+        subtitle="Fantacalcio"
+        description="Venti calciatori, una formazione a giornata."
+        note={note("fantaventi")}
+        onClick={() => open("fantaventi")}
+      /> : null}
+      {visible.includes("survivor") ? <GameCard
+        logo={<CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />}
+        title={COMPETITIONS["serie-a"].name}
+        subtitle="Serie A"
+        clubs={SERIE_A_HOME_CLUBS}
+        clubsLabel="Squadre di Serie A"
+        note={note("survivor")}
+        onClick={() => open("survivor")}
+      /> : null}
+      {visible.includes("lms") ? <GameCard
+        logo={<CompetitionLogo competition="premier" className="game-logo survivor-landing__logo" />}
+        title={COMPETITIONS.premier.name}
+        subtitle="Premier League"
+        clubs={PREMIER_CLUBS}
+        clubsLabel="Squadre della Premier League"
+        note={note("lms")}
+        onClick={() => open("lms")}
+      /> : null}
+      {visible.includes("player-survivor") ? <GameCard
+        logo={<CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />}
+        title="Player Survivor"
+        subtitle="Serie A"
+        description="Un difensore, un centrocampista e un attaccante a giornata."
+        note={note("player-survivor")}
+        onClick={() => open("player-survivor")}
+      /> : null}
     </div>
   );
 }

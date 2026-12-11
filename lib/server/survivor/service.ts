@@ -392,15 +392,18 @@ async function unlockReferral(snapshot: Snapshot, me: { id: string; userId: stri
   const gift = unlocked ? nextReferralSlot(inviterSlots) : null;
   if (gift === null || !(await addPath(inviter.id, gift, now))) return;
   await logEvent(tournamentId, "referral.unlocked", me.userId);
-  if (inviter.userId) {
-    // L'avviso è un di più: se non parte, il percorso c'è lo stesso.
-    const game = COMPETITIONS[snapshot.tournament.competition ?? "serie-a"];
-    await sendPushToUsers([inviter.userId], {
-      title: game.name,
-      body: "Il tuo referral si è iscritto: hai un nuovo percorso disponibile.",
-      url: game.path,
-    }).catch((error: unknown) => reportError("Avviso referral FantaSurvivor", error));
-  }
+  await notifyGift(snapshot, inviter.userId);
+}
+
+/** Avvisa chi ha ricevuto un percorso regalo. L'avviso è un di più: se non parte, il percorso c'è lo stesso. */
+async function notifyGift(snapshot: Snapshot, userId: string | null) {
+  if (!userId) return;
+  const game = COMPETITIONS[snapshot.tournament.competition ?? "serie-a"];
+  await sendPushToUsers([userId], {
+    title: game.name,
+    body: "Il tuo referral si è iscritto: hai un nuovo percorso disponibile.",
+    url: game.path,
+  }).catch((error: unknown) => reportError("Avviso referral FantaSurvivor", error));
 }
 
 /** Il percorso comincia a giocare, e chi ha invitato il suo proprietario riceve il regalo. */
@@ -591,15 +594,17 @@ export async function setRebuyPaid(actorId: string, tournamentId: string, rebuyI
 export async function adminAddPath(actorId: string, tournamentId: string, playerId: string, referral: boolean, now = Date.now()) {
   const snapshot = await loadSnapshot(tournamentId);
   if (snapshot.tournament.status !== "open") throw fail("Il torneo non è in corso.");
-  if (!snapshot.players.some((player) => player.id === playerId)) throw fail("Giocatore non trovato.", 404);
+  const player = snapshot.players.find((item) => item.id === playerId);
+  if (!player) throw fail("Giocatore non trovato.", 404);
   const turn = currentTurn(snapshot);
   // Entrando a turno chiuso risulterebbe senza scelta, quindi subito eliminata.
   if (turn && turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse: aggiungi la vita dopo il calcolo.");
   const slots = snapshot.paths.filter((path) => path.playerId === playerId).map((path) => path.slot);
   const slot = referral ? nextReferralSlot(slots) : nextPaidSlot(slots);
   if (slot === null) throw fail(referral ? "Ha già le due vite da referral." : "Ha già tre percorsi a pagamento.");
-  await addPath(playerId, slot, now);
+  const added = await addPath(playerId, slot, now);
   await logEvent(tournamentId, "path.admin", actorId, null, { playerId, referral });
+  if (referral && added) await notifyGift(snapshot, player.userId);
 }
 
 /** Sposta una vita tra «a pagamento» e «referral»: scelte e storia restano. */

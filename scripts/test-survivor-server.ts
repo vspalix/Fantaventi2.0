@@ -188,7 +188,19 @@ async function main() {
   // L'admin dà una vita in più: da referral è la seconda, gratis, e lo vedono tutti e due.
   const lives = async () => playerView(await loadSnapshot(test), "carla", NOW).paths.map((path) => path.label);
   const carla = (await loadSnapshot(test)).players.find((player) => player.userId === "carla")!;
-  await service.adminAddPath("admin", test, carla.id, true, NOW);
+  // Il regalo dato a mano avvisa chi lo riceve. Fuori dal sito l'invio è finto: finisce nel registro.
+  const notices = async (run: () => Promise<unknown>) => {
+    const info = console.info;
+    const lines: string[] = [];
+    console.info = (line: unknown) => void lines.push(String(line));
+    try {
+      await run();
+    } finally {
+      console.info = info;
+    }
+    return lines.filter((line) => line.includes("nuovo percorso disponibile")).length;
+  };
+  check("Percorso regalo dato a mano: parte l'avviso", await notices(() => service.adminAddPath("admin", test, carla.id, true, NOW)), 1);
   // Il percorso dato a mano: l'admin dice grazie a chi.
   const friend = await (async () => {
     await service.enterTournament("bruno", test, NOW);
@@ -210,7 +222,7 @@ async function main() {
   await service.adminAddPath("admin", test, carla.id, true, NOW);
   check("Due vite da referral", await lives(), ["Percorso 1", "Percorso 2 · referral", "Percorso 3 · referral"]);
   await refused("Non esiste un terzo referral", () => service.adminAddPath("admin", test, carla.id, true, NOW));
-  await service.adminAddPath("admin", test, carla.id, false, NOW);
+  check("Percorso a pagamento dato a mano: nessun avviso di regalo", await notices(() => service.adminAddPath("admin", test, carla.id, false, NOW)), 0);
   await service.adminAddPath("admin", test, carla.id, false, NOW);
   check("Tre a pagamento e due referral: cinque percorsi", await lives(), ["Percorso 1", "Percorso 2", "Percorso 3", "Percorso 4 · referral", "Percorso 5 · referral"]);
   await refused("Non esiste un sesto percorso", () => service.adminAddPath("admin", test, carla.id, false, NOW));

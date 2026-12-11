@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
 import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
-import { boardView, matchViews } from "../lib/survivor/board";
+import { boardView, matchViews, pathHistory } from "../lib/survivor/board";
 import { autoClub, missingPicks, type Snapshot } from "../lib/survivor/engine";
 import { parseSkyScores, skyTurns, withSkyScores } from "../lib/survivor/sky";
 import { finishedScores, readScores } from "../lib/server/provisional-votes";
@@ -224,6 +224,11 @@ export function runSurvivorChecks() {
   same("Il parziale non tocca i risultati ufficiali", live.turns[0].matches.every((item) => !item.finished && item.homeGoals === null), true);
   same("Squadre usate: solo tra i percorsi accesi", [board.usage.paths, board.usage.teams.filter((team) => team.used > 0).map((team) => `${team.id} ${team.used}`)], [3, ["lazio 1", "milan 1", "roma 1"]]);
   same("Chi partecipa: percorsi vivi per persona, io per primo, caduti in fondo", board.entrants.map((item) => `${item.name} ${item.paths}`), ["bruno 1", "carla 1", "dario 1", "anna 0"]);
+  const walk = pathHistory(live, "p-bruno", 200);
+  same("Cammino: solo i turni chiusi, la scelta aperta resta segreta", walk?.steps.map((step) => `${step.turn} ${step.clubId} ${step.state}`), ["1 roma waiting"]);
+  same("Cammino: nome e percorso", [walk?.name, walk?.label, walk?.state], ["bruno", "Percorso 1", "alive"]);
+  same("Cammino: percorso che non esiste", pathHistory(live, "nessuno", 200), null);
+  same("Cammino: prima della chiusura niente", pathHistory(snapshot, "p-bruno", 50)?.steps, []);
   same("Torneo di prova: Sky non c'entra", skyTurns({ ...snapshot, tournament: { ...snapshot.tournament, isTest: true } }, 200).length, 0);
 
   // Scelta d'ufficio: chi ha pagato e non sceglie riceve la prima squadra libera in ordine alfabetico di nome.

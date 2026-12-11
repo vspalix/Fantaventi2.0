@@ -282,3 +282,37 @@ export function boardView(raw: Snapshot, userId: string | null, now: number, wan
     entrants,
   };
 }
+
+/** Una tappa del percorso di una persona: la squadra scelta in un turno e com'è andata. */
+export type PathStep = { turn: number; matchday: number | null; clubId: string | null; name: string; short: string; state: RowState; standing: Standing | null };
+export type PathHistory = { id: string; name: string; label: string; state: "alive" | "out"; steps: PathStep[] };
+
+/** Il cammino di un percorso, turno per turno. Solo i turni chiusi: le scelte aperte restano segrete. */
+export function pathHistory(snapshot: Snapshot, pathId: string, now: number): PathHistory | null {
+  const path = snapshot.paths.find((item) => item.id === pathId);
+  const player = path ? snapshot.players.find((item) => item.id === path.playerId) : undefined;
+  if (!path || !player || path.excluded) return null;
+  const index = indexed(snapshot);
+  const current = currentTurn(snapshot);
+  const clubs = new Map(snapshot.clubs.map((club) => [club.id, club]));
+  const steps: PathStep[] = [];
+  for (const turn of [...snapshot.turns].sort((left, right) => left.number - right.number)) {
+    if (current !== null && turn.number > current.number) continue;
+    if (turn.settledAt === null && !turnClosed(turn, now)) continue;
+    const matches = turn.matches.map(shownMatch);
+    const found = entryFor(index, path, turn, matches);
+    if (!found) continue;
+    const own = found.clubId && found.state === "waiting" ? matchWith(matches, found.clubId) : undefined;
+    steps.push({
+      turn: turn.number,
+      matchday: turn.matchday,
+      clubId: found.clubId,
+      name: found.clubId ? clubs.get(found.clubId)?.name ?? "Squadra" : "",
+      short: found.clubId ? clubs.get(found.clubId)?.short ?? "?" : "",
+      state: found.state,
+      standing: own ? standingOf(found.clubId!, own) : null,
+    });
+  }
+  const fallen = steps.some((step) => step.state === "out");
+  return { id: path.id, name: player.name, label: pathLabel(path, snapshot.paths), state: path.status === "alive" && !fallen ? "alive" : "out", steps };
+}

@@ -1974,7 +1974,7 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   align-items: center;
   gap: 16px;
 }
-.survivor-landing .survivor-landing__logo { width: 68px; height: 68px; }
+.survivor-landing__competition .survivor-landing__logo { width: 68px; height: 68px; }
 .survivor-landing__competition-heading h2 { margin: 0; }
 .survivor-landing__competition-heading p { margin: 6px 0 0; color: var(--muted); }
 .survivor-landing__teams {
@@ -2017,10 +2017,14 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   height: auto;
   aspect-ratio: 1;
 }
+.survivor-landing__competition--button { width: 100%; text-align: left; color: var(--text); cursor: pointer; font: inherit; }
+.survivor-landing__competition--button:hover { border-color: var(--accent); }
+.survivor-landing__title { display: block; font-size: var(--fs-lg); letter-spacing: var(--title-tracking); }
+.survivor-landing__note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 @media (max-width: 600px) {
   .survivor-landing { margin-top: 16px; }
   .survivor-landing__competitions { grid-template-columns: 1fr; }
-  .survivor-landing__competition { min-height: 180px; }
+    .survivor-landing__competition { min-height: 180px; }
   .survivor-landing__competitions > :last-child:nth-child(odd) { grid-column: auto; }
 }
 .invite-card { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -3670,3 +3674,19 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .ps-fix input { width: 100%; }
 .ps-check { display: flex; align-items: center; gap: 8px; }
 .ps-check input { width: auto; }
+
+/* Giornate: squadre raggruppate, nomi al tocco e cammino di un percorso. */
+.sv-heart { width: 14px; height: 14px; flex: none; vertical-align: -2px; margin-right: 4px; color: var(--ok); }
+.sv-grouped > li { display: grid; gap: 4px; }
+.sv-grouped button[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.sv-grouped button[data-outcome="pending"] span small .sv-heart, .sv-grouped button[data-standing="ahead"] span small .sv-heart { color: var(--ok); }
+.sv-grouped button[data-standing="level"] span small, .sv-grouped button[data-standing="behind"] span small { color: var(--danger); }
+.sv-group { display: grid; gap: 6px; padding: 2px 0 6px 10px; border-left: 2px solid var(--line); }
+.sv-rowbtn { display: contents; color: inherit; text-align: left; }
+.sv-rows li:has(.sv-pathbox) { grid-template-columns: minmax(0, 1fr); }
+.sv-rows li:has(.sv-pathbox) .sv-rowbtn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.sv-rowbtn { cursor: pointer; }
+.sv-pathbox { padding: 6px 0 2px; }
+.sv-path { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.sv-path li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 28px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: var(--fs-sm); }
+.sv-path li[data-state="out"] { background: var(--danger-soft); }

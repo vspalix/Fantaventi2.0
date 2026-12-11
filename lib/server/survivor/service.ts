@@ -23,7 +23,7 @@ import { premierRows, syncPremierIfDue } from "@/lib/server/premier";
 import { COMPETITIONS, competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 import { readGamePay } from "@/lib/server/platform-settings";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
-import { boardView } from "@/lib/survivor/board";
+import { boardView, pathHistory } from "@/lib/survivor/board";
 import { codeKey, isReadableCode, nextCode } from "@/lib/survivor/invite";
 import { readAllRows } from "@/lib/server/read-all";
 import { inviteOf } from "@/lib/survivor/labels";
@@ -555,6 +555,15 @@ export async function playerBoard(userId: string, tournamentId: string, turn: nu
   const row = (await listTournamentRows()).find((item) => item.id === tournamentId);
   if (!row || row.status === "draft" || (row.is_test && !(await seesTests(userId)))) throw fail("Torneo non trovato.", 404);
   return boardView(await screenSnapshot(tournamentId, now, since), userId, now, turn);
+}
+
+/** Il cammino di un percorso (le scelte dei turni chiusi), per chi tocca un nome in «Giornate». */
+export async function playerPathHistory(userId: string, tournamentId: string, pathId: string, now = Date.now(), since = 0) {
+  const row = (await listTournamentRows()).find((item) => item.id === tournamentId);
+  if (!row || row.status === "draft" || (row.is_test && !(await seesTests(userId)))) throw fail("Torneo non trovato.", 404);
+  const history = pathHistory(await screenSnapshot(tournamentId, now, since), pathId, now);
+  if (!history) throw fail("Percorso non trovato.", 404);
+  return history;
 }
 
 // ---------- Strumenti admin ----------

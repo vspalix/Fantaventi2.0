@@ -3,9 +3,11 @@ import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { PublicName } from "@/components/account/PublicName";
 import { SignOut } from "@/components/account/SignOut";
 import { LegalLinks } from "@/components/LegalLinks";
+import { TelegramGroupCard } from "@/components/TelegramGroupCard";
 import { NotificationToggle } from "@/components/notifications/NotificationToggle";
 import { ViewSwitch } from "@/components/ViewSwitch";
 import { reportError } from "@/lib/server/error-report";
+import { readTelegramGroup } from "@/lib/server/platform-settings";
 import { getSessionUser } from "@/lib/server/session";
 import { hostAccess } from "@/lib/server/view-mode";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
@@ -37,6 +39,10 @@ export default async function AccountPage() {
     }
   }
 
+  const telegram = await readTelegramGroup().catch((error: unknown) => {
+    void reportError("Schermata Account: gruppo Telegram", error);
+    return "";
+  });
   const shown = username || user.email || "";
   const { canSwitch } = hasServiceSupabaseEnv() ? await hostAccess(user.id) : { canSwitch: false };
   return (
@@ -54,6 +60,7 @@ export default async function AccountPage() {
         </div>
       </article>
       {canSwitch ? <ViewSwitch to="host" className="view-switch-wide" /> : null}
+      <TelegramGroupCard url={telegram} />
       <PublicName current={username} />
       <ChangePassword />
       <NotificationToggle />

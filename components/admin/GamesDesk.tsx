@@ -6,8 +6,8 @@ import { json, request, useSave } from "@/components/admin/save";
 import { DEFAULT_PAYPAL_URL, GAME_IDS, GAME_NAMES, type GameId, type PayInfo } from "@/lib/games";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
-type State = { hidden: GameId[]; pay: Record<Competition, PayInfo> };
-type Change = { hidden?: GameId[]; game?: Competition; paypalUrl?: string; bank?: string };
+type State = { hidden: GameId[]; pay: Record<Competition, PayInfo>; telegram: string };
+type Change = { hidden?: GameId[]; game?: Competition; paypalUrl?: string; bank?: string; telegramUrl?: string };
 type Save = (body: Change, done: string) => Promise<void>;
 
 /** Quali giochi vedono gli utenti, e come si pagano FantaSurvivor e Last Man Standing: un conto per ciascuno. */
@@ -51,7 +51,32 @@ export function GamesDesk({ initial }: { initial: State }) {
       {(["serie-a", "premier"] as const).map((competition) => (
         <PayForm key={competition} competition={competition} pay={state.pay[competition]} pending={pending} save={save} />
       ))}
+      <TelegramForm link={state.telegram} pending={pending} save={save} />
     </div>
+  );
+}
+
+function TelegramForm({ link, pending, save }: { link: string; pending: boolean; save: Save }) {
+  const [text, setText] = useState(link);
+  // Dopo un salvataggio il campo mostra il link ripulito dal server.
+  const [saved, setSaved] = useState(link);
+  if (saved !== link) {
+    setText(link);
+    setSaved(link);
+  }
+
+  return (
+    <section className="sa-card db-panel" aria-label="Gruppo Telegram">
+      <h2>Gruppo Telegram</h2>
+      <label className="adm-field">
+        <span>Link d&apos;invito del gruppo</span>
+        <input type="url" inputMode="url" autoComplete="off" value={text} placeholder="https://t.me/+..." onChange={(event) => setText(event.target.value)} />
+      </label>
+      <small className="muted">Con il link, gli iscritti vedono il tasto «Entra nel gruppo Telegram». Lasciandolo vuoto il tasto sparisce.</small>
+      {text.trim() !== link ? (
+        <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ telegramUrl: text }, "Gruppo Telegram salvato.")}>Salva il link</button>
+      ) : null}
+    </section>
   );
 }
 

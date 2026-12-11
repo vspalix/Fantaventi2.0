@@ -24,6 +24,7 @@ export function SiteHeader({
   activeLeagueId,
   canSwitch,
   canChooseGame = true,
+  telegramUrl = "",
 }: {
   email: string | null;
   profileLabel: string;
@@ -35,6 +36,8 @@ export function SiteHeader({
   canSwitch: boolean;
   /** Con un solo gioco visibile il tasto «Scegli il gioco» non serve. */
   canChooseGame?: boolean;
+  /** Il gruppo Telegram, se l'admin ha messo il link. */
+  telegramUrl?: string;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
@@ -263,6 +266,7 @@ export function SiteHeader({
           <Link href="/albo" onClick={closeMenus}>Albo d&apos;oro</Link>
           <Link href="/account" onClick={closeMenus}>Account</Link>
           <Link href="/giochi" onClick={closeMenus}>Scegli il gioco</Link>
+          {telegramUrl ? <a href={telegramUrl} target="_blank" rel="noopener noreferrer" onClick={closeMenus}>Gruppo Telegram</a> : null}
           {seasons.length > 1 ? (
             <label>
               Stagione

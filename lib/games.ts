@@ -57,3 +57,13 @@ export function cleanBank(value: unknown): string {
 }
 
 export type PayInfo = { paypalUrl: string; bank: string };
+
+/** Link d'invito al gruppo Telegram: solo t.me, anche scritto senza https://. Vuoto o non valido = nessun tasto. */
+export function cleanTelegramLink(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const typed = value.trim();
+  const link = cleanPayLink(/^(t|telegram)\.me\//i.test(typed) ? `https://${typed}` : typed);
+  if (!link) return "";
+  const url = new URL(link);
+  return (url.hostname === "t.me" || url.hostname === "telegram.me") && url.pathname.length > 1 ? link : "";
+}

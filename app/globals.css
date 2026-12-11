@@ -1966,6 +1966,7 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 }
 .survivor-landing__hero { padding: clamp(12px, 4vw, 36px) 0 0; text-align: center; }
 .survivor-landing__competitions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.survivor-landing__competitions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .survivor-landing__competitions[data-count="1"] { grid-template-columns: minmax(0, 460px); justify-content: center; }
 .survivor-landing__competition {
   display: grid;
@@ -1995,6 +1996,22 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   border-radius: var(--r-btn);
   background: var(--surface-2);
 }
+.survivor-landing__chips {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.survivor-landing__chips li {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+  font-size: 0.9rem;
+}
 .survivor-team-logo .team-badge {
   width: min(32px, 100%);
   height: auto;
@@ -2004,6 +2021,7 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   .survivor-landing { margin-top: 16px; }
   .survivor-landing__competitions { grid-template-columns: 1fr; }
   .survivor-landing__competition { min-height: 180px; }
+  .survivor-landing__competitions > :last-child:nth-child(odd) { grid-column: auto; }
 }
 .invite-card { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .invite-card h2 { margin: 2px 0 8px; overflow-wrap: break-word; }

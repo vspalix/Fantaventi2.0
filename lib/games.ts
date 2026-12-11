@@ -45,9 +45,9 @@ export function visibleGames(hidden: readonly GameId[], superAdmin: boolean): Ga
   return superAdmin ? [...GAME_IDS] : GAME_IDS.filter((game) => !hidden.includes(game));
 }
 
-/** Le card della pagina iniziale per chi non ha fatto l'accesso: i due giochi a eliminazione non nascosti (mai il super admin, che lì non c'è). */
+/** Le card della pagina iniziale per chi non ha fatto l'accesso: i giochi non nascosti (mai il super admin, che lì non c'è). */
 export function landingGames(hidden: readonly GameId[]): GameId[] {
-  return visibleGames(hidden, false).filter((game) => game === "survivor" || game === "lms");
+  return visibleGames(hidden, false);
 }
 
 /** Dove porta «Paga con PayPal» se l'admin non ha messo un link suo: l'invio di denaro di PayPal. */

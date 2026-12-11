@@ -6,7 +6,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { TeamBadge } from "@/components/TeamBadge";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
-import { GAME_HOMES, landingGames } from "@/lib/games";
+import { DEFAULT_HIDDEN, GAME_HOMES, landingGames } from "@/lib/games";
 import { SERIE_A_CLUBS } from "@/lib/club-colors";
 import { PREMIER_CLUBS } from "@/lib/premier/clubs";
 import { readBrand } from "@/lib/server/brand";
@@ -47,8 +47,8 @@ export default async function HomePage() {
     }
   }
 
-  // Chi non ha fatto l'accesso vede solo i giochi che l'admin non ha nascosto. Se le impostazioni non si leggono, si mostrano tutti.
-  const shown = landingGames(hasServiceSupabaseEnv() ? await readHiddenGames().catch(() => []) : []);
+  // Chi non ha fatto l'accesso vede solo i giochi che l'admin non ha nascosto. Se le impostazioni non si leggono, valgono quelli nascosti di partenza.
+  const shown = landingGames(hasServiceSupabaseEnv() ? await readHiddenGames().catch(() => [...DEFAULT_HIDDEN]) : [...DEFAULT_HIDDEN]);
 
   return (
     <div className="survivor-landing">
@@ -87,6 +87,30 @@ export default async function HomePage() {
                 </span>
               </li>
             ))}
+          </ul>
+        </article> : null}
+        {shown.includes("fantaventi") ? <article className="card survivor-landing__competition">
+          <img className="game-logo survivor-landing__logo" src={brand.logoUrl || "/icons/icon-192.png"} alt="" />
+          <div className="survivor-landing__competition-heading">
+            <h2>FantaVenti</h2>
+            <p>Venti calciatori, una formazione a giornata.</p>
+          </div>
+          <ul className="survivor-landing__chips" aria-label="Come funziona">
+            <li>20 calciatori</li>
+            <li>Uno per club</li>
+            <li>Leghe con gli amici</li>
+          </ul>
+        </article> : null}
+        {shown.includes("player-survivor") ? <article className="card survivor-landing__competition">
+          <CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />
+          <div className="survivor-landing__competition-heading">
+            <h2>Player Survivor</h2>
+            <p>Un difensore, un centrocampista e un attaccante a giornata.</p>
+          </div>
+          <ul className="survivor-landing__chips" aria-label="I ruoli">
+            <li>Difensore</li>
+            <li>Centrocampista</li>
+            <li>Attaccante</li>
           </ul>
         </article> : null}
       </section>

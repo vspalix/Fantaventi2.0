@@ -17,6 +17,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "league.undo": "Annullamento di un intervento su una lega",
   "league.points": "Correzione di un punteggio",
   "league.lineup": "Formazione inserita dall'admin",
+  "games.alerts": "Avvisi «scegli la squadra» di Survivor o Last Man Standing",
   "user.delete": "Eliminazione di un account",
   "user.role": "Cambio ruolo di piattaforma",
   "user.password-link": "Link per reimpostare la password",

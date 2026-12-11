@@ -23,7 +23,23 @@ export type MessageDraft = {
   /** Le persone spuntate in «Scelgo io»; null = non si è scelto per persona. */
   userIds: string[] | null;
   channels: MessageChannels;
+  /** Dove porta il tocco sulla notifica; null = «Le mie leghe». */
+  link?: string | null;
 };
+
+/** Le pagine su cui può aprirsi la notifica: solo queste, mai un indirizzo scritto a mano. */
+export const MESSAGE_LINKS = [
+  { path: "/leghe", label: "Le mie leghe" },
+  { path: "/survivor", label: "FantaSurvivor" },
+  { path: "/last-man-standing", label: "Last Man Standing" },
+  { path: "/giochi", label: "Giochi" },
+] as const;
+
+export const DEFAULT_MESSAGE_LINK = MESSAGE_LINKS[0].path;
+
+export function messageLink(value: unknown): string {
+  return MESSAGE_LINKS.find((item) => item.path === value)?.path ?? DEFAULT_MESSAGE_LINK;
+}
 
 /** A quante persone arriva, e su quanti telefoni o computer con le notifiche accese. */
 export type Audience = { people: number; devices: number };
@@ -37,7 +53,11 @@ export type SendResult = {
   pushFailed: boolean;
 };
 
-export type Recipient = { id: string; name: string; email: string; devices: number; leagueIds: string[]; survivor: boolean; lms?: boolean };
+export type Recipient = { id: string; name: string; email: string; devices: number; leagueIds: string[]; survivor: boolean; lms?: boolean;
+  /** In gioco, ma senza scelta nel turno aperto. */
+  survivorTodo?: boolean;
+  lmsTodo?: boolean;
+};
 export type RecipientList = { people: Recipient[]; leagues: { id: string; name: string }[] };
 
 export function matchingRecipients(people: readonly Recipient[], search: string) {

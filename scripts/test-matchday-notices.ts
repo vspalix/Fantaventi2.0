@@ -1,7 +1,7 @@
 // Avvisi di giornata: chi li riceve e quando. Nessun database, nessun invio.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { startNoticeDue, startNoticeGroups, survivorInGame, survivorPending } from "@/lib/server/matchday-notices";
+import { alertWindowOpen, startNoticeDue, startNoticeGroups, survivorInGame, survivorMissing, survivorPending, survivorReminderText } from "@/lib/server/matchday-notices";
 import type { Snapshot } from "@/lib/survivor/engine";
 
 export function runMatchdayNoticeChecks() {
@@ -39,6 +39,14 @@ export function runMatchdayNoticeChecks() {
   same("Survivor: non troppo presto", survivorPending(snapshot, kickoff - 6 * 3_600_000), null);
   same("Survivor: non a turno chiuso", survivorPending(snapshot, kickoff + 1), null);
   same("Survivor: non nei tornei di prova", survivorPending({ ...snapshot, tournament: { ...snapshot.tournament, isTest: true } }, soon), null);
+  same("Survivor: chi manca senza guardare l'orario", survivorMissing(snapshot, kickoff - 6 * 3_600_000)?.userIds, ["anna"]);
+  same("Survivor: anticipo cambiato dall'admin", survivorPending(snapshot, kickoff - 4 * 3_600_000, 300)?.userIds, ["anna"]);
+  same("Survivor: con anticipo corto non è ancora ora", survivorPending(snapshot, soon, 60), null);
+  same("Survivor: ultima chiamata a 30 minuti", alertWindowOpen(kickoff - 29 * 60_000, kickoff, 30), true);
+  same("Survivor: niente avviso a 3 minuti dalla chiusura", alertWindowOpen(kickoff - 3 * 60_000, kickoff, 30), false);
+  same("Survivor: niente ultima chiamata a 2 ore", alertWindowOpen(soon, kickoff, 30), false);
+  same("Survivor: testi con {closing} e {game}", survivorReminderText(kickoff, soon, "premier", { title: "{game}!", body: "Chiude {closing}", lastTitle: "x", lastBody: "y" }).title, "Last Man Standing!");
+  same("Survivor: ultima chiamata apre il gioco giusto", survivorReminderText(kickoff, soon, "premier", null, true).url, "/last-man-standing");
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { total: cases.length, passed: cases.length - failures.length, failures };

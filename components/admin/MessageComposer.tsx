@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import {
+  DEFAULT_MESSAGE_LINK,
+  MESSAGE_LINKS,
   messageIssue,
   messageLimits,
   reachText,
@@ -38,6 +40,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [leagueId, setLeagueId] = useState(setup.leagues[0]?.id ?? "");
   const [channels, setChannels] = useState<MessageChannels>({ push: setup.pushReady, inbox: true, email: false });
+  const [link, setLink] = useState<string>(DEFAULT_MESSAGE_LINK);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<"test" | "send" | null>(null);
@@ -105,7 +108,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       const response = await fetch("/api/admin/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, message, channels, leagueId: scope === "league" ? leagueId : null, userIds: test ? null : userIds, test, confirm: !test }),
+        body: JSON.stringify({ title, message, channels, link, leagueId: scope === "league" ? leagueId : null, userIds: test ? null : userIds, test, confirm: !test }),
       });
       const body = (await response.json().catch(() => ({}))) as SendResult & { error?: string };
       if (!response.ok) throw new Error(body.error ?? "Invio non riuscito.");
@@ -148,7 +151,7 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
 
       {scope === "pick" ? (
         list
-          ? <RecipientPicker list={list} selected={selected} onChange={(next) => { setSelected(next); setNotice(null); }} />
+          ? <RecipientPicker list={list} selected={selected} onLink={setLink} onChange={(next) => { setSelected(next); setNotice(null); }} />
           : <p className="db-note" role="status">{listFailed ? "Elenco non disponibile. Ricarica la pagina." : "Carico le persone…"}</p>
       ) : null}
 
@@ -170,6 +173,14 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
         {audience ? reachText(channels, audience) || "Nessun canale scelto" : scope === "pick" ? "" : "Conto i destinatari…"}
       </p>
 
+      {channels.push ? (
+        <label className="gd-select">
+          <span>Toccando la notifica si apre</span>
+          <select value={link} onChange={(event) => setLink(event.target.value)}>
+            {MESSAGE_LINKS.map((item) => <option key={item.path} value={item.path}>{item.label}</option>)}
+          </select>
+        </label>
+      ) : null}
       <label className="adm-field">
         <span>Titolo<small data-over={title.length > limits.title}>{title.length}/{limits.title}</small></span>
         <input value={title} onChange={(event) => { setTitle(event.target.value); setNotice(null); }} autoComplete="off" />

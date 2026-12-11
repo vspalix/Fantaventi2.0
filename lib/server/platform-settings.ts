@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cleanBank, cleanPayLink, DEFAULT_PAYPAL_URL, parseHidden, type GameId, type PayInfo } from "@/lib/games";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
+import { alertsIssue, cleanAlerts, type SurvivorAlertSettings } from "@/lib/survivor/alerts";
 import type { Competition } from "@/lib/survivor/competition";
 
 const HIDDEN_KEY = "hidden_games";
@@ -65,4 +66,19 @@ export async function setGamePay(actorId: string, competition: Competition, inpu
     await save(keys.link, link, actorId);
   }
   if (input.bank !== undefined) await save(keys.bank, cleanBank(input.bank), actorId);
+}
+
+const alertsKey = (competition: Competition) => `survivor_alerts:${competition}`;
+
+/** Gli avvisi «scegli la squadra» di un gioco; senza tabella o senza voce valgono quelli di partenza. */
+export async function readSurvivorAlerts(competition: Competition): Promise<SurvivorAlertSettings> {
+  return cleanAlerts(competition, (await readAll()).get(alertsKey(competition)));
+}
+
+export async function setSurvivorAlerts(actorId: string, competition: Competition, input: unknown) {
+  const issue = alertsIssue(input);
+  if (issue) throw Object.assign(new Error(issue), { status: 400 });
+  const clean = cleanAlerts(competition, input);
+  await save(alertsKey(competition), clean, actorId);
+  return clean;
 }

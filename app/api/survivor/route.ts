@@ -4,7 +4,7 @@ import { apiError } from "@/lib/server/api-error";
 import { assertServiceEnv } from "@/lib/server/catalog";
 import { assertWritesOpen } from "@/lib/server/maintenance";
 import { requireSessionUser } from "@/lib/server/session";
-import { addSecondPath, claimPayment, claimRebuy, enterTournament, playerBoard, playerScreen, savePick } from "@/lib/server/survivor/service";
+import { addSecondPath, claimPayment, claimRebuy, enterTournament, playerBoard, playerPathHistory, playerScreen, savePick } from "@/lib/server/survivor/service";
 import { WRITE_COOKIE, writeMark } from "@/lib/survivor/write-mark";
 
 export async function GET(request: Request) {
@@ -15,6 +15,9 @@ export async function GET(request: Request) {
     const torneo = query.get("torneo");
     const since = writeMark((await cookies()).get(WRITE_COOKIE)?.value);
     // Solo il tabellone: un turno passato, o l'aggiornamento mentre si gioca.
+    if (query.has("percorso")) {
+      return NextResponse.json({ history: await playerPathHistory(user.id, torneo ?? "", query.get("percorso") ?? "", Date.now(), since) });
+    }
     if (query.has("tabellone")) {
       return NextResponse.json({ board: await playerBoard(user.id, torneo ?? "", Number(query.get("turno")) || null, Date.now(), since) });
     }

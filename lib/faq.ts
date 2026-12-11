@@ -1,5 +1,6 @@
-// Le domande frequenti dei tre giochi. Ogni «##» è una domanda che si apre al tocco.
+// Le domande frequenti dei giochi. Ogni «##» è una domanda che si apre al tocco.
 // Dove i numeri sono regole del gioco si leggono da lì, così le risposte non restano indietro.
+import { shotsNeeded } from "@/lib/player-survivor/rules";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 import { FREE_REBUY_UNTIL, LAST_REBUY_TURN, PAID_SLOTS, REFERRAL_SLOTS } from "@/lib/survivor/rules";
 
@@ -134,5 +135,61 @@ Quando il risultato è ufficiale: non sempre subito al fischio finale. Intanto p
 ## Quando finisce il gioco?
 
 Quando resta un solo giocatore e nessun altro può più rientrare. Se il campionato finisce con più giocatori in gioco, vincono alla pari e il montepremi si divide.
+`;
+}
+
+export function playerSurvivorFaqMarkdown() {
+  const shots = shotsNeeded("FWD");
+  return `## Cosa succede se si finisce a pari merito?
+
+Se gli ultimi rimasti vengono eliminati tutti nello stesso turno, vincono insieme. Lo stesso se il campionato finisce con più giocatori ancora in gioco.
+
+## Posso iscrivermi con 4 squadre?
+
+No: c'è **una sola iscrizione** per account.
+
+## Posso sapere le scelte degli altri?
+
+Sì, ma solo **a turno chiuso**: le trovi in «Le scelte di tutti». Prima restano segrete.
+
+## Cosa devo scegliere a ogni turno?
+
+Un **difensore**, un **centrocampista** e un **attaccante** di Serie A.
+
+## Quando passo il turno?
+
+Quando **almeno uno** dei tuoi calciatori va a segno: un gol, un cartellino o un tiro in porta. All'attaccante servono **${shots} tiri in porta** (oppure un gol o un cartellino). I tiri murati da un avversario non contano.
+
+## Cos'è la quarta scelta?
+
+Se difensore, centrocampista e attaccante vanno a segno tutti e tre, al turno dopo scegli anche un secondo centrocampista. Vale per un turno.
+
+## Posso scegliere di nuovo lo stesso calciatore?
+
+No. Un calciatore già scelto non si può più scegliere, comunque sia andata.
+
+## E se il mio calciatore non gioca?
+
+Quella scelta è persa, anche se la partita è rinviata. Passi comunque se un altro dei tuoi va a segno.
+
+## Fino a quando posso cambiare la scelta?
+
+Fino alla chiusura del turno, cioè al calcio d'inizio della prima partita. La data è scritta in alto.
+
+## Cosa succede se dimentico di scegliere?
+
+Sei fuori.
+
+## Se vengo eliminato posso rientrare?
+
+No.
+
+## Posso iscrivermi a torneo iniziato?
+
+No. Si entra solo prima della chiusura del primo turno.
+
+## Quando scopro se sono passato?
+
+Dopo le partite, quando il turno viene calcolato: non sempre subito al fischio finale.
 `;
 }

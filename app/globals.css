@@ -3305,13 +3305,14 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv h2 { margin: 0; }
 .sv p { margin: 0; }
 .sv-big { width: 100%; min-height: 54px; font-size: 16px; }
-.sv-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; }
-.sv-head h1 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: var(--title-tracking); text-transform: uppercase; overflow-wrap: anywhere; }
+.sv-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 14px 16px; }
+.sv-head h1 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; text-wrap: balance; overflow-wrap: break-word; }
 .sv-mark { width: 40px; height: 40px; color: var(--accent); }
 img.league-logo { border-radius: 0; object-fit: contain; }
-.sv-prize { display: grid; justify-items: end; gap: 2px; max-width: 42vw; text-align: right; }
+/* Il montepremi sta sotto, su tutta la riga: di fianco schiacciava il nome del torneo. */
+.sv-prize { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); text-align: right; }
 .sv-prize small { color: var(--muted); letter-spacing: var(--title-tracking); text-transform: uppercase; font-size: var(--fs-xs); }
-.sv-prize strong { color: var(--accent); font-size: 17px; white-space: pre-line; overflow-wrap: anywhere; }
+.sv-prize strong { min-width: 0; color: var(--accent); font-size: 17px; white-space: pre-line; overflow-wrap: break-word; }
 .sv-winner { text-align: center; border-color: var(--accent); }
 .sv-winner strong { color: var(--accent); font-size: 20px; }
 .sv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -3364,19 +3365,30 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .card p.sv-dead, .sv p.sv-dead, .sv-dead { color: var(--danger); }
 /* La scelta sta quasi tutta in uno schermo: una riga per partita. */
 .sv-pick { display: grid; gap: 6px; }
+/* Meno margine ai lati: i nomi lunghi delle squadre stanno su una parola sola. */
+.card:has(> .sv-pick) { padding-inline: 12px; }
 .sv-pick .cs-day { gap: 4px; }
 .sv-pick .cs-day ul { gap: 4px; }
 .sv-pick .cs-match { gap: 4px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
-.sv-pick .cs-middle { min-width: 46px; }
+.sv-pick .cs-middle { min-width: 40px; }
 .sv-pick .cs-time { padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--muted); }
-.sv-pick button.cs-team { display: flex; align-items: center; justify-content: flex-start; gap: 5px; min-height: 44px; padding: 4px 5px; border-radius: 11px; border: 1px solid transparent; background: var(--surface); color: var(--text); text-align: left; }
+.sv-pick button.cs-team { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 4px; min-height: 44px; padding: 4px 5px; border-radius: 11px; border: 1px solid transparent; background: var(--surface); color: var(--text); text-align: left; }
 .sv-pick button.cs-team[data-side="away"] { flex-direction: row-reverse; text-align: right; }
 .sv-pick button.cs-team .team-badge { flex: none; width: 22px; height: 22px; }
-.sv-pick button.cs-team .sv-shield { width: 30px; height: 30px; }
+.sv-pick button.cs-team .sv-shield { width: 26px; height: 26px; }
 /* I nomi lunghi vanno a capo: tagliati, due squadre della stessa città sembrano uguali. */
-.sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: var(--fs-sm); line-height: 1.15; overflow-wrap: break-word; }
+.sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: 13px; line-height: 1.15; overflow-wrap: break-word; }
 .sv-pick button.cs-team .team-badge + span { max-width: none; }
-.sv-pick button.cs-team small { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+/* «Usata» sta sotto il nome: di fianco gli toglieva posto e lo spezzava. */
+.sv-pick button.cs-team small { position: absolute; bottom: 1px; left: 35px; color: var(--muted); font-size: 9px; line-height: 1; text-transform: uppercase; }
+.sv-pick button.cs-team[data-side="away"] small { left: auto; right: 35px; }
+.sv-pick button.cs-team[data-blocked="true"] span { padding-bottom: 6px; }
+@media (max-width: 340px) {
+  .sv-pick button.cs-team .sv-shield { width: 20px; height: 20px; }
+  .sv-pick button.cs-team span { font-size: 11.5px; }
+  .sv-pick button.cs-team small { left: 29px; }
+  .sv-pick button.cs-team[data-side="away"] small { left: auto; right: 29px; }
+}
 .sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
 .sv-pick button.cs-team[data-blocked="true"] { opacity: 0.35; cursor: not-allowed; }
 .sv-confirm { justify-items: center; text-align: center; }
@@ -3434,6 +3446,8 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-strip .chip[data-active="true"] { color: var(--accent-ink); }
 .sv-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .sv-filters input, .sv-filters select { min-width: 0; min-height: 44px; font-size: 16px; }
+/* Sul telefono, affiancati, i due testi restavano tagliati. */
+@media (max-width: 460px) { .sv-filters { grid-template-columns: minmax(0, 1fr); } }
 .sv-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-deep); }
 .sv-switch button { min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-weight: 600; }
 .sv-switch button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
@@ -3443,7 +3457,7 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-stat-head span:not(:first-child) { text-align: right; }
 .sv-stat, .sv-rank { list-style: none; margin: 0; padding: 0; display: grid; }
 .sv-stat li, .sv-rank li { min-height: 32px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
-.sv-stat strong, .sv-rank strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sv-stat strong, .sv-rank strong { min-width: 0; line-height: 1.15; overflow-wrap: break-word; font-weight: 600; }
 .sv-stat b, .sv-stat em, .sv-rank b, .sv-rank em { text-align: right; font-style: normal; font-variant-numeric: tabular-nums; }
 .sv-stat b[data-hot="true"] { color: var(--danger); }
 .sv-stat em { color: var(--muted); }
@@ -3462,7 +3476,7 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: var(--fs-sm); }
 .sv-who, .sv-what { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sv-what { justify-content: flex-end; }
-.sv-rows strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-rows strong { min-width: 0; line-height: 1.2; overflow-wrap: break-word; }
 .sv-rows small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .sv-rows li[data-mine="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .sv-rows li[data-mine="true"] strong { color: var(--accent); }
@@ -3486,7 +3500,7 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-tiles div { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 12px 6px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); text-align: center; }
 .sv-tiles strong { font-size: 26px; color: var(--accent); }
 .sv-tiles small { color: var(--muted); font-size: var(--fs-xs); }
-.sv-seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
+.sv-seg { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
 .sv-seg button { min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-weight: 600; font-size: var(--fs-sm); }
 .sv-seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
 .sv-search { min-height: 48px; font-size: 16px; }
@@ -3520,6 +3534,13 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-matches div { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr 1.4fr; gap: 6px; }
 .sv-matches div button { min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-weight: 700; }
 .sv-matches div button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+/* Telefoni stretti: «Impostazioni» e i nomi lunghi delle squadre stanno nel loro spazio. */
+@media (max-width: 360px) {
+  .sv-seg button { padding-inline: 4px; font-size: 12px; }
+  .sv-matches li { gap: 6px; padding-inline: 8px; font-size: 13px; }
+  .sv-matches span { gap: 4px; }
+  .sv-matches b { min-width: 30px; }
+}
 
 /* In alto a destra, nelle schermate di FantaVenti: cambio gioco e notifiche. */
 .head-tools { grid-area: profile; justify-self: end; display: flex; align-items: center; gap: 8px; }

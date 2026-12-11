@@ -20,6 +20,14 @@ export function Skull({ className }: { className?: string }) {
   );
 }
 
+export function Heart({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path fill="currentColor" d="M12 21s-8.500-5.200-8.500-11.200A4.800 4.800 0 0 1 12 7.200a4.800 4.800 0 0 1 8.500 2.600C20.500 15.800 12 21 12 21Z" />
+    </svg>
+  );
+}
+
 /** Quanti percorsi sono ancora vivi e quanti caduti, con la barra che si svuota. */
 export function SurvivorTotals({ board }: { board: Board }) {
   const total = board.alive + board.out;
@@ -71,7 +79,15 @@ export function RoundTitle({ round }: { round: RoundBoard }) {
   );
 }
 
-function teamNote(team: BoardTeam) {
+/** Cuore se la squadra sta passando o è passata, teschio se sta perdendo o ha perso, niente se la partita non è iniziata. */
+export function teamMood(team: Pick<BoardTeam, "outcome" | "playing">): "heart" | "skull" | null {
+  if (team.outcome === "won" || team.outcome === "postponed") return "heart";
+  if (team.outcome === "lost") return "skull";
+  if (team.playing) return team.playing.standing === "ahead" ? "heart" : "skull";
+  return null;
+}
+
+export function teamNote(team: BoardTeam) {
   if (team.playing) return `${team.playing.halfTime ? "intervallo, " : ""}${STANDING[team.playing.standing]} · ${team.playing.score}`;
   return `${TEAM_STATE[team.outcome]}${team.match ? ` · ${team.match}` : ""}`;
 }

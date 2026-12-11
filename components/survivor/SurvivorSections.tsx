@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
-import { RoundTitle, share, Skull, STANDING, TurnBar } from "@/components/survivor/SurvivorBoard";
+import { Heart, RoundTitle, share, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
-import type { Board, BoardEntry, BoardTeam, RowState } from "@/lib/survivor/board";
+import type { Board, BoardEntry, BoardTeam, PathHistory, RowState } from "@/lib/survivor/board";
 import { PAID_SLOTS, REFERRAL_SLOTS } from "@/lib/survivor/rules";
 import type { PlayerView } from "@/lib/survivor/views";
 
@@ -39,8 +39,11 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
   const [state, setState] = useState<RowState | "all">("all");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
+  const [openTeam, setOpenTeam] = useState(team);
   const current = latest.round?.turn ?? null;
   const wanted = turn ?? current;
+
+  useEffect(() => { setOpenTeam(team); }, [team]);
 
   useEffect(() => {
     if (wanted === null || wanted === current) return;
@@ -58,9 +61,9 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
 
   if (!latest.round) return <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>;
 
+  const searching = query.trim() !== "";
   const shown = (round?.entries ?? []).filter((entry) =>
     (state === "all" || entry.state === state)
-    && (!team || entry.clubId === team)
     && entry.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
@@ -88,38 +91,132 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
           </div>
           <div className="sv-filters">
             <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} placeholder="Cerca un nome" aria-label="Cerca un nome" />
-            <select value={team} onChange={(event) => { onTeam(event.target.value); setLimit(PAGE); }} aria-label="Filtra per squadra">
-              <option value="">Tutte le squadre</option>
-              {[...round.teams].sort((a, b) => a.name.localeCompare(b.name, "it")).map((item) => <option key={item.id} value={item.id}>{item.name} ({item.people})</option>)}
-            </select>
           </div>
-          {shown.length === 0 ? <p className="muted">Nessuno con questi filtri.</p> : <Rows entries={shown.slice(0, limit)} teams={round.teams} />}
-          {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({shown.length - limit})</button> : null}
+          {shown.length === 0 ? <p className="muted">Nessuno con questi filtri.</p> : searching ? (
+            <>
+              <Rows entries={shown.slice(0, limit)} teams={round.teams} tournamentId={tournamentId} />
+              {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({shown.length - limit})</button> : null}
+            </>
+          ) : (
+            <TeamGroups entries={shown} teams={round.teams} tournamentId={tournamentId} open={openTeam} onOpen={(id) => { setOpenTeam(id); onTeam(id); }} />
+          )}
         </>
       )}
     </section>
   );
 }
 
-function Rows({ entries, teams }: { entries: BoardEntry[]; teams: BoardTeam[] }) {
+/** Un percorso: le scelte fatte turno dopo turno, lette al momento del tocco. */
+function PathSteps({ tournamentId, pathId }: { tournamentId: string; pathId: string }) {
+  const [history, setHistory] = useState<PathHistory | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    fetch(`/api/survivor?torneo=${encodeURIComponent(tournamentId)}&percorso=${encodeURIComponent(pathId)}`)
+      .then(async (response) => {
+        const data = await response.json() as { history?: PathHistory };
+        if (!response.ok || !data.history) throw new Error("no");
+        if (!gone) setHistory(data.history);
+      })
+      .catch(() => { if (!gone) setFailed(true); });
+    return () => { gone = true; };
+  }, [tournamentId, pathId]);
+  if (failed) return <p className="muted">Non riesco a leggere il percorso.</p>;
+  if (!history) return <p className="muted">Leggo il percorso…</p>;
+  if (history.steps.length === 0) return <p className="muted">Nessuna scelta visibile per ora.</p>;
+  return (
+    <ol className="sv-path">
+      {history.steps.map((step) => (
+        <li key={step.turn} data-state={step.state}>
+          <small>Turno {step.turn}{step.matchday ? ` · G${step.matchday}` : ""}</small>
+          <span className="sv-what">
+            {step.clubId ? <><SurvivorBadge teamName={step.name} size={18} /><b>{step.short}</b></> : <b>nessuna</b>}
+            {step.state === "out" ? <Skull className="sv-skull" /> : step.state === "passed" || step.standing === "ahead" ? <Heart className="sv-heart" /> : null}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Rows({ entries, teams, tournamentId }: { entries: BoardEntry[]; teams: BoardTeam[]; tournamentId: string }) {
   const clubs = new Map(teams.map((team) => [team.id, team]));
+  const [openPath, setOpenPath] = useState("");
   return (
     <ul className="sv-rows">
       {entries.map((entry) => {
         const club = entry.clubId ? clubs.get(entry.clubId) : undefined;
+        const open = openPath === entry.id;
         return (
-          <li key={entry.id} data-state={entry.state} data-mine={entry.mine}>
-            <span className="sv-who">
-              <strong>{entry.name}{entry.mine ? " (tu)" : ""}</strong>
-              {entry.label === "Percorso 1" ? null : <small>{entry.label.replace("Percorso ", "P")}</small>}
-            </span>
-            <span className="sv-what">
-              {club ? <><SurvivorBadge teamName={club.name} size={18} /><b>{club.short}</b></> : <b>nessuna</b>}
-              <small>{entry.state === "out" ? <Skull className="sv-skull" /> : null}{entry.standing ? STANDING[entry.standing] : ENTRY_STATE[entry.state]}</small>
-            </span>
+          <li key={entry.id} data-state={entry.state} data-mine={entry.mine} data-open={open}>
+            <button type="button" className="sv-rowbtn" aria-expanded={open} onClick={() => setOpenPath(open ? "" : entry.id)}>
+              <span className="sv-who">
+                <strong>{entry.name}{entry.mine ? " (tu)" : ""}</strong>
+                {entry.label === "Percorso 1" ? null : <small>{entry.label.replace("Percorso ", "P")}</small>}
+              </span>
+              <span className="sv-what">
+                {club ? <><SurvivorBadge teamName={club.name} size={18} /><b>{club.short}</b></> : <b>nessuna</b>}
+                <small>{entry.state === "out" ? <Skull className="sv-skull" /> : entry.state === "passed" || entry.standing === "ahead" ? <Heart className="sv-heart" /> : null}{entry.standing ? STANDING[entry.standing] : ENTRY_STATE[entry.state]}</small>
+              </span>
+            </button>
+            {open ? <div className="sv-pathbox"><PathSteps tournamentId={tournamentId} pathId={entry.id} /></div> : null}
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** Le scelte raggruppate per squadra: quanti l'hanno scelta e come sta andando; al tocco si aprono i nomi. */
+function TeamGroups({ entries, teams, tournamentId, open, onOpen }: {
+  entries: BoardEntry[];
+  teams: BoardTeam[];
+  tournamentId: string;
+  open: string;
+  onOpen: (clubId: string) => void;
+}) {
+  const [limit, setLimit] = useState(PAGE);
+  const counts = new Map<string, BoardEntry[]>();
+  for (const entry of entries) counts.set(entry.clubId ?? "", [...(counts.get(entry.clubId ?? "") ?? []), entry]);
+  const groups = teams.filter((team) => counts.has(team.id)).sort((left, right) => counts.get(right.id)!.length - counts.get(left.id)!.length || left.name.localeCompare(right.name, "it"));
+  const most = Math.max(1, ...groups.map((team) => counts.get(team.id)!.length));
+  const none = counts.get("") ?? [];
+  return (
+    <ul className="sv-teams sv-grouped" aria-label="Squadre scelte e quante persone">
+      {groups.map((team) => {
+        const list = counts.get(team.id)!;
+        const mood = teamMood(team);
+        return (
+          <li key={team.id}>
+            <button type="button" data-outcome={team.outcome} data-standing={team.playing?.standing} aria-expanded={open === team.id} onClick={() => { setLimit(PAGE); onOpen(open === team.id ? "" : team.id); }}>
+              <i style={{ width: `${(list.length / most) * 100}%` }} aria-hidden="true" />
+              <SurvivorBadge teamName={team.name} size={22} />
+              <span>
+                <strong>{team.name}</strong>
+                <small>{mood === "skull" ? <Skull className="sv-skull" /> : mood === "heart" ? <Heart className="sv-heart" /> : null}{teamNote(team)}</small>
+              </span>
+              <b>{list.length}<small>{list.length === 1 ? "percorso" : "percorsi"}</small></b>
+            </button>
+            {open === team.id ? (
+              <div className="sv-group">
+                <Rows entries={list.slice(0, limit)} teams={teams} tournamentId={tournamentId} />
+                {list.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({list.length - limit})</button> : null}
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
+      {none.length > 0 ? (
+        <li>
+          <button type="button" data-outcome="lost" aria-expanded={open === "nessuna"} onClick={() => { setLimit(PAGE); onOpen(open === "nessuna" ? "" : "nessuna"); }}>
+            <i style={{ width: `${(none.length / most) * 100}%` }} aria-hidden="true" />
+            <Skull className="sv-skull" />
+            <span><strong>Non hanno scelto</strong><small>eliminati</small></span>
+            <b>{none.length}<small>{none.length === 1 ? "percorso" : "percorsi"}</small></b>
+          </button>
+          {open === "nessuna" ? <div className="sv-group"><Rows entries={none.slice(0, limit)} teams={teams} tournamentId={tournamentId} /></div> : null}
+        </li>
+      ) : null}
     </ul>
   );
 }

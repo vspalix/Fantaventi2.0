@@ -1966,6 +1966,7 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 }
 .survivor-landing__hero { padding: clamp(12px, 4vw, 36px) 0 0; text-align: center; }
 .survivor-landing__competitions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.survivor-landing__competitions[data-count="1"] { grid-template-columns: minmax(0, 460px); justify-content: center; }
 .survivor-landing__competition {
   display: grid;
   grid-template-columns: 68px minmax(0, 1fr);

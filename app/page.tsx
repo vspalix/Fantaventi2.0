@@ -6,11 +6,12 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { TeamBadge } from "@/components/TeamBadge";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
-import { GAME_HOMES } from "@/lib/games";
+import { GAME_HOMES, landingGames } from "@/lib/games";
 import { SERIE_A_CLUBS } from "@/lib/club-colors";
 import { PREMIER_CLUBS } from "@/lib/premier/clubs";
 import { readBrand } from "@/lib/server/brand";
 import { gamesFor } from "@/lib/server/games-access";
+import { readHiddenGames } from "@/lib/server/platform-settings";
 import { loadHomeBoard } from "@/lib/server/home-board";
 import { publicError } from "@/lib/server/api-error";
 import { getSessionUser } from "@/lib/server/session";
@@ -46,14 +47,17 @@ export default async function HomePage() {
     }
   }
 
+  // Chi non ha fatto l'accesso vede solo i giochi che l'admin non ha nascosto. Se le impostazioni non si leggono, si mostrano tutti.
+  const shown = landingGames(hasServiceSupabaseEnv() ? await readHiddenGames().catch(() => []) : []);
+
   return (
     <div className="survivor-landing">
       <header className="survivor-landing__hero">
         <h1>Un solo vincitore!</h1>
         <p>Scegli, resisti, sopravvivi.</p>
       </header>
-      <section className="survivor-landing__competitions" aria-label="Scegli la sfida">
-        <article className="card survivor-landing__competition">
+      <section className="survivor-landing__competitions" aria-label="Scegli la sfida" data-count={shown.length}>
+        {shown.includes("survivor") ? <article className="card survivor-landing__competition">
           <CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />
           <div className="survivor-landing__competition-heading">
             <h2>Survivor</h2>
@@ -68,8 +72,8 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
-        </article>
-        <article className="card survivor-landing__competition">
+        </article> : null}
+        {shown.includes("lms") ? <article className="card survivor-landing__competition">
           <CompetitionLogo competition="premier" className="game-logo survivor-landing__logo" />
           <div className="survivor-landing__competition-heading">
             <h2>{COMPETITIONS.premier.name}</h2>
@@ -84,7 +88,7 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
-        </article>
+        </article> : null}
       </section>
       <LegalLinks />
     </div>

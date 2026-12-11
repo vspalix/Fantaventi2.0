@@ -68,6 +68,16 @@ Le regole dei giochi sono scritte in più posti. Se cambi il comportamento, aggi
 - i **regolamenti**: FantaVenti in `lib/rules/official-regulation.ts`, FantaSurvivor e Last Man Standing in `lib/survivor/regulation.ts`;
 - le **prove** in `scripts/` (ogni regola ha il suo `test-*.ts`: se la regola cambia, la prova deve cambiare con lei, non essere tolta).
 
+## Da ricordare: la pagina iniziale e i giochi che si accendono
+
+La pagina iniziale per chi non ha fatto l'accesso (`app/page.tsx`, «Un solo vincitore!») ha oggi **solo due card: Survivor e Last Man Standing**. Ognuna compare solo se l'admin non l'ha nascosta in Admin › Giochi (`landingGames` in `lib/games.ts`, con le prove in `scripts/test-survivor.ts`).
+
+- **Se si accende FantaVenti o Player Survivor, la pagina iniziale non li mostra.** Non hanno una card e `landingGames` li lascia fuori apposta. Accenderli in Admin › Giochi non cambia niente per chi non ha fatto l'accesso.
+- Prima di accenderli bisogna decidere **come presentarli** (logo, cosa mettere al posto della riga dei club, testo) e disegnare la card nello stesso stile delle altre. Con tre card la griglia a due colonne lascia la terza da sola: va fatta larga quanto le altre due.
+- Poi si aggiunge il gioco a `landingGames` e si scrive la prova (nascosto = non compare, acceso = compare).
+- Decisione del proprietario (11/12/2026): per ora non si fa. Chi accende uno di questi giochi deve ricordarsi di questo punto.
+- Oggi la pagina iniziale non parla di FantaVenti: niente «Crea il tuo account gratis» né regolamento. Chi arriva da un invito passa da `/accesso`.
+
 ## Da chiedere sempre al proprietario prima
 
 - unire una Pull request che tocca voti, punteggi, cron, notifiche, pagamenti o accessi;

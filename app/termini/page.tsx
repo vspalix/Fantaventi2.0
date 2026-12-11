@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { LegalLinks } from "@/components/LegalLinks";
+import { SHOW_TERMS } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Termini · FantaVenti",
@@ -7,6 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
+  if (!SHOW_TERMS) notFound();
   return (
     <article className="stack legal-page">
       <header>

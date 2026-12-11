@@ -77,6 +77,6 @@ export function cleanRegistration(input: RegistrationInput): CleanRegistration {
   const firstName = cleanName(input.firstName, "Il nome");
   const lastName = cleanName(input.lastName, "Il cognome");
   const phone = cleanPhone(input.phone);
-  if (input.acceptRules !== true) throw fail("Per registrarti accetta i termini, la privacy e il regolamento.");
+  if (input.acceptRules !== true) throw fail("Per registrarti accetta la privacy e il regolamento.");
   return { firstName, lastName, phone, email, password, username };
 }

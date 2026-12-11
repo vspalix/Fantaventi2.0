@@ -306,13 +306,17 @@ async function main() {
   };
   await service.setPaid("admin", linkId, (await of("bruno"))[0].id, true, NOW);
   check("Segnato pagato dall'admin: il percorso gioca e il regalo arriva", [(await of("bruno"))[0].unclaimed, (await of("anna")).map((path) => path.slot)], [false, [1, 4, 5]]);
-  await service.setPaid("admin", linkId, (await of("anna"))[0].id, true, NOW + 8 * DAY);
-  check("A turno chiuso resta in attesa", [(await of("anna"))[0].unclaimed, (await of("anna"))[0].paid], [true, true]);
+  const annaPath = (await of("anna"))[0].id;
+  await service.setPaid("admin", linkId, annaPath, true, NOW + 8 * DAY);
+  check("A torneo iniziato «Pagato» non fa entrare", [(await of("anna"))[0].unclaimed, (await of("anna"))[0].paid], [true, true]);
+  await refused("A torneo iniziato «Ho pagato» è rifiutato", () => service.claimPayment("anna", linkId, annaPath, NOW + 8 * DAY));
   for (const match of fake.tables.real_matches.filter((row) => row.gameweek_id === "week-20")) {
     Object.assign(match, { status: "finished", home_goals: 2, away_goals: 0 });
   }
   await service.advance(linkId, NOW + 8 * DAY);
-  check("Dopo il calcolo entra, senza essere eliminato", [(await of("anna"))[0].unclaimed, (await of("anna"))[0].status], [false, "alive"]);
+  check("Dopo il calcolo resta fuori, senza turni da eliminato", [(await of("anna"))[0].unclaimed, (await of("anna"))[0].eliminatedTurn], [true, null]);
+  await refused("Anche dal turno 2 «Ho pagato» è rifiutato", () => service.claimPayment("anna", linkId, annaPath, NOW + 8 * DAY));
+  check("Il giocatore lo vede come fuori", (await service.playerScreen("anna", linkId, NOW + 8 * DAY)).view?.paths[0].missed, true);
 
   // Sito pubblicato ma file del database non ancora eseguito.
   delete fake.tables.survivor_tournaments;

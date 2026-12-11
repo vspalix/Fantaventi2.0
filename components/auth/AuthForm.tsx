@@ -5,6 +5,7 @@ import Link from "next/link";
 import { pendingInvitePath, safeJoinPath, writeInviteCookie } from "@/lib/invite";
 import { createBrowserSupabase, createRecoverySupabase } from "@/lib/supabase/browser";
 import { LegalLinks } from "@/components/LegalLinks";
+import { SHOW_TERMS } from "@/lib/legal";
 import { readableError } from "@/lib/feedback";
 
 function signInMessage(message: string) {
@@ -206,7 +207,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
       </details>
       <label className="check">
         <input type="checkbox" checked={acceptRules} onChange={(event) => setAcceptRules(event.target.checked)} required />
-        <span>Accetto i <Link href="/termini">termini</Link>, l&apos;<Link href="/privacy">informativa privacy</Link> e il <Link href="/regolamento">regolamento</Link>.</span>
+        <span>Accetto {SHOW_TERMS ? <>i <Link href="/termini">termini</Link>, </> : null}l&apos;<Link href="/privacy">informativa privacy</Link> e il <Link href="/regolamento">regolamento</Link>.</span>
       </label>
       {error ? <p className="banner" role="alert">{error}</p> : null}
       {taken ? <button className="ghost" type="button" onClick={() => switchMode("sign-in")}>Accedi con questa email</button> : null}

@@ -299,10 +299,6 @@ export async function advance(tournamentId: string, now = Date.now()) {
     if (!plan) break;
     await applySettlement(snapshot, turn.id, plan, now);
     settled.push(turn.number);
-    // Segnati pagati a turno chiuso: entrano ora, dal turno dopo.
-    for (const path of snapshot.paths.filter((item) => item.unclaimed && item.paid && !item.removed)) {
-      await activatePath(snapshot, path, null, now);
-    }
     if (tournament.isTest && !snapshot.turns.some((item) => item.number === turn.number + 1)) {
       await createTestTurn(tournamentId, tournament.seasonId, tournament.competition ?? "serie-a", turn.number + 1);
     }
@@ -424,9 +420,8 @@ export async function claimPayment(userId: string, tournamentId: string, pathId:
   if (path.removed) throw fail("Questo percorso è stato escluso dal torneo.");
   if (!path.unclaimed) return;
   if (snapshot.tournament.status !== "open") throw fail("Il torneo non è in corso.");
-  const turn = currentTurn(snapshot);
-  // A turno chiuso entrerebbe senza scelta: si aspetta il calcolo.
-  if (turn && turnClosed(turn, now)) throw fail("Le scelte di questo turno sono chiuse: premi «Ho pagato» dopo il calcolo.");
+  // Chi non ha confermato entro l'inizio resta fuori: niente ingressi dal turno dopo.
+  if (!beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: questo percorso non partecipa.");
   await activatePath(snapshot, path, userId, now);
 }
 
@@ -544,16 +539,15 @@ export async function playerBoard(userId: string, tournamentId: string, turn: nu
 
 // ---------- Strumenti admin ----------
 
-/** «Pagato» dell'admin vale anche come «Ho pagato»: al giocatore non si chiede più niente. */
+/** Prima dell'inizio, «Pagato» dell'admin vale anche come «Ho pagato»: al giocatore non si chiede più niente. */
 export async function setPaid(actorId: string, tournamentId: string, pathId: string, paid: boolean, now = Date.now()) {
   const { snapshot, path } = await ownPath(tournamentId, pathId);
   const db = createAdminSupabase();
   must(await db.from("survivor_paths").update({ paid, paid_at: paid ? iso(Date.now()) : null }).eq("id", pathId));
   await logEvent(tournamentId, "path.paid", actorId, pathId, { paid });
   if (!paid || !path.unclaimed || path.removed || snapshot.tournament.status !== "open") return;
-  const turn = currentTurn(snapshot);
-  // A turno chiuso entrerebbe senza scelta, quindi eliminato: parte dopo il calcolo.
-  if (turn && turnClosed(turn, now)) return;
+  // A torneo iniziato si registra solo il pagamento: il percorso non entra più.
+  if (!beforeStart(now, startsAt(snapshot))) return;
   await activatePath(snapshot, path, actorId, now);
 }
 

@@ -51,10 +51,10 @@ export function PayCard({ pay, title, reason, onPaid, paying = false }: {
       {onPaid ? (
         <>
           <button type="button" className="primary sv-big" disabled={paying} onClick={onPaid}>{paying ? "Un attimo…" : "Ho pagato"}</button>
-          <small className="muted">Premilo dopo aver pagato: da subito puoi giocare. L&apos;organizzatore controlla il pagamento e, se non c&apos;è, toglie il percorso.</small>
+          <small className="muted">Premilo dopo aver pagato, prima dell&apos;inizio del torneo: dopo non si entra più. Poi scegli la squadra. L&apos;organizzatore controlla il pagamento e, se non c&apos;è, toglie il percorso.</small>
         </>
       ) : (
-        <small className="muted">Dopo la registrazione entra nella competizione e premi «Ho pagato»: da lì puoi giocare.</small>
+        <small className="muted">Dopo la registrazione entra nella competizione, premi «Ho pagato» prima dell&apos;inizio del torneo e scegli la squadra.</small>
       )}
     </section>
   );

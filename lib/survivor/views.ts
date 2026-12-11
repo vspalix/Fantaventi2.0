@@ -38,6 +38,7 @@ export type PathView = {
   excluded: boolean;
   /** Prima di giocare va premuto «Ho pagato». */
   unclaimed: boolean;
+  missed: boolean;
   eliminatedTurn: number | null;
   paid: boolean;
   referral: boolean;
@@ -82,6 +83,8 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
     alive: path.status === "alive",
     excluded: path.removed,
     unclaimed: path.unclaimed,
+    /** Torneo iniziato senza «Ho pagato»: questo percorso non partecipa più. */
+    missed: path.unclaimed && started(snapshot, now),
     eliminatedTurn: path.eliminatedTurn,
     paid: path.paid,
     referral: isReferralSlot(path.slot),
@@ -197,6 +200,7 @@ export function adminView(snapshot: Snapshot, now: number) {
         excluded: path.removed,
         /** «Ho pagato» non ancora premuto. */
         unclaimed: path.unclaimed,
+        missed: path.unclaimed && started(snapshot, now),
         pickClubId: current?.clubId ?? null,
         /** Squadre che si possono scegliere adesso per questo percorso. */
         options: turn && !closed && path.status === "alive" && !path.excluded

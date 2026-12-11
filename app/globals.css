@@ -3738,7 +3738,7 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .ps-slot { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
 .ps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-height: 360px; overflow-y: auto; }
 .ps-list button { display: grid; justify-items: start; justify-content: start; width: 100%; text-align: left; }
-.ps-fix { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.ps-fix { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .ps-fix label { display: grid; width: 82px; }
 .ps-fix input { width: 100%; }
 .ps-check { display: flex; align-items: center; gap: 8px; }

@@ -16,6 +16,7 @@ export default async function PlayerSurvivorPage({ searchParams }: { searchParam
         <h1>Player Survivor</h1>
         <p>Per giocare serve l&apos;accesso.</p>
         <Link className="primary" href="/accesso">Accedi</Link>
+        <Link href="/player-survivor/regolamento">Regolamento</Link>
         <Link href="/player-survivor/faq">FAQ</Link>
       </section>
     );
@@ -29,6 +30,14 @@ export default async function PlayerSurvivorPage({ searchParams }: { searchParam
         <h1 className="section-title">Player Survivor</h1>
         <PlayerSurvivorGame initial={screen} />
         <section className="card lega-rows">
+          <Link className="lega-row" href="/player-survivor/regolamento">
+            <span className="lega-ico" aria-hidden="true">§</span>
+            <span className="lega-text">
+              <strong>Regolamento</strong>
+              <small>Tutte le regole del gioco</small>
+            </span>
+            <span className="lega-go" aria-hidden="true">›</span>
+          </Link>
           <Link className="lega-row" href="/player-survivor/faq">
             <span className="lega-ico" aria-hidden="true">?</span>
             <span className="lega-text">

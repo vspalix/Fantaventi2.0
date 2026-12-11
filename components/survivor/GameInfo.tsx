@@ -23,7 +23,7 @@ export function GameInfo({ competition }: { competition: Competition }) {
       <Fold title="Regolamento in pillole">
         <ul>
           <li>Passa solo chi vince. Pareggio o sconfitta eliminano.</li>
-          <li>Le scelte si chiudono alla prima partita del turno. Chi non sceglie è eliminato.</li>
+          <li>Le scelte si chiudono alla prima partita del turno. Chi non sceglie riceve in automatico la prima squadra libera in ordine alfabetico.</li>
           <li>Nello stesso percorso una squadra non si riusa, finché non le hai usate tutte.</li>
           <li>Rientro: libero se esci nei turni 1-{FREE_REBUY_UNTIL}, una sola volta per percorso nei turni {FREE_REBUY_UNTIL + 1}-{LAST_REBUY_TURN}, poi mai. Va fatto prima della chiusura successiva.</li>
           <li>Il rientro si paga con «Rientra in gioco» e parte quando l&apos;organizzatore conferma il pagamento.</li>

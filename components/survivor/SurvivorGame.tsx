@@ -205,7 +205,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           </p>
         </div>
         {tournament.prizeText ? (
-          <div className="sv-prize">
+          /* Un importo breve si scrive in grande; un elenco di premi, un po' più piccolo. */
+          <div className="sv-prize" data-long={tournament.prizeText.length > 16}>
             <small>Montepremi</small>
             <strong>{tournament.prizeText}</strong>
           </div>
@@ -213,6 +214,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       </section>
 
       {turn ? <Countdown deadline={turn.deadlineAt} serverNow={view.now} closed={turn.closed} finished={tournament.finished} /> : null}
+
+      <SurvivorTotals board={latest} />
 
       {path ? (
         <div className="sv-mine">
@@ -403,8 +406,6 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           </div>
         </div>
       ) : null}
-
-      <SurvivorTotals board={latest} />
 
       {view.inviteCode ? (
         <section className="card stack">

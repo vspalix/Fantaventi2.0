@@ -3309,10 +3309,11 @@ input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px
 .sv-head h1 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; text-wrap: balance; overflow-wrap: break-word; }
 .sv-mark { width: 40px; height: 40px; color: var(--accent); }
 img.league-logo { border-radius: 0; object-fit: contain; }
-/* Il montepremi sta sotto, su tutta la riga: di fianco schiacciava il nome del torneo. */
-.sv-prize { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); text-align: right; }
+/* Il montepremi sta sotto, centrato e in grande: di fianco schiacciava il nome del torneo. */
+.sv-prize { grid-column: 1 / -1; display: grid; justify-items: center; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); text-align: center; }
 .sv-prize small { color: var(--muted); letter-spacing: var(--title-tracking); text-transform: uppercase; font-size: var(--fs-xs); }
-.sv-prize strong { min-width: 0; color: var(--accent); font-size: 17px; white-space: pre-line; overflow-wrap: break-word; }
+.sv-prize strong { max-width: 100%; color: var(--accent); font-size: clamp(34px, 12vw, 48px); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 45%, transparent); white-space: pre-line; overflow-wrap: break-word; text-wrap: balance; }
+.sv-prize[data-long="true"] strong { font-size: 22px; line-height: 1.25; }
 .sv-winner { text-align: center; border-color: var(--accent); }
 .sv-winner strong { color: var(--accent); font-size: 20px; }
 .sv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -3341,18 +3342,18 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-tabs small { color: var(--muted); font-size: var(--fs-xs); }
 .sv-tabs em { color: var(--muted); font-style: normal; font-size: var(--fs-sm); line-height: 34px; }
 /* Il conto alla rovescia: la cosa più urgente, subito sotto la testata. */
-.sv-count { display: grid; gap: 12px; padding: 18px 14px 16px; text-align: center; border-color: var(--accent); box-shadow: var(--glow); }
+.sv-count { display: grid; gap: 8px; padding: 12px 14px 10px; text-align: center; border-color: var(--accent); box-shadow: var(--glow); }
 .sv-count small { color: var(--accent); font-size: var(--fs-xs); letter-spacing: var(--title-tracking); text-transform: uppercase; }
-.sv-count strong { font-size: 20px; font-weight: 500; }
+.sv-count strong { font-size: 17px; font-weight: 500; }
 .sv-count[data-state="closed"], .sv-count[data-state="manual"] { border-color: var(--line); box-shadow: none; }
 .sv-count[data-state="closed"] small, .sv-count[data-state="manual"] small { color: var(--muted); }
 .sv-count[data-state="urgent"] { border-color: var(--danger-line); }
 .sv-count[data-state="urgent"] small, .sv-count[data-state="urgent"] b { color: var(--danger); }
 .sv-count-grid { display: flex; justify-content: center; align-items: flex-start; gap: 4px; }
-.sv-count-grid div { position: relative; display: grid; justify-items: center; gap: 4px; min-width: 62px; }
-.sv-count-grid b { font-size: 38px; font-weight: 500; line-height: 1; }
+.sv-count-grid div { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 52px; }
+.sv-count-grid b { font-size: 28px; font-weight: 500; line-height: 1; }
 .sv-count-grid span { color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
-.sv-count-grid i { position: absolute; left: -7px; top: 2px; color: var(--muted-dim); font-size: 30px; font-style: normal; line-height: 1; }
+.sv-count-grid i { position: absolute; left: -6px; top: 1px; color: var(--muted-dim); font-size: 22px; font-style: normal; line-height: 1; }
 .sv-chosen { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
 .sv-chosen p { display: grid; gap: 2px; margin: 0; }
 .sv-chosen p span { color: var(--ok); font-size: var(--fs-sm); }

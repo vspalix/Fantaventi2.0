@@ -17,7 +17,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   return {
     name: "FantaVenti",
     short_name: "FantaVenti",
-    description: "Fantacalcio gratuito, senza scommesse né premi in denaro.",
+    description: "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League.",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

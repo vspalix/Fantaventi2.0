@@ -45,8 +45,8 @@ const sans = Jost({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "FantaVenti",
-  description: "Fantacalcio gratuito con rose da un calciatore per club.",
-  openGraph: socialPreview("FantaVenti", "Fantacalcio gratuito tra amici: 20 calciatori, uno per ogni club di Serie A."),
+  description: "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League.",
+  openGraph: socialPreview("FantaVenti", "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League."),
   twitter: { card: "summary_large_image" },
   applicationName: "FantaVenti",
   appleWebApp: {

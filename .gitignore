@@ -7,3 +7,5 @@ data/
 .vercel/
 ios/
 android/
+env.txt
+ci.txt

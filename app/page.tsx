@@ -55,7 +55,7 @@ export default async function HomePage() {
       <section className="survivor-landing__competitions" aria-label="Scegli la sfida" data-count={shown.length}>
         {shown.includes("survivor") ? <GameCard
           logo={<CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />}
-          title="Survivor"
+          title="FantaSurvivor"
           subtitle="Serie A"
           clubs={SERIE_A_HOME_CLUBS}
           clubsLabel="Squadre di Serie A"

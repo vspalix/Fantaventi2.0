@@ -80,7 +80,7 @@ export function gameFaqMarkdown(competition: Competition) {
 
 Se gli ultimi rimasti vengono eliminati tutti nello stesso turno e nessuno rientra, il **montepremi si divide** in parti uguali per ogni percorso. Chi ne aveva due prende due parti.
 
-## Posso iscrivermi con 4 squadre?
+## Posso avere più di un percorso?
 
 Sì. Ogni squadra in gioco è un **percorso**, cioè una vita. Puoi averne fino a **${paid} a pagamento**, più fino a **${gifts} in regalo** invitando amici. Si aggiungono solo prima dell'inizio.
 

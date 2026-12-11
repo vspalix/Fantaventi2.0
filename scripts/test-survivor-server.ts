@@ -27,7 +27,8 @@ function tables(): Tables {
     club_translations: clubs.map((club, index) => ({ club_id: club.id, locale: "it", name: `Squadra ${String(index + 1).padStart(2, "0")}`, short_name: `S${index + 1}` })),
     gameweeks: weeks,
     real_matches: matches,
-    profiles: ["anna", "bruno", "carla"].map((name) => ({ id: name, display_name: name, email: `${name}@prova.test` })),
+    // Carla e Bruno sono super admin: sono loro a giocare i tornei di prova. Anna è un utente normale.
+    profiles: ["anna", "bruno", "carla"].map((name) => ({ id: name, display_name: name, email: `${name}@prova.test`, platform_role: name === "anna" ? "member" : "super_admin" })),
     survivor_tournaments: [],
     survivor_turns: [],
     survivor_players: [],
@@ -183,6 +184,11 @@ async function main() {
   const test = await service.createTournament("admin", { name: "Prova", isTest: true, seasonId: SEASON, startMatchday: null }, NOW);
   await service.addFakePlayers(test, 5, NOW);
   await service.enterTournament("carla", test, NOW);
+  const normal = await service.playerScreen("anna", test, NOW);
+  check("Un utente normale non vede il torneo di prova", [normal.tournaments.some((item) => item.isTest), normal.view?.tournament.isTest ?? false], [false, false]);
+  await refused("Un utente normale non entra nel torneo di prova", () => service.enterTournament("anna", test, NOW));
+  await refused("Né ne legge il tabellone", () => service.playerBoard("anna", test, null, NOW));
+  check("Il super admin lo vede", (await service.playerScreen("carla", test, NOW)).view?.tournament.isTest, true);
   snap = await loadSnapshot(test);
   check("Prova: cinque finti e un vero, un turno di dieci partite", [snap.players.length, snap.turns.length, snap.turns[0].matches.length], [6, 1, 10]);
   // L'admin dà una vita in più: da referral è la seconda, gratis, e lo vedono tutti e due.

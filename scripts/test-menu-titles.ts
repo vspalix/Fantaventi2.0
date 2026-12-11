@@ -20,6 +20,7 @@ const PLAYER_PAGES: [string, string][] = [
   ["Squadra", "components/roster/RosterBuilder.tsx"],
   ["Leghe", "components/leagues/LeaguesHeader.tsx"],
   ["Albo d&apos;oro", "app/albo/page.tsx"],
+  ["FAQ", "app/faq/page.tsx"],
   ["Account", "app/account/page.tsx"],
   ["Scegli il gioco", "app/giochi/page.tsx"],
 ];

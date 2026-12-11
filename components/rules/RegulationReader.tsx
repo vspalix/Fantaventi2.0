@@ -116,7 +116,7 @@ function Block({ block, query }: { block: RuleBlock; query: string }) {
  * Regolamento da leggere: l'indice sono i capitoli stessi, che si aprono al tocco,
  * con la ricerca per trovare subito una regola.
  */
-export function RegulationReader({ markdown }: { markdown: string }) {
+export function RegulationReader({ markdown, searchLabel = "Cerca una regola…" }: { markdown: string; searchLabel?: string }) {
   const { intro, chapters } = useMemo(() => split(markdown), [markdown]);
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<string[]>([]);
@@ -164,8 +164,8 @@ export function RegulationReader({ markdown }: { markdown: string }) {
         <div className="rg-tools">
           <input
             type="search"
-            aria-label="Cerca nel regolamento"
-            placeholder="Cerca una regola…"
+            aria-label={searchLabel.replace("…", "")}
+            placeholder={searchLabel}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -174,7 +174,7 @@ export function RegulationReader({ markdown }: { markdown: string }) {
           />
           {searching ? (
             <p className="rg-count" role="status">
-              {shown.length === 0 ? "Nessun capitolo trovato." : shown.length === 1 ? "1 capitolo" : `${shown.length} capitoli`}
+              {shown.length === 0 ? "Nessun risultato." : shown.length === 1 ? "1 risultato" : `${shown.length} risultati`}
             </p>
           ) : (
             <button className="text-button" type="button" onClick={() => setOpened(allOpen ? [] : chapters.map((chapter) => chapter.id))}>

@@ -264,6 +264,7 @@ export function SiteHeader({
           <Link href="/leghe" onClick={closeMenus}>Leghe</Link>
           <Link href="/calendario" onClick={closeMenus}>Calendario Serie A</Link>
           <Link href="/albo" onClick={closeMenus}>Albo d&apos;oro</Link>
+          <Link href="/faq" onClick={closeMenus}>FAQ</Link>
           <Link href="/account" onClick={closeMenus}>Account</Link>
           <Link href="/giochi" onClick={closeMenus}>Scegli il gioco</Link>
           {telegramUrl ? <a href={telegramUrl} target="_blank" rel="noopener noreferrer" onClick={closeMenus}>Gruppo Telegram</a> : null}

@@ -11,7 +11,7 @@ export const GAME_HOMES: Record<GameId, string> = { fantaventi: "/", survivor: "
 
 /** Le pagine di ogni gioco. «/» e le pagine comuni (account, accesso, termini…) non appartengono a nessuno. */
 const PREFIXES: Record<GameId, readonly string[]> = {
-  fantaventi: ["/leghe", "/rosa", "/calendario", "/albo", "/join"],
+  fantaventi: ["/leghe", "/rosa", "/calendario", "/albo", "/join", "/faq"],
   survivor: ["/survivor"],
   lms: ["/last-man-standing"],
 };

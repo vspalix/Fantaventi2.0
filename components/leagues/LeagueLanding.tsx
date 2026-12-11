@@ -78,6 +78,14 @@ export function LeagueLanding({
             <span className="lega-go" aria-hidden="true">›</span>
           </button>
         ))}
+        <Link className="lega-row" href="/faq">
+          <span className="lega-ico" aria-hidden="true">?</span>
+          <span className="lega-text">
+            <strong>FAQ</strong>
+            <small>Le domande più frequenti</small>
+          </span>
+          <span className="lega-go" aria-hidden="true">›</span>
+        </Link>
       </section>
       <Link className="ghost" href="/leghe">Le mie leghe: cambia, entra o crea</Link>
     </>

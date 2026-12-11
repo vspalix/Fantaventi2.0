@@ -30,6 +30,8 @@ export default async function RegolamentoPage() {
         <h1 className="section-title">Regolamento</h1>
         <p className="small muted">Le regole di base. Dentro una lega valgono quelle della lega.</p>
         <p className="small legal-links">
+          <Link href="/faq">FAQ</Link>
+          <span aria-hidden="true"> · </span>
           <Link href="/survivor/regolamento">Regolamento FantaSurvivor</Link>
           <span aria-hidden="true"> · </span>
           <Link href="/last-man-standing/regolamento">Regolamento Last Man Standing</Link>

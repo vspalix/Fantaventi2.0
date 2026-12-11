@@ -43,6 +43,8 @@ export type NormalizedVote = {
 export type NormalizedVotes = {
   votes: NormalizedVote[];
   skippedWithoutVote: number;
+  /** La giornata scritta dentro il file, se il formato la porta. */
+  matchday?: number | null;
 };
 
 export interface ListoneAdapter {

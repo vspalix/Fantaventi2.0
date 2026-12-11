@@ -224,6 +224,32 @@ export function runSurvivorChecks() {
   same("Il parziale non tocca i risultati ufficiali", live.turns[0].matches.every((item) => !item.finished && item.homeGoals === null), true);
   same("Squadre usate: solo tra i percorsi accesi", [board.usage.paths, board.usage.teams.filter((team) => team.used > 0).map((team) => `${team.id} ${team.used}`)], [3, ["lazio 1", "milan 1", "roma 1"]]);
   same("Chi partecipa: percorsi vivi per persona, io per primo, caduti in fondo", board.entrants.map((item) => `${item.name} ${item.paths}`), ["bruno 1", "carla 1", "dario 1", "anna 0"]);
+  const digestOne = board.insights.turns[0];
+  same("Statistiche: un solo turno visibile, le scelte del turno aperto restano segrete", [board.insights.turns.length, JSON.stringify(board.insights).includes("como")], [1, false]);
+  same("Statistiche: passati, in attesa e caduti del turno", [digestOne.passed, digestOne.waiting, digestOne.out], [1, 2, 1]);
+  same("Statistiche: la squadra che ha fatto strage", [digestOne.killer?.id, digestOne.killer?.paths], ["inter", 1]);
+  same("Statistiche: con poche scelte nessun «lupo solitario»", digestOne.rarest, null);
+  same("Statistiche: i miei percorsi e la media delle libere", [board.insights.mine, board.insights.avgFree, board.insights.clubCount], [[{ label: "Percorso 1", alive: true, free: 5 }], 5, 6]);
+  same("Statistiche: nessun rientro", board.insights.rebought, 0);
+  same("Statistiche: senza utente nessun percorso mio", boardView(live, null, 200).insights.mine, []);
+  // Un turno già deciso: 5 su «inter» (passano), 3 su «milan» (cadono), uno solo su «roma» e uno su «como».
+  const picked = ["inter", "inter", "inter", "inter", "inter", "milan", "milan", "milan", "roma", "como"];
+  const crowd = Array.from({ length: 10 }, (_, index) => `g${index}`);
+  const decided: Snapshot = {
+    ...snapshot,
+    turns: [{ id: "t1", number: 1, matchday: 14, deadlineAt: 100, lockedAt: null, settledAt: 150, matches: [] }],
+    players: crowd.map((id) => ({ id, userId: id, name: `Gioc ${id}`, email: null, inviteCode: id, enteredAt: 0 })),
+    paths: crowd.map((id, index) => ({ id: `p-${id}`, playerId: id, slot: 1, status: picked[index] === "milan" ? "out" as const : "alive" as const, eliminatedTurn: picked[index] === "milan" ? 1 : null, paid: true, excluded: false, removed: false, unclaimed: false })),
+    picks: crowd.map((id, index) => ({ id: `k-${id}`, pathId: `p-${id}`, turnId: "t1", clubId: picked[index], cycle: 0, outcome: picked[index] === "milan" ? "lost" as const : "won" as const })),
+    rebuys: [{ id: "r1", pathId: "p-g5", eliminatedTurn: 1, paid: true }],
+  };
+  const dBoard = boardView(decided, "g8", 200);
+  const dTurn = dBoard.insights.turns[0];
+  same("Statistiche: il gregge e chi ha fatto strage", [dTurn.crowd?.id, dTurn.crowd?.paths, dTurn.crowd?.outcome, dTurn.killer?.id, dTurn.killer?.paths], ["inter", 5, "won", "milan", 3]);
+  same("Statistiche: il più coraggioso, a parità in ordine di nome", [dTurn.rarest?.id, dTurn.rarest?.who, dTurn.rarest?.outcome], ["como", ["Gioc g9"], "won"]);
+  same("Statistiche: passati e caduti di un turno deciso", [dTurn.passed, dTurn.out, dTurn.live], [7, 3, false]);
+  same("Statistiche: i rientri e le squadre libere di chi guarda", [dBoard.insights.rebought, dBoard.insights.mine], [1, [{ label: "Percorso 1", alive: true, free: 5 }]]);
+  same("Statistiche: le scelte costate l'eliminazione e quelle ancora aperte", dBoard.favourites.map((team) => `${team.id} ${team.picks}/${team.out}/${team.pending}`), ["inter 5/0/0", "milan 3/3/0", "como 1/0/0", "roma 1/0/0"]);
   const walk = pathHistory(live, "p-bruno", 200);
   same("Cammino: solo i turni chiusi, la scelta aperta resta segreta", walk?.steps.map((step) => `${step.turn} ${step.clubId} ${step.state}`), ["1 roma waiting"]);
   same("Cammino: nome e percorso", [walk?.name, walk?.label, walk?.state], ["bruno", "Percorso 1", "alive"]);

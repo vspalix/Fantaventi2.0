@@ -190,7 +190,7 @@ export function SiteHeader({
 
   // La scelta del gioco, FantaSurvivor, Last Man Standing e l'Account non hanno i menu di FantaVenti.
   if (email && (pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/player-survivor") || pathname.startsWith("/survivor") || pathname.startsWith("/last-man-standing"))) {
-    const survivorName = pathname.startsWith("/player-survivor") ? "Player Survivor" : pathname.startsWith("/survivor") ? "FantaSurvivor" : pathname.startsWith("/last-man-standing") ? "Last Man Standing" : null;
+    const survivorName = pathname.startsWith("/player-survivor") ? "Player Survivor" : pathname.startsWith("/survivor") ? "Survivor" : pathname.startsWith("/last-man-standing") ? "Last Man Standing" : null;
     const survivor = survivorName !== null;
     return (
       <header className="site-header">
@@ -227,6 +227,8 @@ export function SiteHeader({
             onClose={closeMenus}
             onChoose={chooseSquad}
           />
+        ) : !email && pathname === "/" ? (
+          <span className="league-current" aria-hidden="true" />
         ) : (
           <Link href={email ? (current ? `/leghe/${current.id}` : "/leghe") : "/"} className="league-current">
             {email ? (current?.leagueName ?? "Le tue leghe") : "Fantaventi"}
@@ -237,6 +239,11 @@ export function SiteHeader({
           <div className="head-tools">
             {canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
             <InboxBell />
+          </div>
+        ) : pathname === "/" ? (
+          <div className="head-tools">
+            <Link className="ghost head-games" href="/accesso">Accedi</Link>
+            <Link className="primary head-games" href="/accesso?nuovo=1">Registrati</Link>
           </div>
         ) : pathname.startsWith("/accesso") ? <span /> : (
           <Link className="primary dash-login" href="/accesso">Accedi</Link>

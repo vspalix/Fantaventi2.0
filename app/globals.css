@@ -1958,10 +1958,52 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .pform-last i[data-tone="up"] { border-color: var(--ok); color: var(--ok); }
 .pform-last i[data-tone="down"] { border-color: var(--danger-line); color: var(--danger); }
 .pform-last i[data-tone="none"] { color: var(--muted); }
-.landing { max-width: 640px; }
-.landing .hero .landing-actions { margin-top: 20px; }
-.landing .card h2 { margin: 0; }
-.landing-points { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--muted); line-height: 1.45; }
+.survivor-landing {
+  display: grid;
+  gap: clamp(28px, 6vw, 56px);
+  width: min(920px, 100%);
+  margin: clamp(24px, 6vw, 72px) auto;
+}
+.survivor-landing__hero { padding: clamp(12px, 4vw, 36px) 0 0; text-align: center; }
+.survivor-landing__competitions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.survivor-landing__competition {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.survivor-landing .survivor-landing__logo { width: 68px; height: 68px; }
+.survivor-landing__competition-heading h2 { margin: 0; }
+.survivor-landing__competition-heading p { margin: 6px 0 0; color: var(--muted); }
+.survivor-landing__teams {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: clamp(4px, 1vw, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.survivor-landing__teams li {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+}
+.survivor-team-logo .team-badge {
+  width: min(32px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}
+@media (max-width: 600px) {
+  .survivor-landing { margin-top: 16px; }
+  .survivor-landing__competitions { grid-template-columns: 1fr; }
+  .survivor-landing__competition { min-height: 180px; }
+}
 .invite-card { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .invite-card h2 { margin: 2px 0 8px; overflow-wrap: break-word; }
 .invite-card p { margin: 0; }

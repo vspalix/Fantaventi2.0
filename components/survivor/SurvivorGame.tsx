@@ -280,7 +280,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 {!now.inGame || !turn || tournament.finished ? null : path.pick ? (
                   <b><SurvivorBadge teamName={path.pick.name} size={24} />{path.pick.name}</b>
                 ) : (
-                  <em>{turn.closed ? "nessuna scelta" : "da scegliere"}</em>
+                  <em>{turn.closed ? "scelta d'ufficio" : "da scegliere"}</em>
                 )}
                 {path.unclaimed || path.excluded ? null : (
                   <small>

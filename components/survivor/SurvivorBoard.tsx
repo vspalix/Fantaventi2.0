@@ -102,7 +102,7 @@ export function TurnPicks({ round, onTeam }: { round: RoundBoard; onTeam: (clubI
         </ul>
       )}
       {round.teams.length > SHOWN_TEAMS ? <button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Mostra meno" : `Tutte le squadre scelte (${round.teams.length})`}</button> : null}
-      {round.noPick > 0 ? <p className="sv-dead">{round.noPick === 1 ? "1 percorso non ha scelto: eliminato." : `${round.noPick} percorsi non hanno scelto: eliminati.`}</p> : null}
+      {round.noPick > 0 ? <p className="sv-dead">{round.noPick === 1 ? "1 percorso non ha scelto e non aveva squadre libere: eliminato." : `${round.noPick} percorsi non hanno scelto e non avevano squadre libere: eliminati.`}</p> : null}
     </section>
   );
 }

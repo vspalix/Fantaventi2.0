@@ -9,6 +9,7 @@ import {
   lastSettledTurn,
   NO_DEADLINE,
   rebuyCheck,
+  missingPicks,
   settlement,
   startsAt,
   turnClosed,
@@ -295,6 +296,17 @@ export async function advance(tournamentId: string, now = Date.now()) {
     if (!turn || !turnClosed(turn, now)) break;
     if (turn.lockedAt === null) {
       must(await db.from("survivor_turns").update({ locked_at: iso(turn.deadlineAt), deadline_at: iso(turn.deadlineAt) }).eq("id", turn.id));
+    }
+    // Chi non ha scelto riceve la prima squadra libera in ordine alfabetico.
+    if (turn.matches.length > 0) {
+      const autos = missingPicks(snapshot, turn);
+      if (autos.length > 0) {
+        must(await db.from("survivor_picks").upsert(autos.map((row) => ({
+          id: randomUUID(), path_id: row.pathId, turn_id: turn.id, club_id: row.clubId, cycle: row.cycle, outcome: "pending", saved_at: iso(now),
+        })), { onConflict: "path_id,turn_id", ignoreDuplicates: true }));
+        await logEvent(tournamentId, "turn.autopick", null, null, { turn: turn.number, count: autos.length });
+        snapshot = await loadSnapshot(tournamentId);
+      }
     }
     // Senza partite non si giudica nessuno.
     const plan = turn.matches.length > 0 ? settlement(snapshot, turn, now) : null;

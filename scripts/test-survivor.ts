@@ -5,7 +5,7 @@ import { gameLanding } from "../lib/game-choice";
 import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews } from "../lib/survivor/board";
-import type { Snapshot } from "../lib/survivor/engine";
+import { autoClub, missingPicks, type Snapshot } from "../lib/survivor/engine";
 import { parseSkyScores, skyTurns, withSkyScores } from "../lib/survivor/sky";
 import { finishedScores, readScores } from "../lib/server/provisional-votes";
 import {
@@ -79,7 +79,7 @@ export function runSurvivorChecks() {
   same("Il pareggio non basta", pickOutcome("c1", [match("c1", "c2", [1, 1])]), "lost");
   same("Partita non finita", pickOutcome("c1", [match("c1", "c2", null)]), "pending");
   same("Rinviata dopo la scelta: si passa", survivesTurn(pickOutcome("c1", [match("c1", "c2", null, true)])), true);
-  same("Scelta dimenticata: eliminato", survivesTurn(null), false);
+  same("Nessuna squadra libera: eliminato", survivesTurn(null), false);
 
   const rebuy = { pathAlive: false, excluded: false, pastRebuys: [] as number[], nextDeadline: 100, now: 10 };
   for (const turn of [1, 2, 3, 4]) {
@@ -225,6 +225,31 @@ export function runSurvivorChecks() {
   same("Squadre usate: solo tra i percorsi accesi", [board.usage.paths, board.usage.teams.filter((team) => team.used > 0).map((team) => `${team.id} ${team.used}`)], [3, ["lazio 1", "milan 1", "roma 1"]]);
   same("Chi partecipa: percorsi vivi per persona, io per primo, caduti in fondo", board.entrants.map((item) => `${item.name} ${item.paths}`), ["bruno 1", "carla 1", "dario 1", "anna 0"]);
   same("Torneo di prova: Sky non c'entra", skyTurns({ ...snapshot, tournament: { ...snapshot.tournament, isTest: true } }, 200).length, 0);
+
+  // Scelta d'ufficio: chi ha pagato e non sceglie riceve la prima squadra libera in ordine alfabetico di nome.
+  {
+    const names = ["Zeta", "Alfa", "Beta", "Gamma"];
+    const clubs = names.map((name, index) => ({ id: `a${index}`, code: name, name, short: name.slice(0, 3) }));
+    const turn = (held = false) => ({
+      id: "t1", number: 1, matchday: 1, deadlineAt: 10, lockedAt: null, settledAt: null,
+      matches: [match("a0", "a1", null, held), match("a2", "a3", null)].map((item, index) => ({ ...item, id: `m${index}`, kickoffAt: 1 })),
+    });
+    const base = (turnValue: ReturnType<typeof turn>, picks: Snapshot["picks"] = [], extra: Partial<Snapshot["paths"][number]> = {}): Snapshot => ({
+      tournament: { id: "x", seasonId: "s", name: "T", startMatchday: 1, status: "open", prizeText: "", isTest: false, result: null },
+      clubs, turns: [turnValue], players: [], picks, rebuys: [],
+      paths: [{ id: "p1", playerId: "pl", slot: 1, status: "alive", eliminatedTurn: null, paid: true, excluded: false, removed: false, unclaimed: false, ...extra }],
+    });
+    const pick = (clubId: string, turnId = "t0") => ({ id: `k-${clubId}`, pathId: "p1", turnId, clubId, cycle: 0, outcome: "won" as const });
+    const first = (snap: Snapshot) => autoClub(snap, snap.paths[0], snap.turns[0])?.name ?? null;
+    same("Scelta d'ufficio: ordine alfabetico di nome, non di sigla", first(base(turn())), "Alfa");
+    same("Scelta d'ufficio: salta le squadre già usate", first(base(turn(), [pick("a1")])), "Beta");
+    same("Scelta d'ufficio: salta le partite rinviate", first(base(turn(true))), "Beta");
+    same("Scelta d'ufficio: nessuna libera, eliminato", first(base(turn(true), [pick("a2"), pick("a3")])), null);
+    same("Scelta d'ufficio: ricomincia dopo le 4", missingPicks(base(turn(), [pick("a0"), pick("a1"), pick("a2"), pick("a3")]), turn())[0]?.cycle, 1);
+    same("Scelta d'ufficio: chi ha scelto non cambia", missingPicks(base(turn(), [pick("a3", "t1")]), turn()).length, 0);
+    same("Scelta d'ufficio: «Ho pagato» non premuto, nessuna", missingPicks(base(turn(), [], { excluded: true, unclaimed: true }), turn()).length, 0);
+    same("Scelta d'ufficio: già eliminato, nessuna", missingPicks(base(turn(), [], { status: "out", eliminatedTurn: 1 }), turn()).length, 0);
+  }
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { total: cases.length, passed: cases.length - failures.length, failures };

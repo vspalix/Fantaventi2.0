@@ -34,7 +34,7 @@ export function defaultAlerts(competition: Competition): SurvivorAlertSettings {
     leadMinutes: ALERT_DEFAULT_LEAD,
     lastCall: true,
     title: `${COMPETITIONS[competition].name}: scegli la squadra`,
-    body: "Non hai ancora scelto. Chiude {closing}: senza scelta sei eliminato.",
+    body: "Non hai ancora scelto. Chiude {closing}: senza scelta ti assegniamo noi una squadra in ordine alfabetico.",
     lastTitle: `${COMPETITIONS[competition].name}: ultima chiamata`,
     lastBody: "Mancano 30 minuti e non hai ancora scelto. Chiude {closing}.",
   };

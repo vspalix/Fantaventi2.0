@@ -166,15 +166,22 @@ async function main() {
   await service.advance(real, lock2 + DAY);
   check("Con i rientri ancora possibili il torneo resta aperto", (await loadSnapshot(real)).tournament.status, "open");
   check("Chi non ha premuto «Ho pagato» non viene eliminato", (await loadSnapshot(real)).paths.filter((path) => path.playerId === (snap.players.find((player) => player.userId === "dario")?.id)).map((path) => [path.status, path.eliminatedTurn]), [["alive", null]]);
-  check("Il referral senza scelta è eliminato", (await loadSnapshot(real)).paths.find((path) => path.id === idOf("anna", 4))?.eliminatedTurn, 2);
+  {
+    const after = await loadSnapshot(real);
+    const turn2 = after.turns.find((item) => item.number === 2)!;
+    const forgotten = after.picks.find((pick) => pick.pathId === idOf("anna", 4) && pick.turnId === turn2.id);
+    check("Chi ha pagato e non sceglie riceve la prima squadra libera in ordine alfabetico", [forgotten?.clubId, forgotten?.outcome], ["club-1", "won"]);
+    check("La scelta d'ufficio conta: la squadra ha vinto e il percorso passa", after.paths.find((path) => path.id === idOf("anna", 4))?.status, "alive");
+  }
 
   const lock3 = NOW + 21 * DAY;
   await service.advance(real, lock3);
   snap = await loadSnapshot(real);
-  check("Scaduti i rientri vince Bruno", [snap.tournament.status, snap.tournament.result], ["finished", { state: "winner", pathIds: [idOf("bruno", 1)] }]);
+  // Il percorso di Anna ha ricevuto la squadra d'ufficio e ha vinto: sono vivi in due, il torneo continua.
+  check("Con due giocatori vivi il torneo resta aperto", [snap.tournament.status, snap.tournament.result], ["open", null]);
 
   const favourites = (await service.playerBoard("anna", real, null, lock3)).favourites;
-  check("Le più scelte sommano i turni chiusi", [favourites[0].short, favourites[0].picks, favourites.reduce((sum, team) => sum + team.picks, 0), favourites.reduce((sum, team) => sum + team.out, 0)], ["S3", 2, 7, 3]);
+  check("Le più scelte sommano i turni chiusi", [favourites[0].short, favourites[0].picks, favourites.reduce((sum, team) => sum + team.picks, 0), favourites.reduce((sum, team) => sum + team.out, 0)], ["S1", 2, 10, 3]);
 
   await service.reopenLastTurn("admin", real);
   snap = await loadSnapshot(real);

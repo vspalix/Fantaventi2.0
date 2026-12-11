@@ -1,6 +1,6 @@
 // Il tabellone del turno: chi va avanti, chi è caduto, quali squadre sono state scelte.
 // Le scelte degli altri entrano qui solo a turno chiuso.
-import { currentTurn, turnClosed, usedClubs, type Path, type Pick, type Snapshot, type Turn, type TurnMatch } from "./engine";
+import { currentTurn, turnClosed, usedClubs, withAutoPicks, type Path, type Pick, type Snapshot, type Turn, type TurnMatch } from "./engine";
 import { clubChoices, pickOutcome, type PickOutcome } from "./rules";
 import { pathLabel } from "./labels";
 
@@ -247,7 +247,8 @@ function usage(snapshot: Snapshot, alive: Path[], shown: Turn[]) {
   };
 }
 
-export function boardView(snapshot: Snapshot, userId: string | null, now: number, wantedTurn: number | null = null): Board {
+export function boardView(raw: Snapshot, userId: string | null, now: number, wantedTurn: number | null = null): Board {
+  const snapshot = withAutoPicks(raw, now);
   const index = indexed(snapshot);
   const current = currentTurn(snapshot);
   // Oltre il turno da giudicare non si guarda: lì non si sa ancora chi c'è.

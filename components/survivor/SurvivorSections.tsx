@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
-import { RoundTitle, share, Skull, STANDING, TurnBar } from "@/components/survivor/SurvivorBoard";
+import { RoundTitle, Skull, STANDING, TurnBar } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, RowState } from "@/lib/survivor/board";
@@ -168,59 +168,6 @@ export function Participants({ board }: { board: Board }) {
         {entrants.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({entrants.length - limit})</button> : null}
       </div>
     </details>
-  );
-}
-
-export function SurvivorStats({ board }: { board: Board }) {
-  const [view, setView] = useState<"bruciate" | "scelte">("bruciate");
-  if (!board.round) return <section className="card stack"><h2>Statistiche</h2><p className="muted">Arrivano alla prima chiusura delle scelte.</p></section>;
-  const { paths, teams } = board.usage;
-  const most = Math.max(1, ...board.favourites.map((team) => team.picks));
-  return (
-    <section className="card stack">
-      <div className="sv-switch" role="tablist" aria-label="Statistiche">
-        <button type="button" role="tab" aria-selected={view === "bruciate"} onClick={() => setView("bruciate")}>Squadre bruciate</button>
-        <button type="button" role="tab" aria-selected={view === "scelte"} onClick={() => setView("scelte")}>Le più scelte</button>
-      </div>
-      {view === "bruciate" ? (
-        paths === 0 ? <p className="muted">Nessun percorso ancora in gioco.</p> : (
-          <>
-            <p className="muted">Tra i percorsi ancora in gioco ({paths}): quanti hanno già usato la squadra e quanti possono ancora sceglierla.</p>
-            <div className="sv-stat-head" aria-hidden="true"><span>Squadra</span><span>Bruciata</span><span>Libera</span></div>
-            <ul className="sv-stat">
-              {teams.map((team) => {
-                const burned = share(team.used, paths);
-                return (
-                  <li key={team.id}>
-                    <SurvivorBadge teamName={team.name} size={20} />
-                    <strong>{team.name}</strong>
-                    <span className="sv-meter" aria-hidden="true"><i style={{ width: `${burned}%` }} /></span>
-                    <b data-hot={burned >= 50}>{burned}%</b>
-                    <em>{100 - burned}%</em>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )
-      ) : (
-        <>
-          <p className="muted">Scelte fatte da tutti in tutti i turni chiusi. Il teschio conta quante sono costate l&apos;eliminazione.</p>
-          <ol className="sv-rank">
-            {board.favourites.map((team, index) => (
-              <li key={team.id}>
-                <small>{index + 1}</small>
-                <SurvivorBadge teamName={team.name} size={20} />
-                <strong>{team.name}</strong>
-                <span className="sv-meter" aria-hidden="true"><i style={{ width: `${(team.picks / most) * 100}%` }} /></span>
-                <b aria-label={`${team.picks} scelte`}>{team.picks}</b>
-                <em aria-label={`${team.out} eliminazioni`}>{team.out > 0 ? <><Skull className="sv-skull" />{team.out}</> : null}</em>
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
-    </section>
   );
 }
 

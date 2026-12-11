@@ -173,12 +173,6 @@ export function adminView(snapshot: Snapshot, now: number) {
       name: invite.inviteeName,
       state: linked.has(invite.inviteeUserId) ? "gift" as const : invite.qualifiedAt === null ? "waiting" as const : "nogift" as const,
     })),
-    /** Chi si può indicare a mano: un iscritto vero, senza percorso già collegato e non invitato da altri. */
-    candidates: snapshot.players.flatMap((other) => {
-      if (!other.userId || other.id === player.id || linked.has(other.userId)) return [];
-      const known = invites.find((invite) => invite.inviteeUserId === other.userId);
-      return known && known.inviterPlayerId !== player.id ? [] : [{ userId: other.userId, name: other.name }];
-    }),
     name: player.name,
     email: player.email,
     fake: player.userId === null,
@@ -220,6 +214,10 @@ export function adminView(snapshot: Snapshot, now: number) {
   return {
     tournament: snapshot.tournament,
     started: started(snapshot, now),
+    /** Iscritti veri ancora senza un percorso collegato: l'elenco di «Grazie a chi si è iscritto?», uno per tutti. */
+    invitable: snapshot.players.flatMap((player) => (player.userId && !linked.has(player.userId)
+      ? [{ userId: player.userId, playerId: player.id, name: player.name, inviterPlayerId: invites.find((invite) => invite.inviteeUserId === player.userId)?.inviterPlayerId ?? null }]
+      : [])),
     clubs: snapshot.clubs.map((club) => ({ id: club.id, name: club.name, short: club.short })),
     turn: turn ? {
       id: turn.id,

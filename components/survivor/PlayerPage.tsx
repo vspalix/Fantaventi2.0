@@ -1,4 +1,5 @@
 // La pagina del giocatore, la stessa per FantaSurvivor e Last Man Standing.
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { ViewSwitch } from "@/components/ViewSwitch";
@@ -10,6 +11,7 @@ import { playerScreen } from "@/lib/server/survivor/service";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
+import { WRITE_COOKIE, writeMark } from "@/lib/survivor/write-mark";
 
 export async function PlayerPage({ competition, wanted }: { competition: Competition; wanted: string | null }) {
   const game = COMPETITIONS[competition];
@@ -29,7 +31,7 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
   }
   try {
     const [screen, admin] = await Promise.all([
-      playerScreen(user.id, wanted, Date.now(), competition),
+      playerScreen(user.id, wanted, Date.now(), competition, writeMark((await cookies()).get(WRITE_COOKIE)?.value)),
       // Se il ruolo non si legge, il gioco si apre lo stesso senza il tasto.
       isSuperAdmin(user.id).catch(() => false),
     ]);

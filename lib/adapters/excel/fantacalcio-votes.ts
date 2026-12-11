@@ -1,5 +1,6 @@
 import type { AdapterSource, NormalizedVote, VotesAdapter } from "@/lib/adapters/types";
 import { cellText, headerKey, readWorkbook, requireBytes } from "@/lib/adapters/excel/workbook";
+import { titleMatchday } from "@/lib/excel-week";
 
 const HEADER_NAMES: Record<string, keyof NormalizedVote | "role"> = {
   cod: "externalRef",
@@ -124,7 +125,7 @@ async function parseFile(buffer: Buffer) {
   if (votes.length === 0 && skippedWithoutVote === 0) {
     throw new Error("Questo file Excel non contiene voti riconoscibili.");
   }
-  return { votes, skippedWithoutVote };
+  return { votes, skippedWithoutVote, matchday: titleMatchday(sheets) };
 }
 
 export const fantacalcioVotesAdapter: VotesAdapter = {

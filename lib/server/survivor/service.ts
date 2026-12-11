@@ -29,6 +29,8 @@ import { inviteOf } from "@/lib/survivor/labels";
 import { skyLiveScores } from "@/lib/server/sky-live";
 import { skyTurns, withSkyScores } from "@/lib/survivor/sky";
 import { playerView } from "@/lib/survivor/views";
+import { isSuperAdmin } from "@/lib/server/platform-role";
+import { remembered } from "./screen-cache";
 import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, must } from "./store";
 
 const SEASON_LAST_MATCHDAY = 38;
@@ -347,12 +349,16 @@ export async function declareAliveWinners(actorId: string, tournamentId: string)
 
 // ---------- Giocatori ----------
 
+/** I tornei di prova li vede e li gioca solo il super admin. Se il ruolo non si legge, restano nascosti. */
+const seesTests = (userId: string) => isSuperAdmin(userId).catch(() => false);
+
 /**
  * «Entra nella competizione», con o senza il codice di chi ha invitato. Il regalo per chi ha
  * invitato si sblocca poi con «Ho pagato».
  */
 export async function enterTournament(userId: string, tournamentId: string, now = Date.now(), code: string | null = null) {
   const snapshot = await loadSnapshot(tournamentId);
+  if (snapshot.tournament.isTest && !(await seesTests(userId))) throw fail("Torneo non trovato.", 404);
   if (snapshot.tournament.status !== "open") throw fail("Le iscrizioni non sono aperte.");
   if (!beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: non si può più entrare.");
   const known = snapshot.players.find((player) => player.userId === userId);
@@ -480,8 +486,8 @@ export async function adminPick(actorId: string, tournamentId: string, pathId: s
 }
 
 /** La fotografia con i risultati in diretta: solo per le schermate, mai per i verdetti. */
-async function screenSnapshot(tournamentId: string, now: number) {
-  const snapshot = await loadSnapshot(tournamentId);
+async function screenSnapshot(tournamentId: string, now: number, since: number) {
+  const snapshot = await remembered(tournamentId, since, () => loadSnapshot(tournamentId));
   if (skyTurns(snapshot, now).length === 0) return snapshot;
   return withSkyScores(snapshot, await skyLiveScores(snapshot.tournament.competition), now);
 }
@@ -503,8 +509,10 @@ async function readableCode(userId: string, current: string) {
 }
 
 /** Il torneo da mostrare ai giocatori: quello richiesto, o il vero più recente, o la prova. */
-export async function playerScreen(userId: string, wanted: string | null, now = Date.now(), game: Competition = "serie-a") {
-  const all = (await listTournamentRows()).filter((row) => row.status !== "draft");
+export async function playerScreen(userId: string, wanted: string | null, now = Date.now(), game: Competition = "serie-a", since = 0) {
+  const published = (await listTournamentRows()).filter((row) => row.status !== "draft");
+  const tests = published.some((row) => row.is_test) && await seesTests(userId);
+  const all = published.filter((row) => !row.is_test || tests);
   // Il torneo richiesto dice da sé il suo gioco.
   const asked = all.find((row) => row.id === wanted);
   const competition = asked ? competitionOf(asked.competition) : game;
@@ -513,7 +521,7 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     ?? rows.find((row) => !row.is_test && row.status === "open")
     ?? rows.find((row) => row.status === "open")
     ?? rows[0];
-  const view = pick ? playerView(await screenSnapshot(pick.id, now), userId, now) : null;
+  const view = pick ? playerView(await screenSnapshot(pick.id, now, since), userId, now) : null;
   // Se il codice non si crea il gioco si apre lo stesso, senza la scheda dell'invito.
   if (view?.inviteCode) {
     view.inviteCode = await readableCode(userId, view.inviteCode).catch(async (error: unknown) => {
@@ -531,10 +539,10 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
 }
 
 /** Il tabellone di un turno già chiuso, per la consultazione e l'aggiornamento in diretta. */
-export async function playerBoard(userId: string, tournamentId: string, turn: number | null, now = Date.now()) {
+export async function playerBoard(userId: string, tournamentId: string, turn: number | null, now = Date.now(), since = 0) {
   const row = (await listTournamentRows()).find((item) => item.id === tournamentId);
-  if (!row || row.status === "draft") throw fail("Torneo non trovato.", 404);
-  return boardView(await screenSnapshot(tournamentId, now), userId, now, turn);
+  if (!row || row.status === "draft" || (row.is_test && !(await seesTests(userId)))) throw fail("Torneo non trovato.", 404);
+  return boardView(await screenSnapshot(tournamentId, now, since), userId, now, turn);
 }
 
 // ---------- Strumenti admin ----------

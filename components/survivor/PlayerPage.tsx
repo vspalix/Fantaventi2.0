@@ -39,17 +39,6 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     return (
       <div className="stack">
         <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} />
-        <p className="small muted legal-links"><Link href={`${game.path}/regolamento`}>Regolamento {game.name}</Link></p>
-        <section className="card lega-rows">
-          <Link className="lega-row" href={`${game.path}/faq`}>
-            <span className="lega-ico" aria-hidden="true">?</span>
-            <span className="lega-text">
-              <strong>FAQ</strong>
-              <small>Pari merito, più vite, scelte degli altri…</small>
-            </span>
-            <span className="lega-go" aria-hidden="true">›</span>
-          </Link>
-        </section>
         {admin ? <ViewSwitch to="host" href={game.adminPath} /> : null}
       </div>
     );

@@ -6,6 +6,7 @@ import { RoundTitle, share, Skull, STANDING, TurnBar } from "@/components/surviv
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, RowState } from "@/lib/survivor/board";
+import { PAID_SLOTS, REFERRAL_SLOTS } from "@/lib/survivor/rules";
 import type { PlayerView } from "@/lib/survivor/views";
 
 // Le sezioni sotto la Home: Giornate, Statistiche e il campionato.
@@ -55,7 +56,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
   const board = wanted === current ? latest : older?.round?.turn === wanted ? older : null;
   const round = board?.round ?? null;
 
-  if (!latest.round) return <Entrants board={latest} />;
+  if (!latest.round) return <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>;
 
   const shown = (round?.entries ?? []).filter((entry) =>
     (state === "all" || entry.state === state)
@@ -123,24 +124,50 @@ function Rows({ entries, teams }: { entries: BoardEntry[]; teams: BoardTeam[] })
   );
 }
 
-/** Prima della prima chiusura: solo chi partecipa. */
-export function Entrants({ board }: { board: Board }) {
-  const [limit, setLimit] = useState(PAGE);
-  if (board.entrants.length === 0) return <p className="muted">Non c&apos;è ancora nessuno.</p>;
+const FOLD_PAGE = 20;
+/** Cinque vite al massimo: tre a pagamento e due in regalo. */
+const LIVES = [...PAID_SLOTS, ...REFERRAL_SLOTS].map((_, index, all) => all.length - index);
+
+function EntrantRows({ entrants }: { entrants: Board["entrants"] }) {
   return (
-    <section className="card stack">
-      <h2>Chi partecipa</h2>
-      <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>
-      <ul className="sv-rows">
-        {board.entrants.slice(0, limit).map((item, index) => (
-          <li key={index} data-mine={item.mine}>
-            <span className="sv-who"><strong>{item.name}{item.mine ? " (tu)" : ""}</strong></span>
-            <span className="sv-what"><small>{item.paths === 1 ? "1 percorso" : `${item.paths} percorsi`}</small></span>
-          </li>
-        ))}
-      </ul>
-      {board.entrants.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({board.entrants.length - limit})</button> : null}
-    </section>
+    <ul className="sv-rows">
+      {entrants.map((item, index) => (
+        <li key={index} data-mine={item.mine}>
+          <span className="sv-who"><strong>{item.name}{item.mine ? " (tu)" : ""}</strong></span>
+          <span className="sv-what"><small>{item.paths === 0 ? "eliminato" : item.paths === 1 ? "1 percorso" : `${item.paths} percorsi`}</small></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** In Home: quanti giocatori hanno 5, 4… 1 percorsi vivi; l'elenco dei nomi si apre al tocco. */
+export function Participants({ board }: { board: Board }) {
+  const [limit, setLimit] = useState(FOLD_PAGE);
+  const { entrants } = board;
+  return (
+    <details className="card sv-rules sv-people">
+      <summary>
+        Chi partecipa · {entrants.length}
+        <span className="sv-lives-count">
+          {LIVES.map((lives) => {
+            const people = entrants.filter((item) => item.paths === lives).length;
+            return (
+              <span key={lives} data-empty={people === 0}>
+                <small>{lives === 1 ? "1 percorso" : `${lives} percorsi`}</small>
+                <b>{people}</b>
+                <small>{people === 1 ? "giocatore" : "giocatori"}</small>
+              </span>
+            );
+          })}
+        </span>
+      </summary>
+      <div className="stack">
+        {board.round ? null : <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>}
+        <EntrantRows entrants={entrants.slice(0, limit)} />
+        {entrants.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({entrants.length - limit})</button> : null}
+      </div>
+    </details>
   );
 }
 

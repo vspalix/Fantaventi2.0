@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { Countdown } from "@/components/survivor/Countdown";
+import { GameInfo } from "@/components/survivor/GameInfo";
 import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
-import { Entrants, fetchBoard, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
+import { fetchBoard, Participants, SurvivorSerieA, SurvivorStats, SurvivorTurns } from "@/components/survivor/SurvivorSections";
 import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
@@ -82,11 +83,14 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
 
   if (!view) {
     return (
+      <div className="stack">
       <section className="card stack survivor-hero">
         <CompetitionLogo competition={competition} className="game-logo" />
         <h1>{game.name}</h1>
         <p>Nessun torneo aperto in questo momento. Torna presto.</p>
       </section>
+      <GameInfo competition={competition} />
+      </div>
     );
   }
   const { tournament, turn } = view;
@@ -418,20 +422,10 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       ) : null}
 
       {latest.round && (latest.round.live || tournament.finished) ? <TurnPicks round={latest.round} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} /> : null}
-      {!latest.round && latest.entrants.length > 0 ? <Entrants board={latest} /> : null}
+      {latest.entrants.length > 0 ? <Participants board={latest} /> : null}
       {latest.round && !latest.round.live && !tournament.finished ? <p className="muted">Le scelte degli altri compaiono alla chiusura. I turni passati sono in «Giornate».</p> : null}
 
-      <details className="card sv-rules">
-        <summary>Regole</summary>
-        <ul>
-          <li>Passa solo chi vince. Pareggio o sconfitta eliminano.</li>
-          <li>Le scelte si chiudono alla prima partita del turno. Chi non sceglie è eliminato.</li>
-          <li>Nello stesso percorso una squadra non si riusa, finché non le hai usate tutte.</li>
-          <li>Partita rinviata dopo la chiusura: passi, ma la squadra risulta usata.</li>
-          <li>Rientro: libero se esci nei turni 1-4, una sola volta per percorso nei turni 5-7, poi mai. Va fatto prima della chiusura successiva.</li>
-          <li>Il rientro si paga con «Rientra in gioco» e parte quando l&apos;organizzatore conferma il pagamento.</li>
-        </ul>
-      </details>
+      <GameInfo competition={competition} />
       </>}
     </div>
   );

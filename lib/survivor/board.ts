@@ -63,7 +63,7 @@ export type Board = {
   favourites: BoardFavourite[];
   /** Tra i percorsi ancora in gioco, quanti hanno già usato ogni squadra (solo turni chiusi). */
   usage: { paths: number; teams: { id: string; name: string; short: string; used: number }[] };
-  /** Finché non c'è un turno chiuso: solo chi partecipa. */
+  /** Chi partecipa, con quanti percorsi ha ancora vivi (0 = eliminato). */
   entrants: { name: string; mine: boolean; paths: number }[];
 };
 
@@ -265,10 +265,11 @@ export function boardView(snapshot: Snapshot, userId: string | null, now: number
   const standing = counted.filter((path) => path.status === "alive" && !fallen.has(path.id));
   const alive = standing.length;
 
-  const entrants = shown.length > 0 ? [] : snapshot.players.flatMap((player) => {
-    const paths = counted.filter((path) => path.playerId === player.id).length;
-    return paths > 0 ? [{ name: player.name, mine: userId !== null && player.userId === userId, paths }] : [];
-  }).sort((left, right) => left.name.localeCompare(right.name, "it"));
+  const entrants = snapshot.players.flatMap((player) => {
+    if (!counted.some((path) => path.playerId === player.id)) return [];
+    const paths = standing.filter((path) => path.playerId === player.id).length;
+    return [{ name: player.name, mine: userId !== null && player.userId === userId, paths }];
+  }).sort((left, right) => Number(right.mine) - Number(left.mine) || right.paths - left.paths || left.name.localeCompare(right.name, "it"));
 
   return {
     alive,

@@ -9,7 +9,7 @@ export function isReferralSlot(slot: number) {
   return (REFERRAL_SLOTS as readonly number[]).includes(slot);
 }
 /** Fino a questo turno di eliminazione il rebuy è illimitato. */
-export const FREE_REBUY_UNTIL = 4;
+export const FREE_REBUY_UNTIL = 5;
 /** Dopo i turni liberi, un solo rebuy per percorso fino a questo turno compreso. Poi mai più. */
 export const LAST_REBUY_TURN = 7;
 

@@ -85,9 +85,10 @@ export function runSurvivorChecks() {
   for (const turn of [1, 2, 3, 4]) {
     same(`Rebuy al turno ${turn}: libero anche dopo altri`, rebuyProblem({ ...rebuy, eliminatedTurn: turn, pastRebuys: [1, 2, 3].filter((past) => past < turn) }), null);
   }
-  same("Turno 5 dopo quattro rebuy liberi: si può", rebuyProblem({ ...rebuy, eliminatedTurn: 5, pastRebuys: [1, 2, 3, 4] }), null);
+  same("Turno 5 dopo quattro rebuy: ancora liberi", rebuyProblem({ ...rebuy, eliminatedTurn: 5, pastRebuys: [1, 2, 3, 4] }), null);
+  same("Turno 6, primo rebuy dopo i liberi: si può", rebuyProblem({ ...rebuy, eliminatedTurn: 6, pastRebuys: [1, 2, 3, 4, 5] }), null);
   same("Turno 7, primo rebuy dopo i liberi: si può", rebuyProblem({ ...rebuy, eliminatedTurn: 7 }), null);
-  same("Secondo rebuy tra 5 e 7: no", rebuyProblem({ ...rebuy, eliminatedTurn: 7, pastRebuys: [5] }) !== null, true);
+  same("Secondo rebuy tra 6 e 7: no", rebuyProblem({ ...rebuy, eliminatedTurn: 7, pastRebuys: [6] }) !== null, true);
   same("Turno 8: mai più", rebuyProblem({ ...rebuy, eliminatedTurn: 8 }) !== null, true);
   same("Rebuy dopo la chiusura successiva: no", rebuyProblem({ ...rebuy, eliminatedTurn: 2, now: 100 }) !== null, true);
   same("Rebuy di un percorso vivo: no", rebuyProblem({ ...rebuy, eliminatedTurn: null, pathAlive: true }) !== null, true);
@@ -206,6 +207,7 @@ export function runSurvivorChecks() {
   same("In diretta: il parziale è segnato in corso", matchViews(live, live.turns[0].matches).map((item) => [item.homeGoals, item.awayGoals, item.live]), [[0, 2, false], [1, 0, true], [1, 1, true]]);
   same("Il parziale non tocca i risultati ufficiali", live.turns[0].matches.every((item) => !item.finished && item.homeGoals === null), true);
   same("Squadre usate: solo tra i percorsi accesi", [board.usage.paths, board.usage.teams.filter((team) => team.used > 0).map((team) => `${team.id} ${team.used}`)], [3, ["lazio 1", "milan 1", "roma 1"]]);
+  same("Chi partecipa: percorsi vivi per persona, io per primo, caduti in fondo", board.entrants.map((item) => `${item.name} ${item.paths}`), ["bruno 1", "carla 1", "dario 1", "anna 0"]);
   same("Torneo di prova: Sky non c'entra", skyTurns({ ...snapshot, tournament: { ...snapshot.tournament, isTest: true } }, 200).length, 0);
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);

@@ -3487,7 +3487,17 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-rows li[data-state="out"] .sv-what small { color: var(--danger); }
 .sv-rows li[data-state="passed"] .sv-what small { color: var(--ok); }
 .sv-rules summary { cursor: pointer; text-transform: uppercase; letter-spacing: var(--title-tracking); }
-.sv-rules ul { margin: 12px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.6; }
+.sv-rules > ul { margin: 12px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.6; }
+.sv-lives-count { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 14px; text-transform: none; letter-spacing: normal; }
+.sv-lives-count > span { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 12px; text-align: center; }
+.sv-lives-count small { color: var(--muted); font-size: 0.68rem; line-height: 1.2; }
+.sv-lives-count b { color: var(--accent); font-size: var(--fs-xl, 1.4rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sv-lives-count > span[data-empty="true"] { opacity: 0.45; }
+.sv-people > .stack { margin-top: 12px; }
+/* Regolamento e FAQ aperti dentro la Home: una colonna sola anche sul computer. */
+.sv-doc { margin-top: 12px; }
+.sv-doc .rg { grid-template-columns: minmax(0, 1fr); }
+.sv-doc .rg-side { position: static; }
 .sv-hero-test { border-color: var(--accent); }
 .sv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .sv-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }

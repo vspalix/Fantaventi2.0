@@ -11,6 +11,7 @@ import { createBrowserSupabase, hasPublicSupabaseEnv } from "@/lib/supabase/brow
 import { hubTabOf, isHubTab, LEAGUE_TAB_EVENT, type HubTab } from "@/lib/hub-tabs";
 import { LEAGUE_FOCUS_EVENT, rememberLeague } from "@/lib/league-focus";
 import { leagueTabWanted } from "@/lib/screen-notes";
+import { markTelegramJoined } from "@/lib/telegram-client";
 
 export type HeaderSeason = { id: string; label: string };
 export type HeaderSquad = { id: string; teamName: string; leagueName: string };
@@ -60,6 +61,12 @@ export function SiteHeader({
   const leagueHref = (tab: string) => current ? `/leghe/${current.id}?tab=${tab}` : `/leghe?serve=${tab}`;
 
   const closeMenus = useCallback(() => setOpen(null), []);
+
+  function joinTelegram() {
+    markTelegramJoined(() => router.refresh());
+    // Il menu si chiude un attimo dopo, così il tocco fa in tempo ad aprire Telegram.
+    window.setTimeout(closeMenus, 300);
+  }
 
   function openLeague(tab: HubTab, event?: { preventDefault: () => void }) {
     setOpen(null);
@@ -267,7 +274,7 @@ export function SiteHeader({
           <Link href="/faq" onClick={closeMenus}>FAQ</Link>
           <Link href="/account" onClick={closeMenus}>Account</Link>
           <Link href="/giochi" onClick={closeMenus}>Scegli il gioco</Link>
-          {telegramUrl ? <a href={telegramUrl} target="_blank" rel="noopener noreferrer" onClick={closeMenus}>Gruppo Telegram</a> : null}
+          {telegramUrl ? <a href={telegramUrl} target="_blank" rel="noopener noreferrer" onClick={joinTelegram}>Gruppo Telegram</a> : null}
           {seasons.length > 1 ? (
             <label>
               Stagione

@@ -2,7 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
-import { cleanBank, cleanPayLink, cleanTelegramLink, gameOfPath, parseHidden, visibleGames } from "../lib/games";
+import { cleanBank, cleanPayLink, cleanTelegramLink, gameOfPath, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews } from "../lib/survivor/board";
 import type { Snapshot } from "../lib/survivor/engine";
@@ -160,6 +160,7 @@ export function runSurvivorChecks() {
   same("Coordinate: righe pulite", cleanBank("  Mario Rossi \r\n\n IT60 X054 2811 1010 0000 0123 456  \n"), "Mario Rossi\nIT60 X054 2811 1010 0000 0123 456");
   same("Coordinate non testo", cleanBank(null), "");
   same("Gruppo Telegram: link valido, anche senza https", [cleanTelegramLink(" https://t.me/+AbC123 "), cleanTelegramLink("t.me/fantaventi")], ["https://t.me/+AbC123", "https://t.me/fantaventi"]);
+  same("Gruppo Telegram: dopo il tocco non si vede, con un gruppo nuovo sì", [telegramToShow("https://t.me/a", { telegram_group_joined: "https://t.me/a" }), telegramToShow("https://t.me/b", { telegram_group_joined: "https://t.me/a" }), telegramToShow("https://t.me/a", undefined)], ["", "https://t.me/b", "https://t.me/a"]);
   same("Gruppo Telegram: altri indirizzi rifiutati", ["https://example.com/gruppo", "https://t.me", "http://t.me/x", "https://t.me.example.com/x", "", null].map(cleanTelegramLink), Array(6).fill(""));
 
   // Diretta da Sky: solo per le schermate.

@@ -72,7 +72,7 @@ function TelegramForm({ link, pending, save }: { link: string; pending: boolean;
         <span>Link d&apos;invito del gruppo</span>
         <input type="url" inputMode="url" autoComplete="off" value={text} placeholder="https://t.me/+..." onChange={(event) => setText(event.target.value)} />
       </label>
-      <small className="muted">Con il link, gli iscritti vedono il tasto «Entra nel gruppo Telegram». Lasciandolo vuoto il tasto sparisce.</small>
+      <small className="muted">Con il link, gli iscritti vedono il tasto Telegram finché non lo toccano. Lasciandolo vuoto sparisce per tutti.</small>
       {text.trim() !== link ? (
         <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ telegramUrl: text }, "Gruppo Telegram salvato.")}>Salva il link</button>
       ) : null}

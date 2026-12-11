@@ -23,7 +23,7 @@ import { INVITE_COOKIE, joinHref, normalizeInviteCode } from "@/lib/invite";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { listLeaguesForUser } from "@/lib/server/leagues";
 import { mustResetPassword } from "@/lib/server/account-password";
-import { gameOfPath, visibleGames, GAME_HOMES } from "@/lib/games";
+import { gameOfPath, telegramToShow, visibleGames, GAME_HOMES } from "@/lib/games";
 import { readMaintenanceBanner } from "@/lib/server/maintenance";
 import { readHiddenGames, readTelegramGroup } from "@/lib/server/platform-settings";
 import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
@@ -111,6 +111,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   ]);
   const { platformAdmin, canSwitch } = access;
   const shownGames = visibleGames(hiddenGames, platformAdmin);
+  const telegramLink = telegramToShow(telegram, user?.app_metadata);
   // Un gioco nascosto agli utenti non si apre nemmeno da un vecchio link: chi gestisce la piattaforma lo vede sempre.
   const wantedGame = gameOfPath(path);
   if (user && service && wantedGame && !shownGames.includes(wantedGame)) redirect(shownGames.length === 1 ? GAME_HOMES[shownGames[0]] : "/giochi");
@@ -179,7 +180,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             activeLeagueId={activeLeagueId}
             canSwitch={canSwitch}
             canChooseGame={shownGames.length > 1}
-            telegramUrl={telegram}
+            telegramUrl={telegramLink}
           />
         </Suspense>
         {maintenance.enabled ? <MaintenanceBanner message={maintenance.message} admin={platformAdmin} /> : null}
@@ -189,7 +190,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               {authDown ? SESSION_UNAVAILABLE : "Qualche informazione non si è caricata. Ricarica la pagina tra poco."}
             </p>
           ) : null}
-          <TelegramGroupCard url={telegram} onlyHomes />
+          <TelegramGroupCard url={telegramLink} onlyHomes />
           <SwitchStage>{children}</SwitchStage>
         </main>
         {user ? <AnnounceModal key={user.id} items={unseenAnnouncements(announcements, user.app_metadata)} /> : null}

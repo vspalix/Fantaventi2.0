@@ -58,6 +58,14 @@ export function cleanBank(value: unknown): string {
 
 export type PayInfo = { paypalUrl: string; bank: string };
 
+/** Sull'account (app_metadata, lo scrive solo il server): il gruppo in cui si è già toccato «Entra». */
+export const TELEGRAM_JOINED_KEY = "telegram_group_joined";
+
+/** Il link da mostrare a quella persona: nessuno se ha già toccato quello. Con un gruppo nuovo ricompare. */
+export function telegramToShow(link: string, metadata: Record<string, unknown> | null | undefined): string {
+  return link && metadata?.[TELEGRAM_JOINED_KEY] === link ? "" : link;
+}
+
 /** Link d'invito al gruppo Telegram: solo t.me, anche scritto senza https://. Vuoto o non valido = nessun tasto. */
 export function cleanTelegramLink(value: unknown): string {
   if (typeof value !== "string") return "";

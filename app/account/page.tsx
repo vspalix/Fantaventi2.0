@@ -6,6 +6,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { TelegramGroupCard } from "@/components/TelegramGroupCard";
 import { NotificationToggle } from "@/components/notifications/NotificationToggle";
 import { ViewSwitch } from "@/components/ViewSwitch";
+import { telegramToShow } from "@/lib/games";
 import { reportError } from "@/lib/server/error-report";
 import { readTelegramGroup } from "@/lib/server/platform-settings";
 import { getSessionUser } from "@/lib/server/session";
@@ -60,7 +61,7 @@ export default async function AccountPage() {
         </div>
       </article>
       {canSwitch ? <ViewSwitch to="host" className="view-switch-wide" /> : null}
-      <TelegramGroupCard url={telegram} />
+      <TelegramGroupCard url={telegramToShow(telegram, user.app_metadata)} />
       <PublicName current={username} />
       <ChangePassword />
       <NotificationToggle />

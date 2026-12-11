@@ -112,14 +112,17 @@ function PathSteps({ tournamentId, pathId }: { tournamentId: string; pathId: str
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let gone = false;
-    fetch(`/api/survivor?torneo=${encodeURIComponent(tournamentId)}&percorso=${encodeURIComponent(pathId)}`)
+    const load = (first: boolean) => fetch(`/api/survivor?torneo=${encodeURIComponent(tournamentId)}&percorso=${encodeURIComponent(pathId)}`)
       .then(async (response) => {
         const data = await response.json() as { history?: PathHistory };
         if (!response.ok || !data.history) throw new Error("no");
-        if (!gone) setHistory(data.history);
+        if (!gone) { setHistory(data.history); setFailed(false); }
       })
-      .catch(() => { if (!gone) setFailed(true); });
-    return () => { gone = true; };
+      .catch(() => { if (first && !gone) setFailed(true); });
+    void load(true);
+    // Con il turno in corso il cammino si rilegge ogni 30 secondi, come il resto della scheda.
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(false); }, 30000);
+    return () => { gone = true; window.clearInterval(timer); };
   }, [tournamentId, pathId]);
   if (failed) return <p className="muted">Non riesco a leggere il percorso.</p>;
   if (!history) return <p className="muted">Leggo il percorso…</p>;
@@ -128,10 +131,11 @@ function PathSteps({ tournamentId, pathId }: { tournamentId: string; pathId: str
     <ol className="sv-path">
       {history.steps.map((step) => (
         <li key={step.turn} data-state={step.state}>
-          <small>Turno {step.turn}{step.matchday ? ` · G${step.matchday}` : ""}</small>
+          <small>Turno {step.turn}{step.matchday ? ` · G${step.matchday}` : ""}{step.state === "waiting" ? " · in corso" : ""}</small>
           <span className="sv-what">
             {step.clubId ? <><SurvivorBadge teamName={step.name} size={18} /><b>{step.short}</b></> : <b>nessuna</b>}
-            {step.state === "out" ? <Skull className="sv-skull" /> : step.state === "passed" || step.standing === "ahead" ? <Heart className="sv-heart" /> : null}
+            {step.standing ? <small>{STANDING[step.standing]}</small> : null}
+            {step.state === "out" || step.standing === "level" || step.standing === "behind" ? <Skull className="sv-skull" /> : step.state === "passed" || step.standing === "ahead" ? <Heart className="sv-heart" /> : null}
           </span>
         </li>
       ))}

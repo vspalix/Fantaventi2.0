@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { resolveVotesAdapter, sourcePayloadHash } from "@/lib/adapters";
 import type { AdapterSource } from "@/lib/adapters";
+import { excelWeekIssue } from "@/lib/excel-week";
 import { assertSeasonAccess } from "@/lib/server/season-access";
 import { refreshProvisionalScores, schemaHint, scoreOfficialGameweek } from "@/lib/server/live-score";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -36,6 +37,24 @@ export async function importVotes(
   if (feed.votes.length === 0) {
     throw httpError("Il provider non ha restituito voti da scrivere.", 400);
   }
+  const { data: season, error: seasonError } = await admin
+    .from("seasons")
+    .select("competition_id, code")
+    .eq("id", gameweek.season_id)
+    .maybeSingle();
+  if (seasonError) throw new Error(seasonError.message);
+  if (!season?.competition_id) throw httpError("La stagione della giornata non ha una competizione.", 409);
+
+  // Prima di toccare qualunque voto: il file di un'altra giornata non entra.
+  if (adapter.id === "fantacalcio-xlsx-votes") {
+    const issue = excelWeekIssue({
+      titleMatchday: feed.matchday ?? null,
+      fileName: input.source.fileName ?? "",
+      matchday: Number(gameweek.number),
+      seasonCode: String(season.code ?? ""),
+    });
+    if (issue) throw httpError(issue, 409);
+  }
   const payloadHash = sourcePayloadHash(input.source, feed);
   const { data: duplicate, error: duplicateError } = await admin
     .from("vote_imports")
@@ -54,14 +73,6 @@ export async function importVotes(
     const { error: clearError } = await admin.from("vote_imports").delete().eq("id", duplicate.id);
     if (clearError) throw new Error(schemaHint(clearError.message));
   }
-
-  const { data: season, error: seasonError } = await admin
-    .from("seasons")
-    .select("competition_id")
-    .eq("id", gameweek.season_id)
-    .maybeSingle();
-  if (seasonError) throw new Error(seasonError.message);
-  if (!season?.competition_id) throw httpError("La stagione della giornata non ha una competizione.", 409);
 
   const codes = feed.votes.map((row) => row.externalRef);
   const { data: players, error: playerError } = await admin

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { candidatesFor } from "@/lib/survivor/labels";
 import { COMPETITIONS } from "@/lib/survivor/competition";
 import { pushToast } from "@/lib/toast";
 import type { AdminView } from "@/lib/survivor/views";
@@ -168,6 +169,8 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
   const [open, setOpen] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
   const active = FILTERS.find((item) => item.id === filter)!;
+  // L'elenco serve solo al giocatore aperto.
+  const candidates = open ? candidatesFor(view.invitable, open) : [];
   const shown = view.players.filter((player) =>
     active.match(player) && (!needle || `${player.name} ${player.email ?? ""}`.toLowerCase().includes(needle)));
   const names = new Map(view.clubs.map((club) => [club.id, club.name]));
@@ -244,16 +247,16 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                           Togli il nome
                         </button>
                       </>
-                    ) : path.referral && player.candidates.length > 0 ? (
+                    ) : path.referral && candidates.length > 0 ? (
                       <label>
                         Grazie a chi si è iscritto?
                         <select
                           value=""
                           disabled={busy}
-                          onChange={(event) => event.target.value && void act({ action: "linkReferral", pathId: path.id, inviteeUserId: event.target.value }, "Nome salvato", `«${path.label}» di ${player.name} è arrivato grazie a ${player.candidates.find((item) => item.userId === event.target.value)?.name}?`)}
+                          onChange={(event) => event.target.value && void act({ action: "linkReferral", pathId: path.id, inviteeUserId: event.target.value }, "Nome salvato", `«${path.label}» di ${player.name} è arrivato grazie a ${candidates.find((item) => item.userId === event.target.value)?.name}?`)}
                         >
                           <option value="">Non indicato</option>
-                          {player.candidates.map((item) => <option key={item.userId} value={item.userId}>{item.name}</option>)}
+                          {candidates.map((item) => <option key={item.userId} value={item.userId}>{item.name}</option>)}
                         </select>
                       </label>
                     ) : null}

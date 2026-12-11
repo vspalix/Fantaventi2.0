@@ -15,3 +15,8 @@ export function inviteOf(path: Pick<Path, "playerId" | "slot" | "createdAt">, in
   if (!isReferralSlot(path.slot) || path.createdAt === undefined) return null;
   return invites.find((invite) => invite.inviterPlayerId === path.playerId && invite.qualifiedAt === path.createdAt) ?? null;
 }
+
+/** Chi si può indicare a mano per un giocatore: non sé stesso e non chi è stato invitato da altri. */
+export function candidatesFor<T extends { playerId: string; inviterPlayerId: string | null }>(invitable: readonly T[], playerId: string) {
+  return invitable.filter((other) => other.playerId !== playerId && (other.inviterPlayerId === null || other.inviterPlayerId === playerId));
+}

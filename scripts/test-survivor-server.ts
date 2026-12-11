@@ -318,6 +318,27 @@ async function main() {
   await refused("Anche dal turno 2 «Ho pagato» è rifiutato", () => service.claimPayment("anna", linkId, annaPath, NOW + 8 * DAY));
   check("Il giocatore lo vede come fuori", (await service.playerScreen("anna", linkId, NOW + 8 * DAY)).view?.paths[0].missed, true);
 
+  // La copia per le schermate: letta una volta, buttata a ogni salvataggio.
+  const readsOf = async (run: () => Promise<unknown>) => {
+    const before = fake.calls.length;
+    await run();
+    return fake.calls.slice(before).filter((call) => call.table === "survivor_picks").length;
+  };
+  const look = (since = 0) => () => service.playerBoard("carla", linkId, null, NOW, since);
+  await look()();
+  check("Il secondo che guarda non rilegge il torneo", await readsOf(look()), 0);
+  check("Chi ha appena salvato rilegge", (await readsOf(look(Date.now() + 1000))) > 0, true);
+  await service.setPaid("admin", linkId, (await of("carla"))[0].id, true, NOW);
+  check("Dopo un salvataggio si rilegge", (await readsOf(look())) > 0, true);
+
+  const { candidatesFor } = await import("../lib/survivor/labels");
+  const people = [
+    { playerId: "p1", userId: "u1", inviterPlayerId: null },
+    { playerId: "p2", userId: "u2", inviterPlayerId: "p1" },
+    { playerId: "p3", userId: "u3", inviterPlayerId: "p2" },
+  ];
+  check("«Grazie a chi»: mai sé stesso né chi è stato invitato da altri", candidatesFor(people, "p1").map((item) => item.userId), ["u2"]);
+
   // Sito pubblicato ma file del database non ancora eseguito.
   delete fake.tables.survivor_tournaments;
   const notReady = await service.playerScreen("anna", null, NOW).then(() => "nessun errore", (error: Error) => error.message);

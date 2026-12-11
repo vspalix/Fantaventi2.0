@@ -1,6 +1,7 @@
 import { reportError } from "@/lib/server/error-report";
 import { rememberDatabaseMessage } from "@/lib/server/error-text";
 import { throughReadMemo } from "@/lib/server/read-memo";
+import { forgetScreens } from "@/lib/server/survivor/screen-cache";
 
 // Ogni chiamata a Supabase passa di qui: così un guasto si vede anche dove il codice lo ignora.
 
@@ -55,5 +56,17 @@ export function reportingFetch(client: "server" | "session") {
   };
   // Solo il client del server: gli accessi non si ricordano mai.
   if (client !== "server") return deliver;
-  return (input: RequestInfo | URL, init?: RequestInit) => throughReadMemo(input, init, () => deliver(input, init));
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const send = () => throughReadMemo(input, init, () => deliver(input, init));
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const url = input instanceof Request ? input.url : String(input);
+    if (method === "GET" || method === "HEAD" || !/\/rest\/v1\/(survivor_|premier_|real_matches|gameweeks)/.test(url)) return send();
+    // Prima e dopo: una lettura partita durante il salvataggio avrebbe il dato vecchio.
+    forgetScreens();
+    try {
+      return await send();
+    } finally {
+      forgetScreens();
+    }
+  };
 }

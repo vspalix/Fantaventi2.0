@@ -65,8 +65,15 @@ Una squadra di ${league} a turno: se vince vai avanti, altrimenti sei fuori. L'u
 ## 8. Chi vince
 
 - Vince l'ultimo giocatore rimasto in gioco, quando nessun altro può più rientrare.
-- Se i percorsi rimasti cadono tutti nello stesso turno, il montepremi si divide in parti uguali per percorso.
-- Se il campionato finisce con più giocatori in gioco, l'organizzatore li dichiara vincitori alla pari.
+- Se resta un solo giocatore ma qualcun altro può ancora rientrare, si aspetta la chiusura del turno successivo.
+
+### Montepremi diviso
+
+- Se gli ultimi percorsi rimasti cadono tutti nello stesso turno, e nessuno rientra, il montepremi si divide.
+- Si divide in parti uguali **per percorso**, non per persona: chi ne ha di più prende più parti.
+- Se il campionato finisce con più giocatori in gioco, l'organizzatore li dichiara vincitori alla pari e vale la stessa divisione tra i percorsi ancora in gioco.
+
+Esempio: cadono insieme gli ultimi 3 percorsi, 2 di Marco e 1 di Luca. Marco prende due terzi del montepremi, Luca un terzo.
 
 ## 9. Quota e montepremi
 

@@ -50,7 +50,7 @@ export function runScreenNoteChecks() {
   check("Chi c'è dall'inizio non ha note", entryNote({ entryMatchday: null, entryPoints: 0, skipped: 0 }) === null);
   check("Senza la giornata restano i punti", entryNote({ entryMatchday: null, entryPoints: 60, skipped: 1 }) === "Entrato in media con 60 punti");
 
-  const choice = read("app/globals.css").split("\n").find((line) => line.startsWith(".player.player-choice {")) ?? "";
+  const choice = read("app/styles/10-rosa.css").split("\n").find((line) => line.startsWith(".player.player-choice {")) ?? "";
   check("Le schede dei calciatori hanno il bordo dell'app, non quello del browser", /border:\s*1px solid var\(--line\)/.test(choice), choice.trim());
   const standings = read("components/leagues/HubClassifica.tsx");
   check("La classifica non scrive una giornata fissa", !standings.includes("In attesa della giornata 1\""));

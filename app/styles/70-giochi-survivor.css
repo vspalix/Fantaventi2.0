@@ -1,0 +1,192 @@
+/* Accessibilità. Sui telefoni i campi hanno testo di almeno 16 px: così l'iPhone non ingrandisce
+   la pagina quando si scrive, e lo zoom con due dita può restare libero. */
+@media (pointer: coarse), (max-width: 720px) {
+  :root input, :root select, :root textarea, :root .module-pick select, :root .sa-root textarea.adm-source { font-size: 16px; }
+}
+/* Pulsanti piccoli a vedersi, con una zona da toccare più grande. */
+.info-button, .sa-root a.db-league { position: relative; }
+.info-button::after { content: ""; position: absolute; inset: -11px -10px; }
+.rosa-head .info-button::after { inset: 0; }
+.club-tile .togli::after { content: ""; position: absolute; inset: -7px -6px; }
+.sa-root a.db-league { padding-block: 8px; margin-block: -8px; }
+.league-current { display: block; line-height: 44px; }
+.sa-brand { min-height: 44px; }
+/* Il pulsante per scegliere un file ha l'aspetto dell'app. */
+input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* Scelta del gioco e Survivor */
+.games { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.game-tile { display: grid; justify-items: center; gap: 10px; padding: 28px 18px; text-align: center; color: var(--text); }
+.game-tile:hover { border-color: var(--accent); }
+.game-tile strong { font-size: var(--fs-lg); letter-spacing: var(--title-tracking); text-transform: uppercase; }
+.game-tile small { color: var(--muted); font-size: var(--fs-sm); max-width: 32ch; line-height: 1.45; text-wrap: balance; }
+.game-slogan { color: var(--accent); font-style: normal; font-weight: 600; font-size: var(--fs-md, 1.05rem); letter-spacing: 0.06em; text-transform: uppercase; text-wrap: balance; }
+.game-logo { width: 96px; height: 96px; border-radius: 50%; color: var(--accent); }
+.survivor-hero { justify-items: center; text-align: center; }
+.survivor-hero .primary, .survivor-hero .ghost { display: inline-flex; align-items: center; justify-content: center; width: min(320px, 100%); }
+.sv { min-width: 0; padding-bottom: 8px; }
+.sv-back { justify-self: start; padding: 0; }
+.sv h2 { margin: 0; }
+.sv p { margin: 0; }
+.sv-big { width: 100%; min-height: 54px; font-size: 16px; }
+.sv-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 14px 16px; }
+.sv-head h1 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; text-wrap: balance; overflow-wrap: break-word; }
+.sv-mark { width: 40px; height: 40px; color: var(--accent); }
+img.league-logo { border-radius: 0; object-fit: contain; }
+/* Il montepremi sta sotto, centrato e in grande: di fianco schiacciava il nome del torneo. */
+.sv-prize { grid-column: 1 / -1; display: grid; justify-items: center; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); text-align: center; }
+.sv-prize small { color: var(--muted); letter-spacing: var(--title-tracking); text-transform: uppercase; font-size: var(--fs-xs); }
+.sv-prize strong { max-width: 100%; color: var(--accent); font-size: clamp(34px, 12vw, 48px); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 45%, transparent); white-space: pre-line; overflow-wrap: break-word; text-wrap: balance; }
+.sv-prize[data-long="true"] strong { font-size: 22px; line-height: 1.25; }
+.sv-winner { text-align: center; border-color: var(--accent); }
+.sv-winner strong { color: var(--accent); font-size: 20px; }
+.sv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sv-chips .chip { min-height: 36px; display: inline-flex; align-items: center; color: var(--text); border: 1px solid var(--line); }
+.sv-chips .chip[data-active="true"] { color: var(--accent-ink); }
+.sv-mine { display: grid; gap: 8px; }
+/* I percorsi stanno in una fila: sotto, i dettagli di quello toccato. */
+.sv-lives-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sv-lives-head h2 { font-size: var(--fs-sm); font-weight: 500; letter-spacing: var(--title-tracking); text-transform: uppercase; color: var(--muted); }
+.sv-lives-head span { font-size: var(--fs-md); }
+.sv-tabs { display: flex; justify-content: center; gap: 6px; }
+.sv-tablist { display: contents; }
+.sv-tabs button.sv-add { border-style: dashed; border-color: var(--accent); background: transparent; color: var(--accent); }
+.sv-add b { font-size: 30px; font-weight: 300; line-height: 1; }
+.sv-tabs .sv-add small { color: var(--accent); }
+.sv-tabs button.sv-adding { opacity: 1; animation: sv-adding 0.9s ease-in-out infinite alternate; }
+@keyframes sv-adding { from { opacity: 0.45; } to { opacity: 1; } }
+.sv-tabs button { flex: 1 1 0; max-width: 76px; display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 84px; padding: 10px 0 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.sv-tabs[data-count="1"] button, .sv-tabs[data-count="2"] button { max-width: 92px; }
+.sv-tabs button[aria-selected="true"] { border-color: var(--accent); background: var(--surface-solid); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent); }
+.sv-tabs button[data-out="true"] { opacity: 0.5; }
+.sv-heart { width: 16px; height: 16px; fill: var(--accent); stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; }
+.sv-tabs button[data-out="true"] .sv-heart { fill: none; stroke: var(--muted-dim); }
+.sv-tabs button[data-wait="true"] .sv-heart { fill: none; }
+.sv-tabs .sv-shield { width: 34px; height: 34px; }
+.sv-tabs small { color: var(--muted); font-size: var(--fs-xs); }
+.sv-tabs em { color: var(--muted); font-style: normal; font-size: var(--fs-sm); line-height: 34px; }
+/* Il conto alla rovescia: la cosa più urgente, subito sotto la testata. */
+.sv-count { display: grid; gap: 8px; padding: 12px 14px 10px; text-align: center; border-color: var(--accent); box-shadow: var(--glow); }
+.sv-count small { color: var(--accent); font-size: var(--fs-xs); letter-spacing: var(--title-tracking); text-transform: uppercase; }
+.sv-count strong { font-size: 17px; font-weight: 500; }
+.sv-count[data-state="closed"], .sv-count[data-state="manual"] { border-color: var(--line); box-shadow: none; }
+.sv-count[data-state="closed"] small, .sv-count[data-state="manual"] small { color: var(--muted); }
+.sv-count[data-state="urgent"] { border-color: var(--danger-line); }
+.sv-count[data-state="urgent"] small, .sv-count[data-state="urgent"] b { color: var(--danger); }
+.sv-count-grid { display: flex; justify-content: center; align-items: flex-start; gap: 4px; }
+.sv-count-grid div { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 52px; }
+.sv-count-grid b { font-size: 28px; font-weight: 500; line-height: 1; }
+.sv-count-grid span { color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.sv-count-grid i { position: absolute; left: -6px; top: 1px; color: var(--muted-dim); font-size: 22px; font-style: normal; line-height: 1; }
+.sv-chosen { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+.sv-chosen p { display: grid; gap: 2px; margin: 0; }
+.sv-chosen p span { color: var(--ok); font-size: var(--fs-sm); }
+.sv-chosen[data-out="true"] p span { color: var(--danger); }
+.sv-chosen b { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; overflow-wrap: anywhere; }
+.sv-chosen em { color: var(--muted); font-style: normal; }
+.sv-chosen > small { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.sv-alive { color: var(--ok); }
+.card p.sv-alive, .sv p.sv-alive { color: var(--ok); }
+.card p.sv-dead, .sv p.sv-dead, .sv-dead { color: var(--danger); }
+/* La scelta sta quasi tutta in uno schermo: una riga per partita. */
+.sv-pick { display: grid; gap: 6px; }
+/* Meno margine ai lati: i nomi lunghi delle squadre stanno su una parola sola. */
+.card:has(> .sv-pick) { padding-inline: 12px; }
+.sv-pick .cs-day { gap: 4px; }
+.sv-pick .cs-day ul { gap: 4px; }
+.sv-pick .cs-match { gap: 4px; padding: 3px; border-radius: 14px; background: var(--surface-2); }
+.sv-pick .cs-middle { min-width: 40px; }
+.sv-pick .cs-time { padding: 0; border: 0; background: transparent; font-size: var(--fs-sm); color: var(--muted); }
+.sv-pick button.cs-team { position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 4px; min-height: 44px; padding: 4px 5px; border-radius: 11px; border: 1px solid transparent; background: var(--surface); color: var(--text); text-align: left; }
+.sv-pick button.cs-team[data-side="away"] { flex-direction: row-reverse; text-align: right; }
+.sv-pick button.cs-team .team-badge { flex: none; width: 22px; height: 22px; }
+.sv-pick button.cs-team .sv-shield { width: 26px; height: 26px; }
+/* I nomi lunghi vanno a capo: tagliati, due squadre della stessa città sembrano uguali. */
+.sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: 13px; line-height: 1.15; overflow-wrap: break-word; }
+.sv-pick button.cs-team .team-badge + span { max-width: none; }
+/* «Usata» sta sotto il nome: di fianco gli toglieva posto e lo spezzava. */
+.sv-pick button.cs-team small { position: absolute; bottom: 1px; left: 35px; color: var(--muted); font-size: 9px; line-height: 1; text-transform: uppercase; }
+.sv-pick button.cs-team[data-side="away"] small { left: auto; right: 35px; }
+.sv-pick button.cs-team[data-blocked="true"] span { padding-bottom: 6px; }
+@media (max-width: 340px) {
+  .sv-pick button.cs-team .sv-shield { width: 20px; height: 20px; }
+  .sv-pick button.cs-team span { font-size: 11.5px; }
+  .sv-pick button.cs-team small { left: 29px; }
+  .sv-pick button.cs-team[data-side="away"] small { left: auto; right: 29px; }
+}
+.sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
+.sv-pick button.cs-team[data-blocked="true"] { opacity: 0.35; cursor: not-allowed; }
+.sv-confirm { justify-items: center; text-align: center; }
+.sv-confirm h2 { text-wrap: balance; }
+.sv-confirm .team-badge { width: 56px; height: 56px; }
+.sv-history { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.sv-history li { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: var(--fs-sm); }
+.sv-history li small { color: var(--muted); }
+.sv-history li[data-outcome="won"] { border-color: var(--ok-line); }
+.sv-history li[data-outcome="lost"] { border-color: var(--danger-line); }
+.sv-skull { width: 14px; height: 14px; flex: none; vertical-align: -2px; margin-right: 4px; }
+.sv-life { display: grid; gap: 8px; padding: 14px 16px; }
+.sv-life-numbers { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sv-life p { margin: 0; display: flex; align-items: baseline; gap: 6px; }
+.sv-life strong { font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.sv-life [data-kind="alive"] strong { color: var(--ok); }
+.sv-life [data-kind="out"] strong, .sv-life [data-kind="out"] .sv-skull { color: var(--danger); }
+.sv-life [data-kind="out"] .sv-skull { width: 20px; height: 20px; align-self: center; margin: 0; }
+.sv-life small { color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; }
+.sv-life-note { text-align: center; }
+.sv-split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--surface-deep); }
+.sv-split i { display: block; height: 100%; transition: width 0.8s; }
+.sv-split i[data-kind="alive"], .sv-split i[data-kind="passed"] { background: var(--ok); }
+.sv-split i[data-kind="waiting"] { background: var(--accent); }
+.sv-split i[data-kind="out"] { background: var(--danger); }
+.sv-life .sv-split { background: var(--danger-soft); }
+.sv-turn { gap: 10px; }
+.sv-turnbar { display: grid; gap: 6px; }
+.sv .sv-turnbar p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; color: var(--muted); font-size: var(--fs-sm); }
+.sv-turnbar b { color: var(--text); font-variant-numeric: tabular-nums; }
+.sv-turnbar [data-kind="passed"] b { color: var(--ok); }
+.sv-turnbar [data-kind="waiting"] b { color: var(--accent); }
+.sv-turnbar [data-kind="out"] b { color: var(--danger); }
+.sv .sv-turnbar p.sv-onair { color: var(--accent); }
+.sv-teams { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sv-teams button { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 5px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); text-align: left; }
+.sv-teams button > i { position: absolute; inset: 0 auto 0 0; z-index: -1; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.sv-teams button[data-outcome="won"] > i { background: color-mix(in srgb, var(--ok) 18%, transparent); }
+.sv-teams button[data-outcome="lost"] { border-color: var(--danger-line); }
+.sv-teams button[data-outcome="lost"] > i { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.sv-teams span { display: grid; min-width: 0; }
+.sv-teams strong, .sv-teams span small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-teams small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.sv-teams button[data-outcome="won"] span small { color: var(--ok); }
+.sv-teams button[data-outcome="lost"] span small, .sv-teams button[data-standing="behind"] span small { color: var(--danger); }
+.sv-teams button[data-standing="ahead"] span small { color: var(--ok); }
+.sv-teams b { display: grid; justify-items: end; font-size: 18px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.sv-board-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sv-board-title h2 { margin: 0; }
+.sv-live { padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.cs-middle small[data-live] { color: var(--accent); }
+.sv-tabbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sv-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.sv-strip .chip { flex: none; min-height: 34px; display: inline-flex; align-items: center; color: var(--text); border: 1px solid var(--line); }
+.sv-strip .chip[data-active="true"] { color: var(--accent-ink); }
+.sv-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sv-filters input, .sv-filters select { min-width: 0; min-height: 44px; font-size: 16px; }
+/* Sul telefono, affiancati, i due testi restavano tagliati. */
+@media (max-width: 460px) { .sv-filters { grid-template-columns: minmax(0, 1fr); } }
+.sv-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-deep); }
+.sv-switch button { min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-weight: 600; }
+.sv-switch button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+.sv-stat-head, .sv-stat li { display: grid; grid-template-columns: 20px minmax(0, 84px) minmax(0, 1fr) 58px 48px; align-items: center; gap: 8px; }
+.sv-stat-head { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+.sv-stat-head span:first-child { grid-column: 1 / span 3; }
+.sv-stat-head span:not(:first-child) { text-align: right; }
+.sv-stat { list-style: none; margin: 0; padding: 0; display: grid; }
+.sv-stat li { min-height: 32px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.sv-stat strong { min-width: 0; line-height: 1.15; overflow-wrap: break-word; font-weight: 600; }
+.sv-stat b, .sv-stat em { text-align: right; font-style: normal; font-variant-numeric: tabular-nums; }
+.sv-stat b[data-hot="true"] { color: var(--danger); }
+.sv-stat em { color: var(--muted); }
+.sv-meter { height: 8px; border-radius: 999px; background: var(--surface-deep); overflow: hidden; }
+.sv-meter i { display: block; height: 100%; background: var(--accent); }
+.sv-meter i[data-tone="danger"] { background: var(--danger); }
+.sv-stat em .sv-skull { color: var(--danger); }

@@ -36,7 +36,9 @@ Una squadra di ${league} a turno: se vince vai avanti, altrimenti sei fuori. L'u
 - A ogni turno scegli, per ogni percorso, una squadra che gioca in quel turno.
 - Puoi cambiarla fino alla chiusura: il calcio d'inizio della prima partita del turno.
 - In un percorso non puoi usare due volte la stessa squadra. Usate tutte le 20, si ricomincia.
-- Le scelte degli altri si vedono solo a turno chiuso.
+- Le scelte degli altri si vedono appena inizia il turno, cioè al calcio d'inizio della prima partita. Prima restano segrete.
+- Le scelte dei turni passati si possono rivedere sempre, in «Giornate».
+- Anche le partite e i risultati delle giornate passate si possono rivedere sempre, in «${league}».
 
 ## 5. Chi passa
 

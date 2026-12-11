@@ -45,7 +45,7 @@ export default async function HomePage() {
     <div className="landing stack">
       <section className="hero">
         {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="" /> : null}
-        <h1>Costruisci la rosa. Invita la lega.</h1>
+        <h1>Raggiungi la vetta</h1>
         <p className="lede">Il fantacalcio gratuito tra amici con venti scelte: un calciatore per ogni club di Serie A.</p>
         <div className="landing-actions">
           <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account gratis</Link>

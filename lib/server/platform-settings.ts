@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_PAYPAL_URL, parseHidden, type GameId, type PayInfo } from "@/lib/games";
+import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_PAYPAL_URL, GAME_IDS, LIST_VERSION, parseHidden, type GameId, type PayInfo } from "@/lib/games";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { alertsIssue, cleanAlerts, type SurvivorAlertSettings } from "@/lib/survivor/alerts";
 import type { Competition } from "@/lib/survivor/competition";
@@ -52,8 +52,9 @@ async function save(key: string, value: unknown, actorId: string) {
 }
 
 export async function setHiddenGames(actorId: string, hidden: readonly GameId[]) {
-  const clean = parseHidden(hidden);
-  await save(HIDDEN_KEY, clean, actorId);
+  // L'elenco salvato dice tutto quello che si sa: da qui in poi un gioco che non c'è dentro è aperto.
+  const clean = GAME_IDS.filter((game) => Array.isArray(hidden) && hidden.includes(game));
+  await save(HIDDEN_KEY, [...clean, LIST_VERSION], actorId);
   return clean;
 }
 

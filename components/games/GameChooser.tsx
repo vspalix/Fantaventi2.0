@@ -7,11 +7,8 @@ import { COMPETITIONS } from "@/lib/survivor/competition";
 
 const YEAR = 60 * 60 * 24 * 365;
 
-/**
- * `hidden` sono i giochi nascosti agli utenti che solo chi gestisce la piattaforma vede.
- * `playerSurvivor`: il gioco in prova, per ora solo per chi gestisce la piattaforma.
- */
-export function GameChooser({ fantaventiLogo, visible, hidden, playerSurvivor }: { fantaventiLogo: string; visible: GameId[]; hidden: GameId[]; playerSurvivor: boolean }) {
+/** `hidden` sono i giochi nascosti agli utenti che solo chi gestisce la piattaforma vede. */
+export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLogo: string; visible: GameId[]; hidden: GameId[] }) {
   function open(game: Game) {
     document.cookie = `${GAME_COOKIE}=${game}; Path=/; Max-Age=${YEAR}; SameSite=Lax`;
     window.location.assign(GAME_HOMES[game]);
@@ -39,11 +36,11 @@ export function GameChooser({ fantaventiLogo, visible, hidden, playerSurvivor }:
         <small>{COMPETITIONS.premier.pitch}</small>
         {hidden.includes("lms") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
       </button> : null}
-      {playerSurvivor ? <button type="button" className="card game-tile" onClick={() => window.location.assign("/player-survivor")}>
+      {visible.includes("player-survivor") ? <button type="button" className="card game-tile" onClick={() => open("player-survivor")}>
         <CompetitionLogo competition="serie-a" className="game-logo" />
         <strong>Player Survivor</strong>
         <small>Un difensore, un centrocampista e un attaccante a giornata.</small>
-        <small className="muted">In prova: lo vedi solo tu.</small>
+        {hidden.includes("player-survivor") ? <small className="muted">Nascosto agli utenti: lo vedi solo tu.</small> : null}
       </button> : null}
     </div>
   );

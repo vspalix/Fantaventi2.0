@@ -23,7 +23,7 @@ import { INVITE_COOKIE, joinHref, normalizeInviteCode } from "@/lib/invite";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { listLeaguesForUser } from "@/lib/server/leagues";
 import { mustResetPassword } from "@/lib/server/account-password";
-import { gameOfPath, telegramToShow, visibleGames, GAME_HOMES } from "@/lib/games";
+import { DEFAULT_HIDDEN, gameOfPath, telegramToShow, visibleGames, GAME_HOMES } from "@/lib/games";
 import { readMaintenanceBanner } from "@/lib/server/maintenance";
 import { readHiddenGames, readTelegramGroup } from "@/lib/server/platform-settings";
 import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
@@ -103,8 +103,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     loadClubBadgeOverrides(),
     user ? loadActiveAnnouncements() : Promise.resolve([]),
     readBrand(),
-    // Se le impostazioni non si leggono, nessun gioco risulta nascosto.
-    user && service ? orElse("Parte comune: giochi visibili", readHiddenGames(), []) : Promise.resolve([]),
+    // Se le impostazioni non si leggono, restano nascosti solo i giochi che nascono nascosti.
+    user && service ? orElse("Parte comune: giochi visibili", readHiddenGames(), [...DEFAULT_HIDDEN]) : Promise.resolve([...DEFAULT_HIDDEN]),
     // Stessa lettura dei giochi nascosti: se manca, sparisce solo il tasto del gruppo.
     user && service ? readTelegramGroup().catch(() => "") : Promise.resolve(""),
     cookies(),

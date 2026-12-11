@@ -72,7 +72,7 @@ Le regole dei giochi sono scritte in più posti. Se cambi il comportamento, aggi
 
 La pagina iniziale per chi non ha fatto l'accesso (`app/page.tsx`, «Un solo vincitore!») ha oggi **solo due card: Survivor e Last Man Standing**. Ognuna compare solo se l'admin non l'ha nascosta in Admin › Giochi (`landingGames` in `lib/games.ts`, con le prove in `scripts/test-survivor.ts`).
 
-- **Se si accende FantaVenti o Player Survivor, la pagina iniziale non li mostra.** Non hanno una card e `landingGames` li lascia fuori apposta. Accenderli in Admin › Giochi non cambia niente per chi non ha fatto l'accesso.
+- **Se si accende FantaVenti o Player Survivor, la pagina iniziale non li mostra.** Non hanno una card e `landingGames` li lascia fuori apposta. Accenderli in Admin › Giochi non cambia niente per chi non ha fatto l'accesso (chi ha fatto l'accesso li vede invece in «Scegli il gioco»).
 - Prima di accenderli bisogna decidere **come presentarli** (logo, cosa mettere al posto della riga dei club, testo) e disegnare la card nello stesso stile delle altre. Con tre card la griglia a due colonne lascia la terza da sola: va fatta larga quanto le altre due.
 - Poi si aggiunge il gioco a `landingGames` e si scrive la prova (nascosto = non compare, acceso = compare).
 - Decisione del proprietario (11/12/2026): per ora non si fa. Chi accende uno di questi giochi deve ricordarsi di questo punto.
@@ -93,3 +93,12 @@ La pagina iniziale per chi non ha fatto l'accesso (`app/page.tsx`, «Un solo vin
 - Prima di dire «fatto» esegui la suite e il controllo dei tipi, e di' chiaramente cosa non hai potuto provare (per esempio i dati veri o un telefono vero).
 - Spiega con parole semplici: chi ti guida può non essere tecnico.
 - Non cercare di aggirare i blocchi (protezione di `main`, invii finti, permessi): se ti fermano, dillo alla persona.
+
+## Come si accende un gioco (Admin › Giochi)
+
+I giochi sono in `lib/games.ts` (`GAME_IDS`). L'admin li accende o spegne con gli interruttori di Admin › Giochi; chi gestisce la piattaforma li vede sempre, gli altri solo quelli accesi.
+
+- **Player Survivor nasce spento** (`DEFAULT_HIDDEN`). L'elenco salvato nel database porta in fondo il marcatore `v2` (`LIST_VERSION`): un elenco senza marcatore è stato scritto prima che il gioco esistesse e non può averlo acceso, quindi il gioco resta spento.
+- Chi aggiunge un gioco nuovo lo mette in `GAME_IDS`, `GAME_NAMES`, `GAME_HOMES` e `PREFIXES`. Se deve nascere spento, anche in `DEFAULT_HIDDEN`. Poi aggiunge la sua tessera in `components/games/GameChooser.tsx` e le prove in `scripts/test-survivor.ts`.
+- Un gioco spento non si apre nemmeno da un vecchio link: chi non gestisce la piattaforma viene mandato a «Scegli il gioco».
+- I tornei di prova di Player Survivor (`is_test`) li vede e li gioca solo il super admin, anche a gioco acceso.

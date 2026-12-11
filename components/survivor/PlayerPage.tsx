@@ -25,8 +25,8 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
         <p>Una squadra di {game.league} a turno: se vince vai avanti, se pareggia o perde sei fuori. L&apos;ultimo che resta, vince.</p>
         <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account</Link>
         <Link className="ghost" href="/accesso">Ho già un account</Link>
-        <Link href={`${game.path}/faq`}>FAQ</Link>
         <Link href={`${game.path}/regolamento`}>Regolamento</Link>
+        <Link href={`${game.path}/faq`}>FAQ</Link>
       </section>
     );
   }
@@ -39,11 +39,17 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     return (
       <div className="stack">
         <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} />
-        <p className="small muted legal-links">
-          <Link href={`${game.path}/faq`}>FAQ</Link>
-          <span aria-hidden="true"> · </span>
-          <Link href={`${game.path}/regolamento`}>Regolamento {game.name}</Link>
-        </p>
+        <p className="small muted legal-links"><Link href={`${game.path}/regolamento`}>Regolamento {game.name}</Link></p>
+        <section className="card lega-rows">
+          <Link className="lega-row" href={`${game.path}/faq`}>
+            <span className="lega-ico" aria-hidden="true">?</span>
+            <span className="lega-text">
+              <strong>FAQ</strong>
+              <small>Pari merito, più vite, scelte degli altri…</small>
+            </span>
+            <span className="lega-go" aria-hidden="true">›</span>
+          </Link>
+        </section>
         {admin ? <ViewSwitch to="host" href={game.adminPath} /> : null}
       </div>
     );

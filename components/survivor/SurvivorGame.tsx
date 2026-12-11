@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
@@ -421,17 +420,6 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       {latest.round && (latest.round.live || tournament.finished) ? <TurnPicks round={latest.round} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} /> : null}
       {!latest.round && latest.entrants.length > 0 ? <Entrants board={latest} /> : null}
       {latest.round && !latest.round.live && !tournament.finished ? <p className="muted">Le scelte degli altri compaiono alla chiusura. I turni passati sono in «Giornate».</p> : null}
-
-      <section className="card lega-rows">
-        <Link className="lega-row" href={`${game.path}/faq`}>
-          <span className="lega-ico" aria-hidden="true">?</span>
-          <span className="lega-text">
-            <strong>FAQ</strong>
-            <small>Pari merito, più vite, scelte degli altri…</small>
-          </span>
-          <span className="lega-go" aria-hidden="true">›</span>
-        </Link>
-      </section>
 
       <details className="card sv-rules">
         <summary>Regole</summary>

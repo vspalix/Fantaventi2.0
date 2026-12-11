@@ -179,8 +179,8 @@ export function SiteHeader({
   const on = open === "more" ? "altro" : lit;
 
   // La scelta del gioco, FantaSurvivor, Last Man Standing e l'Account non hanno i menu di FantaVenti.
-  if (email && (pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/survivor") || pathname.startsWith("/last-man-standing"))) {
-    const survivorName = pathname.startsWith("/survivor") ? "FantaSurvivor" : pathname.startsWith("/last-man-standing") ? "Last Man Standing" : null;
+  if (email && (pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/player-survivor") || pathname.startsWith("/survivor") || pathname.startsWith("/last-man-standing"))) {
+    const survivorName = pathname.startsWith("/player-survivor") ? "Player Survivor" : pathname.startsWith("/survivor") ? "FantaSurvivor" : pathname.startsWith("/last-man-standing") ? "Last Man Standing" : null;
     const survivor = survivorName !== null;
     return (
       <header className="site-header">

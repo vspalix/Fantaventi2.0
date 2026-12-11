@@ -10,6 +10,7 @@ import { runMatchdayNoticesSafely } from "@/lib/server/matchday-notices";
 import { refreshSavedStandingsSafely } from "@/lib/server/saved-standings";
 import { freezeStartedCupsSafely } from "@/lib/server/cup-freeze";
 import { advanceSurvivorSafely } from "@/lib/server/survivor/jobs";
+import { advancePlayerSurvivorSafely } from "@/lib/server/player-survivor/read";
 import { alertVoteSync } from "@/lib/server/telegram-alert";
 import { writeSyncLog, type SyncLogEntry } from "@/lib/server/system-settings";
 import { prepareVoteClock, runPlannedReads, syncDueMatchVotes } from "@/lib/server/sync-match-votes";
@@ -114,6 +115,7 @@ async function run(request: Request) {
         await runLineupReminderSafely(now.getTime());
         await runMatchdayNoticesSafely(now.getTime());
         await advanceSurvivorSafely();
+        await advancePlayerSurvivorSafely();
         await freezeStartedCupsSafely(now.getTime(), standingsUntil);
         await refreshSavedStandingsSafely(standingsUntil);
       });
@@ -134,6 +136,7 @@ async function run(request: Request) {
       }
       // Dopo le letture: i risultati appena salvati valgono subito.
       await advanceSurvivorSafely();
+      await advancePlayerSurvivorSafely();
       await freezeStartedCupsSafely(now.getTime(), standingsUntil);
       await refreshSavedStandingsSafely(standingsUntil);
     });

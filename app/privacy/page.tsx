@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <article className="stack legal-page">
       <header>
         <h1 className="section-title">Informativa privacy</h1>
-        <p className="lede">Come FantaVenti tratta i dati di chi crea un account. FantaVenti è gratuito. FantaSurvivor e Last Man Standing possono prevedere una quota, che si paga fuori dall'app: l'app non incassa denaro e non raccoglie dati di pagamento.</p>
+        <p className="lede">Come FantaVenti tratta i dati di chi crea un account. FantaVenti è gratuito. Survivor e Last Man Standing possono prevedere una quota, che si paga fuori dall'app: l'app non incassa denaro e non raccoglie dati di pagamento.</p>
       </header>
       <section className="card stack">
         <h2>Titolare</h2>

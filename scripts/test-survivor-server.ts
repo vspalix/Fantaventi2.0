@@ -1,4 +1,4 @@
-// FantaSurvivor dall'inizio alla fine su un finto database: iscrizioni, referral, scelte,
+// Survivor dall'inizio alla fine su un finto database: iscrizioni, referral, scelte,
 // turni, rientri e vincitore. Non tocca il database vero.
 import { FakeSupabase, type Tables } from "./fake-supabase";
 
@@ -355,16 +355,16 @@ async function main() {
   // Sito pubblicato ma file del database non ancora eseguito.
   delete fake.tables.survivor_tournaments;
   const notReady = await service.playerScreen("anna", null, NOW).then(() => "nessun errore", (error: Error) => error.message);
-  check("Senza tabelle si legge un messaggio semplice", notReady, "Il database di FantaSurvivor non è ancora pronto.");
+  check("Senza tabelle si legge un messaggio semplice", notReady, "Il database di Survivor non è ancora pronto.");
 
   await fake.stop();
   for (const failure of failures) console.log(`- ${failure}`);
-  console.log(`FantaSurvivor, partita intera: ${failures.length === 0 ? "PASSED" : "FAILED"} ${total - failures.length}/${total}`);
+  console.log(`Survivor, partita intera: ${failures.length === 0 ? "PASSED" : "FAILED"} ${total - failures.length}/${total}`);
   process.exit(failures.length > 0 ? 1 : 0);
 }
 
 main().catch((error: unknown) => {
   console.log(`- ${error instanceof Error ? error.stack : String(error)}`);
-  console.log("FantaSurvivor, partita intera: FAILED 0/1");
+  console.log("Survivor, partita intera: FAILED 0/1");
   process.exit(1);
 });

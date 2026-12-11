@@ -10,7 +10,7 @@ type State = { hidden: GameId[]; pay: Record<Competition, PayInfo>; telegram: st
 type Change = { hidden?: GameId[]; game?: Competition; paypalUrl?: string; bank?: string; telegramUrl?: string };
 type Save = (body: Change, done: string) => Promise<void>;
 
-/** Quali giochi vedono gli utenti, e come si pagano FantaSurvivor e Last Man Standing: un conto per ciascuno. */
+/** Quali giochi vedono gli utenti, e come si pagano Survivor e Last Man Standing: un conto per ciascuno. */
 export function GamesDesk({ initial }: { initial: State }) {
   const [state, setState] = useState(initial);
   const { pending, run } = useSave();

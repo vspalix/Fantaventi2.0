@@ -21,7 +21,7 @@ async function read(competition: Competition): Promise<SkyScore[]> {
     if (!response.ok) throw new Error(`Sky Sport ha risposto ${response.status}.`);
     return parseSkyScores(await response.text());
   } catch (error) {
-    await reportError("FantaSurvivor: risultati in diretta", error);
+    await reportError("Survivor: risultati in diretta", error);
     return [];
   }
 }

@@ -1,4 +1,4 @@
-// FantaSurvivor: le regole del gioco, senza database né rete. Prove in scripts/test-survivor.ts.
+// Survivor: le regole del gioco, senza database né rete. Prove in scripts/test-survivor.ts.
 // «Turno» è il numero progressivo dentro il torneo (1, 2, 3…), non la giornata di Serie A.
 
 /** Cinque percorsi al massimo per account: tre a pagamento (posti 1-3) e due regalati dal referral (posti 4-5). */

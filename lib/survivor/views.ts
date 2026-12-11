@@ -168,7 +168,7 @@ export function adminView(snapshot: Snapshot, now: number) {
   const players = snapshot.players.map((player) => ({
     id: player.id,
     code: isReadableCode(player.inviteCode) ? player.inviteCode : null,
-    /** Chi l'ha invitato in FantaSurvivor. */
+    /** Chi l'ha invitato in Survivor. */
     invitedBy: player.userId ? inviterOf.get(player.userId) ?? null : null,
     /** Chi ha invitato, e se gli ha già fruttato un percorso. */
     invited: invites.filter((invite) => invite.inviterPlayerId === player.id).map((invite) => ({

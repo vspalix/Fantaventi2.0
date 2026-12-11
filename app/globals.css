@@ -1689,7 +1689,7 @@ button.shirt-empty:disabled { cursor: default; }
 }
 /* Uno stemma caricato si vede intero, senza ritagli. */
 img.team-badge { border-radius: 0; object-fit: contain; }
-/* Scudetti di FantaSurvivor: la forma è nel disegno, senza angoli del riquadro. */
+/* Scudetti di Survivor: la forma è nel disegno, senza angoli del riquadro. */
 .sv-shield { border-radius: 0; }
 .sv-shield-line { fill: none; stroke: var(--accent); }
 .sv-shield-disc { fill: var(--bg); stroke: var(--accent); stroke-width: 0.8; }
@@ -3355,7 +3355,7 @@ a.lg-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent
 /* Il pulsante per scegliere un file ha l'aspetto dell'app. */
 input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 
-/* Scelta del gioco e FantaSurvivor */
+/* Scelta del gioco e Survivor */
 .games { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .game-tile { display: grid; justify-items: center; gap: 10px; padding: 28px 18px; text-align: center; color: var(--text); }
 .game-tile:hover { border-color: var(--accent); }

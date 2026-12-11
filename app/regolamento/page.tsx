@@ -32,7 +32,7 @@ export default async function RegolamentoPage() {
         <p className="small legal-links">
           <Link href="/faq">FAQ</Link>
           <span aria-hidden="true"> · </span>
-          <Link href="/survivor/regolamento">Regolamento FantaSurvivor</Link>
+          <Link href="/survivor/regolamento">Regolamento Survivor</Link>
           <span aria-hidden="true"> · </span>
           <Link href="/last-man-standing/regolamento">Regolamento Last Man Standing</Link>
         </p>

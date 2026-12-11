@@ -65,7 +65,7 @@ Tutte le regole tecniche sono in `.cursorrules`. Quelle che si dimenticano più 
 Le regole dei giochi sono scritte in più posti. Se cambi il comportamento, aggiorna anche:
 
 - le **FAQ** (`lib/faq.ts`);
-- i **regolamenti**: FantaVenti in `lib/rules/official-regulation.ts`, FantaSurvivor e Last Man Standing in `lib/survivor/regulation.ts`;
+- i **regolamenti**: FantaVenti in `lib/rules/official-regulation.ts`, Survivor e Last Man Standing in `lib/survivor/regulation.ts`;
 - le **prove** in `scripts/` (ogni regola ha il suo `test-*.ts`: se la regola cambia, la prova deve cambiare con lei, non essere tolta).
 
 ## Da ricordare: la pagina iniziale e i giochi che si accendono

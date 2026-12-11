@@ -1,4 +1,4 @@
-// Le due pagine del pannello admin, le stesse per FantaSurvivor e Last Man Standing.
+// Le due pagine del pannello admin, le stesse per Survivor e Last Man Standing.
 import Link from "next/link";
 import { checkAdminPage } from "@/components/admin/AdminGate";
 import { SurvivorDesk } from "@/components/survivor/SurvivorDesk";

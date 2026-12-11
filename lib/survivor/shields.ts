@@ -1,4 +1,4 @@
-// Scudetti disegnati da noi per FantaSurvivor: colori, motivo e un simbolo della città, nessuno stemma ufficiale.
+// Scudetti disegnati da noi per Survivor: colori, motivo e un simbolo della città, nessuno stemma ufficiale.
 
 export type ShieldPattern = "stripes" | "halves" | "band" | "chevron" | "sash" | "cross";
 

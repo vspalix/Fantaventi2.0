@@ -1,6 +1,6 @@
 // Due avvisi che partono con la sveglia dei voti:
 // - «Giornata iniziata»: PROVA richiesta per il solo 4/12/2026, poi non parte più;
-// - FantaSurvivor e Last Man Standing: «scegli la squadra», qualche ora prima della chiusura, a chi non ha scelto.
+// - Survivor e Last Man Standing: «scegli la squadra», qualche ora prima della chiusura, a chi non ha scelto.
 // Ogni persona riceve ciascun avviso una volta sola (chiavi in engagement_notices).
 import { logSkippedJob, realNotificationsAllowed } from "@/lib/outbound";
 import { reportError } from "@/lib/server/error-report";
@@ -230,6 +230,6 @@ export async function runMatchdayNoticesSafely(now = Date.now()) {
     logSkippedJob("Avvisi di giornata");
     return;
   }
-  await runSurvivorReminder(now).catch((error: unknown) => reportError("FantaSurvivor: promemoria della scelta", error));
+  await runSurvivorReminder(now).catch((error: unknown) => reportError("Survivor: promemoria della scelta", error));
   await runStartNotice(now).catch((error: unknown) => reportError("Avviso di giornata iniziata", error));
 }

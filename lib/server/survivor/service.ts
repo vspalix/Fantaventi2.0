@@ -1,4 +1,4 @@
-// FantaSurvivor e Last Man Standing: tutto ciò che scrive. Le regole stanno in lib/survivor, qui si salvano.
+// Survivor e Last Man Standing: tutto ciò che scrive. Le regole stanno in lib/survivor, qui si salvano.
 import { randomBytes, randomUUID } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import {
@@ -181,7 +181,7 @@ export async function createTournament(actorId: string, input: { name: string; i
   must(await db.from("survivor_tournaments").insert({
     id,
     season_id: input.seasonId,
-    // Le due colonne si scrivono solo per la Premier: FantaSurvivor funziona anche senza.
+    // Le due colonne si scrivono solo per la Premier: Survivor funziona anche senza.
     ...(competition === "premier" ? { competition, premier_season: premierSeason(now) } : {}),
     name,
     start_matchday: input.isTest ? null : input.startMatchday,
@@ -417,7 +417,7 @@ async function notifyGift(snapshot: Snapshot, userId: string | null) {
     title: game.name,
     body: "Il tuo referral si è iscritto: hai un nuovo percorso disponibile.",
     url: game.path,
-  }).catch((error: unknown) => reportError("Avviso referral FantaSurvivor", error));
+  }).catch((error: unknown) => reportError("Avviso referral Survivor", error));
 }
 
 /** Il percorso comincia a giocare, e chi ha invitato il suo proprietario riceve il regalo. */
@@ -537,7 +537,7 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
   // Se il codice non si crea il gioco si apre lo stesso, senza la scheda dell'invito.
   if (view?.inviteCode) {
     view.inviteCode = await readableCode(userId, view.inviteCode).catch(async (error: unknown) => {
-      await reportError("FantaSurvivor: codice invito", error);
+      await reportError("Survivor: codice invito", error);
       return null;
     });
   }

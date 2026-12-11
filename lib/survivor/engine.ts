@@ -1,4 +1,4 @@
-// FantaSurvivor: la fotografia di un torneo e cosa se ne ricava. Niente database né rete.
+// Survivor: la fotografia di un torneo e cosa se ne ricava. Niente database né rete.
 import {
   clubChoices,
   pickOutcome,

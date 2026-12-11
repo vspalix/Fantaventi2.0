@@ -9,6 +9,6 @@ export async function advanceSurvivorSafely() {
   } catch (error) {
     // Finché le tabelle non ci sono, non è un guasto.
     if (error instanceof Error && error.message === DB_NOT_READY) return;
-    await reportError("FantaSurvivor: giro automatico", error);
+    await reportError("Survivor: giro automatico", error);
   }
 }

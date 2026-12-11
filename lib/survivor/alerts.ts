@@ -1,4 +1,4 @@
-// Avvisi automatici «scegli la squadra» di FantaSurvivor e Last Man Standing: impostazioni e testi.
+// Avvisi automatici «scegli la squadra» di Survivor e Last Man Standing: impostazioni e testi.
 // Funzioni pure, usate sia dal server sia dal pannello admin.
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 

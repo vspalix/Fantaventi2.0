@@ -1,4 +1,4 @@
-// La pagina del giocatore, la stessa per FantaSurvivor e Last Man Standing.
+// La pagina del giocatore, la stessa per Survivor e Last Man Standing.
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";

@@ -1,4 +1,4 @@
-// Lo stesso gioco su due campionati: FantaSurvivor (Serie A) e Last Man Standing (Premier).
+// Lo stesso gioco su due campionati: Survivor (Serie A) e Last Man Standing (Premier).
 import type { GameId } from "@/lib/games";
 
 export type Competition = "serie-a" | "premier";
@@ -17,7 +17,7 @@ export type CompetitionInfo = {
 };
 
 export const COMPETITIONS: Record<Competition, CompetitionInfo> = {
-  "serie-a": { competition: "serie-a", game: "survivor", name: "FantaSurvivor", league: "Serie A", slogan: "La Serie A non perdona", pitch: "Una squadra a turno, un errore e sei fuori. Ne resterà uno solo.", path: "/survivor", adminPath: "/admin/survivor" },
+  "serie-a": { competition: "serie-a", game: "survivor", name: "Survivor", league: "Serie A", slogan: "La Serie A non perdona", pitch: "Una squadra a turno, un errore e sei fuori. Ne resterà uno solo.", path: "/survivor", adminPath: "/admin/survivor" },
   premier: { competition: "premier", game: "lms", name: "Last Man Standing", league: "Premier", slogan: "Il brivido della Premier League", pitch: "Scegli, resisti, sopravvivi. Cadono tutti, tranne uno.", path: "/last-man-standing", adminPath: "/admin/last-man-standing" },
 };
 

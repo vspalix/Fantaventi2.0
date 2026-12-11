@@ -106,7 +106,7 @@ async function main() {
 
   const screen = await service.playerScreen("anna", null, NOW, "premier");
   check("La schermata è di Last Man Standing", [screen.competition, screen.view?.tournament.competition], ["premier", "premier"]);
-  check("FantaSurvivor non vede il torneo di Premier", (await service.playerScreen("anna", null, NOW)).view, null);
+  check("Survivor non vede il torneo di Premier", (await service.playerScreen("anna", null, NOW)).view, null);
   check("Gli elenchi dei due giochi sono separati", [(await listTournamentRows("serie-a")).length, (await listTournamentRows("premier")).length], [0, 1]);
 
   await service.enterTournament("anna", real, NOW);
@@ -171,7 +171,7 @@ async function main() {
   // Ogni gioco ha il suo conto.
   const { readGamePay, setGamePay } = await import("../lib/server/platform-settings");
   await setGamePay("admin", "serie-a", { paypalUrl: "https://paypal.me/survivor", bank: "Conto Survivor" });
-  check("Il conto di FantaSurvivor non vale per Last Man Standing", await readGamePay("premier"), { paypalUrl: DEFAULT_PAYPAL_URL, bank: "" });
+  check("Il conto di Survivor non vale per Last Man Standing", await readGamePay("premier"), { paypalUrl: DEFAULT_PAYPAL_URL, bank: "" });
   await setGamePay("admin", "premier", { paypalUrl: "https://paypal.me/lms" });
   check("I due conti restano separati", [(await readGamePay("serie-a")).paypalUrl, (await readGamePay("premier")).paypalUrl, (await readGamePay("serie-a")).bank], ["https://paypal.me/survivor", "https://paypal.me/lms", "Conto Survivor"]);
   check("La schermata di Last Man Standing mostra il suo", (await service.playerScreen("anna", real, NOW, "premier")).pay?.paypalUrl, "https://paypal.me/lms");

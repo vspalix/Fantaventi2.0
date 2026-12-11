@@ -30,7 +30,7 @@ export type MessageDraft = {
 /** Le pagine su cui può aprirsi la notifica: solo queste, mai un indirizzo scritto a mano. */
 export const MESSAGE_LINKS = [
   { path: "/leghe", label: "Le mie leghe" },
-  { path: "/survivor", label: "FantaSurvivor" },
+  { path: "/survivor", label: "Survivor" },
   { path: "/last-man-standing", label: "Last Man Standing" },
   { path: "/giochi", label: "Giochi" },
 ] as const;

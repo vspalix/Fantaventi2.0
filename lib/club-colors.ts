@@ -40,7 +40,7 @@ export const SERIE_A_CLUBS: ClubColors[] = [
   { code: "verona", name: "Verona", short: "VER", colors: ["#FFD100", "#0033A0"] },
 ];
 
-/** Tutti i club con uno stemma: Serie A (FantaVenti e FantaSurvivor) e Premier (Last Man Standing). */
+/** Tutti i club con uno stemma: Serie A (FantaVenti e Survivor) e Premier (Last Man Standing). */
 export const BADGE_CLUBS: ClubColors[] = [...SERIE_A_CLUBS, ...PREMIER_CLUBS];
 
 /** I loghi delle due leghe, in testa ai giochi: non sono club, ma si caricano come gli stemmi. */

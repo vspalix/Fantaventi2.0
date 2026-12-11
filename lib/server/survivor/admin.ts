@@ -1,4 +1,4 @@
-// Cosa vede il pannello admin di FantaSurvivor e di Last Man Standing, e i suoi comandi.
+// Cosa vede il pannello admin di Survivor e di Last Man Standing, e i suoi comandi.
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { reportError } from "@/lib/server/error-report";
 import { editPremierMatch, premierRows, syncPremier, syncPremierIfDue } from "@/lib/server/premier";

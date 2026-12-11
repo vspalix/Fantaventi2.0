@@ -4,7 +4,7 @@
 export type GameId = "fantaventi" | "survivor" | "lms" | "player-survivor";
 export const GAME_IDS: readonly GameId[] = ["fantaventi", "survivor", "lms", "player-survivor"];
 
-export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "FantaSurvivor", lms: "Last Man Standing", "player-survivor": "Player Survivor" };
+export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "Survivor", lms: "Last Man Standing", "player-survivor": "Player Survivor" };
 
 /** La prima pagina di ogni gioco. */
 export const GAME_HOMES: Record<GameId, string> = { fantaventi: "/", survivor: "/survivor", lms: "/last-man-standing", "player-survivor": "/player-survivor" };

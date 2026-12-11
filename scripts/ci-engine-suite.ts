@@ -221,11 +221,11 @@ async function main() {
   for (const failure of official.failures) console.log(`- ${failure}`);
 
   const survivor = runSurvivorChecks();
-  console.log(`FantaSurvivor: ${survivor.failures.length === 0 ? "PASSED" : "FAILED"} ${survivor.passed}/${survivor.total}`);
+  console.log(`Survivor: ${survivor.failures.length === 0 ? "PASSED" : "FAILED"} ${survivor.passed}/${survivor.total}`);
   for (const failure of survivor.failures) console.log(`- ${failure}`);
 
   const survivorGame = runIsolated("test-survivor-server.ts");
-  console.log(`FantaSurvivor, partita intera: ${survivorGame.failures.length === 0 ? "PASSED" : "FAILED"} ${survivorGame.passed}/${survivorGame.total}`);
+  console.log(`Survivor, partita intera: ${survivorGame.failures.length === 0 ? "PASSED" : "FAILED"} ${survivorGame.passed}/${survivorGame.total}`);
   for (const failure of survivorGame.failures) console.log(`- ${failure}`);
 
   const notices = runMatchdayNoticeChecks();

@@ -28,7 +28,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     title: "Giochi a eliminazione",
     sections: [
       { href: "/admin/giochi", label: "Giochi", hint: "Cosa vedono gli utenti, pagamento" },
-      { href: "/admin/survivor", label: "FantaSurvivor", hint: "Tornei, pagamenti, prove" },
+      { href: "/admin/survivor", label: "Survivor", hint: "Tornei, pagamenti, prove" },
       { href: "/admin/last-man-standing", label: "Last Man Standing", hint: "Premier: tornei, pagamenti, prove" },
       { href: "/admin/player-survivor", label: "Player Survivor", hint: "Calciatori, tiri in porta, prove" },
     ],

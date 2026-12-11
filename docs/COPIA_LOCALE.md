@@ -2,7 +2,7 @@
 
 Serve per provare cose che **scrivono** (salvare una formazione, registrarsi, cambiare le impostazioni di una lega, accendere un gioco) senza toccare il database vero. Il sito gira sul PC e parla con una **copia** dei dati.
 
-Provato l'11/12/2026: salvataggio formazione, username, registrazione, iscrizione e scelta in FantaSurvivor, accensione di un gioco, impostazioni di lega, messaggio in campanella. Tutto con il sito in `npm run dev` e il browser dell'app.
+Provato l'11/12/2026: salvataggio formazione, username, registrazione, iscrizione e scelta in Survivor, accensione di un gioco, impostazioni di lega, messaggio in campanella. Tutto con il sito in `npm run dev` e il browser dell'app.
 
 > **Attenzione.** La copia contiene email e password cifrate di persone vere. Tienila solo sul PC, fuori da Git e da OneDrive, e **cancellala a fine prova** (ultimo passo).
 

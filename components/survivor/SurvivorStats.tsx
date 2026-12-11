@@ -5,7 +5,7 @@ import { share, Skull } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import type { Board, DigestTeam, TurnDigest } from "@/lib/survivor/board";
 
-// La scheda Statistiche dei giochi a eliminazione (FantaSurvivor e Last Man Standing):
+// La scheda Statistiche dei giochi a eliminazione (Survivor e Last Man Standing):
 // una panoramica con i numeri che contano e le squadre messe in classifica in quattro modi.
 
 const MIN_SAMPLE = 3;

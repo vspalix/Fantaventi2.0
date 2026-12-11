@@ -1,4 +1,4 @@
-// FantaSurvivor e Last Man Standing: letture. Di FantaVenti si leggono soltanto profili, club, giornate e partite.
+// Survivor e Last Man Standing: letture. Di FantaVenti si leggono soltanto profili, club, giornate e partite.
 import { PREMIER_COMPETITION_ID } from "@/lib/premier/clubs";
 import { premierRows } from "@/lib/server/premier";
 import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
@@ -8,7 +8,7 @@ import { NO_DEADLINE, type Club, type Snapshot, type Tournament, type Turn, type
 import type { PickOutcome } from "@/lib/survivor/rules";
 import { competitionOf, type Competition } from "@/lib/survivor/competition";
 
-export const DB_NOT_READY = "Il database di FantaSurvivor non è ancora pronto.";
+export const DB_NOT_READY = "Il database di Survivor non è ancora pronto.";
 
 export function fail(message: string, status = 409) {
   return Object.assign(new Error(message), { status });

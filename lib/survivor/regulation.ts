@@ -1,4 +1,4 @@
-// Il regolamento di FantaSurvivor e Last Man Standing: i numeri vengono dalle regole del gioco.
+// Il regolamento di Survivor e Last Man Standing: i numeri vengono dalle regole del gioco.
 import { COMPETITIONS, type Competition } from "./competition";
 import { FREE_REBUY_UNTIL, LAST_REBUY_TURN, PAID_SLOTS, REFERRAL_SLOTS } from "./rules";
 

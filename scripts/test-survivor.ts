@@ -1,4 +1,4 @@
-// Regole di FantaSurvivor e scelta del gioco all'ingresso. Dati inventati, niente database.
+// Regole di Survivor e scelta del gioco all'ingresso. Dati inventati, niente database.
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
@@ -288,7 +288,7 @@ export function runSurvivorChecks() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const result = runSurvivorChecks();
-  console.log(`FantaSurvivor: ${result.passed}/${result.total}`);
+  console.log(`Survivor: ${result.passed}/${result.total}`);
   for (const failure of result.failures) console.log(`- ${failure}`);
   if (result.failures.length > 0) process.exit(1);
 }

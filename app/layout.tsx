@@ -4,6 +4,7 @@ import { Jost } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { MaintenanceBanner } from "@/components/MaintenanceBanner";
+import { TelegramGroupCard } from "@/components/TelegramGroupCard";
 import { ToastHost } from "@/components/ToastHost";
 import { SiteHeader, type HeaderSeason, type HeaderSquad } from "@/components/SiteHeader";
 import { MyLeaguesProvider } from "@/components/leagues/MyLeagues";
@@ -24,7 +25,7 @@ import { listLeaguesForUser } from "@/lib/server/leagues";
 import { mustResetPassword } from "@/lib/server/account-password";
 import { gameOfPath, visibleGames, GAME_HOMES } from "@/lib/games";
 import { readMaintenanceBanner } from "@/lib/server/maintenance";
-import { readHiddenGames } from "@/lib/server/platform-settings";
+import { readHiddenGames, readTelegramGroup } from "@/lib/server/platform-settings";
 import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
 import { reportError } from "@/lib/server/error-report";
 import { getSessionUser, SESSION_UNAVAILABLE, sessionUnavailable } from "@/lib/server/session";
@@ -86,7 +87,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     void reportError(where, error);
     return fallback;
   });
-  const [access, path, needsReset, maintenance, playable, badges, announcements, brand, hiddenGames, jar] = await Promise.all([
+  const [access, path, needsReset, maintenance, playable, badges, announcements, brand, hiddenGames, telegram, jar] = await Promise.all([
     user && service
       ? hostAccess(user.id)
       : Promise.resolve({ platformAdmin: false, canSwitch: false, hostMode: false }),
@@ -104,6 +105,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     readBrand(),
     // Se le impostazioni non si leggono, nessun gioco risulta nascosto.
     user && service ? orElse("Parte comune: giochi visibili", readHiddenGames(), []) : Promise.resolve([]),
+    // Stessa lettura dei giochi nascosti: se manca, sparisce solo il tasto del gruppo.
+    user && service ? readTelegramGroup().catch(() => "") : Promise.resolve(""),
     cookies(),
   ]);
   const { platformAdmin, canSwitch } = access;
@@ -176,6 +179,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             activeLeagueId={activeLeagueId}
             canSwitch={canSwitch}
             canChooseGame={shownGames.length > 1}
+            telegramUrl={telegram}
           />
         </Suspense>
         {maintenance.enabled ? <MaintenanceBanner message={maintenance.message} admin={platformAdmin} /> : null}
@@ -185,6 +189,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               {authDown ? SESSION_UNAVAILABLE : "Qualche informazione non si è caricata. Ricarica la pagina tra poco."}
             </p>
           ) : null}
+          <TelegramGroupCard url={telegram} onlyHomes />
           <SwitchStage>{children}</SwitchStage>
         </main>
         {user ? <AnnounceModal key={user.id} items={unseenAnnouncements(announcements, user.app_metadata)} /> : null}

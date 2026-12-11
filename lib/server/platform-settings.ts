@@ -1,10 +1,11 @@
 import { cache } from "react";
-import { cleanBank, cleanPayLink, DEFAULT_PAYPAL_URL, parseHidden, type GameId, type PayInfo } from "@/lib/games";
+import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_PAYPAL_URL, parseHidden, type GameId, type PayInfo } from "@/lib/games";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { alertsIssue, cleanAlerts, type SurvivorAlertSettings } from "@/lib/survivor/alerts";
 import type { Competition } from "@/lib/survivor/competition";
 
 const HIDDEN_KEY = "hidden_games";
+const TELEGRAM_KEY = "telegram_group_link";
 /** Ogni gioco ha il suo conto: le due coppie di voci sono indipendenti. */
 const PAY_KEYS: Record<Competition, { link: string; bank: string }> = {
   "serie-a": { link: "survivor_pay_link", bank: "survivor_pay_bank" },
@@ -66,6 +67,18 @@ export async function setGamePay(actorId: string, competition: Competition, inpu
     await save(keys.link, link, actorId);
   }
   if (input.bank !== undefined) await save(keys.bank, cleanBank(input.bank), actorId);
+}
+
+/** Il gruppo Telegram degli iscritti. Vuoto: il tasto non compare. */
+export async function readTelegramGroup(): Promise<string> {
+  return cleanTelegramLink((await readAll()).get(TELEGRAM_KEY));
+}
+
+export async function setTelegramGroup(actorId: string, input: unknown) {
+  const raw = typeof input === "string" ? input.trim() : "";
+  const link = cleanTelegramLink(raw);
+  if (raw && !link) throw Object.assign(new Error("Serve il link d'invito del gruppo, che inizia con https://t.me/"), { status: 400 });
+  await save(TELEGRAM_KEY, link, actorId);
 }
 
 const alertsKey = (competition: Competition) => `survivor_alerts:${competition}`;

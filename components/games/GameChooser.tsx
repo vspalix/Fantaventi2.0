@@ -1,7 +1,7 @@
 "use client";
 
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
-import { GameCard, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
+import { FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
 import { GAME_COOKIE, type Game } from "@/lib/game-choice";
 import { GAME_HOMES, type GameId } from "@/lib/games";
 import { COMPETITIONS } from "@/lib/survivor/competition";
@@ -22,8 +22,9 @@ export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLog
       {visible.includes("fantaventi") ? <GameCard
         logo={<img className="game-logo survivor-landing__logo" src={fantaventiLogo} alt="" />}
         title="FantaVenti"
-        subtitle="Fantacalcio"
-        description="Venti calciatori, una formazione a giornata."
+        subtitle={FANTAVENTI_TAGLINE}
+        chips={FANTAVENTI_CHIPS}
+        chipsLabel="Come funziona"
         note={note("fantaventi")}
         onClick={() => open("fantaventi")}
       /> : null}
@@ -48,8 +49,9 @@ export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLog
       {visible.includes("player-survivor") ? <GameCard
         logo={<CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />}
         title="Player Survivor"
-        subtitle="Serie A"
-        description="Un difensore, un centrocampista e un attaccante a giornata."
+        subtitle={PLAYER_SURVIVOR_TAGLINE}
+        chips={PLAYER_SURVIVOR_CHIPS}
+        chipsLabel="I ruoli"
         note={note("player-survivor")}
         onClick={() => open("player-survivor")}
       /> : null}

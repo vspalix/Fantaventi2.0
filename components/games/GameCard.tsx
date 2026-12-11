@@ -7,19 +7,25 @@ import { PREMIER_CLUBS } from "@/lib/premier/clubs";
 export const SERIE_A_HOME_CLUBS = SERIE_A_CLUBS.filter(({ code }) => !["cremonese", "pisa", "verona"].includes(code));
 export { PREMIER_CLUBS };
 
+export const FANTAVENTI_TAGLINE = "Venti calciatori, una formazione a giornata.";
+export const FANTAVENTI_CHIPS = ["20 calciatori", "Uno per club", "Leghe con gli amici"];
+export const PLAYER_SURVIVOR_TAGLINE = "Un difensore, un centrocampista e un attaccante a giornata.";
+export const PLAYER_SURVIVOR_CHIPS = ["Difensore", "Centrocampista", "Attaccante"];
+
 type Club = { code: string; name: string };
 
 /**
  * La scheda di un gioco: la stessa nella pagina iniziale (solo da guardare) e in «Scegli il gioco» (si tocca per entrare).
- * Con `onClick` diventa un pulsante; i club o, in loro assenza, la descrizione stanno sotto il titolo.
+ * Con `onClick` diventa un pulsante; i club o, in loro assenza, le etichette stanno sotto il titolo.
  */
-export function GameCard({ logo, title, subtitle, clubs, clubsLabel, description, note, onClick }: {
+export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chipsLabel, note, onClick }: {
   logo: ReactNode;
   title: string;
   subtitle: string;
   clubs?: readonly Club[];
   clubsLabel?: string;
-  description?: string;
+  chips?: readonly string[];
+  chipsLabel?: string;
   note?: string;
   onClick?: () => void;
 }) {
@@ -40,7 +46,11 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, description
             </li>
           ))}
         </ul>
-      ) : description ? <p className="survivor-landing__description">{description}</p> : null}
+      ) : chips ? (
+        <ul className="survivor-landing__chips" aria-label={chipsLabel}>
+          {chips.map((chip) => <li key={chip}>{chip}</li>)}
+        </ul>
+      ) : null}
       {note ? <small className="muted survivor-landing__note">{note}</small> : null}
     </>
   );

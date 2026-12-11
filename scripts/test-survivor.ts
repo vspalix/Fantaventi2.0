@@ -2,7 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
-import { cleanBank, cleanPayLink, cleanTelegramLink, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
+import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews } from "../lib/survivor/board";
 import type { Snapshot } from "../lib/survivor/engine";
@@ -150,11 +150,13 @@ export function runSurvivorChecks() {
   same("Niente nascosto: quattro giochi", visibleGames([], false), ["fantaventi", "survivor", "lms", "player-survivor"]);
   same("Tutti nascosti: l'utente non vede nulla", visibleGames(["fantaventi", "survivor", "lms", "player-survivor"], false), []);
   same("Tutti nascosti: il super admin vede tutto", visibleGames(["fantaventi", "survivor"], true), ["fantaventi", "survivor", "lms", "player-survivor"]);
-  same("Pagina iniziale: nulla nascosto, due card", landingGames([]), ["survivor", "lms"]);
-  same("Pagina iniziale: Last Man Standing nascosto, resta Survivor", landingGames(["lms"]), ["survivor"]);
-  same("Pagina iniziale: Survivor nascosto, resta Last Man Standing", landingGames(["survivor"]), ["lms"]);
-  same("Pagina iniziale: entrambi nascosti, nessuna card", landingGames(["survivor", "lms"]), []);
-  same("Pagina iniziale: FantaVenti nascosto non toglie le card", landingGames(["fantaventi"]), ["survivor", "lms"]);
+  same("Pagina iniziale: nulla nascosto, quattro card", landingGames([]), ["fantaventi", "survivor", "lms", "player-survivor"]);
+  same("Pagina iniziale: Last Man Standing nascosto, resta il resto", landingGames(["lms"]), ["fantaventi", "survivor", "player-survivor"]);
+  same("Pagina iniziale: Survivor nascosto, resta il resto", landingGames(["survivor"]), ["fantaventi", "lms", "player-survivor"]);
+  same("Pagina iniziale: tutti nascosti, nessuna card", landingGames(["fantaventi", "survivor", "lms", "player-survivor"]), []);
+  same("Pagina iniziale: FantaVenti nascosto toglie solo la sua card", landingGames(["fantaventi"]), ["survivor", "lms", "player-survivor"]);
+  same("Pagina iniziale: Player Survivor spento di partenza non compare", landingGames(DEFAULT_HIDDEN), ["fantaventi", "survivor", "lms"]);
+  same("Pagina iniziale: Player Survivor acceso compare", landingGames(parseHidden([LIST_VERSION])), ["fantaventi", "survivor", "lms", "player-survivor"]);
   same("Nessun gioco visibile: si va alla scelta", gameLanding("survivor", []), "chooser");
   same("Valori salvati strani si ignorano", parseHidden(["fantaventi", "x", 3, LIST_VERSION]), ["fantaventi"]);
   same("Valore non lista: restano nascosti i giochi che nascono nascosti", parseHidden("fantaventi"), ["player-survivor"]);
@@ -167,7 +169,6 @@ export function runSurvivorChecks() {
   same("Super admin: vede Player Survivor anche se nascosto", visibleGames(parseHidden(undefined), true), ["fantaventi", "survivor", "lms", "player-survivor"]);
   same("Player Survivor aperto: lo vedono tutti", visibleGames(parseHidden([LIST_VERSION]), false), ["fantaventi", "survivor", "lms", "player-survivor"]);
   same("Pagine di Player Survivor", ["/player-survivor", "/player-survivor/faq"].map(gameOfPath), ["player-survivor", "player-survivor"]);
-  same("Player Survivor non entra nella pagina iniziale", landingGames([]), ["survivor", "lms"]);
   same("Pagine di FantaVenti", ["/leghe", "/leghe/1/classifica", "/rosa", "/calendario", "/albo", "/join"].map(gameOfPath), Array(6).fill("fantaventi"));
   same("Pagine di Survivor", [gameOfPath("/survivor"), gameOfPath("/survivor/invito/ABC")], ["survivor", "survivor"]);
   same("Pagine comuni, admin e «/leghetta» non sono di un gioco", ["/", "/account", "/accesso", "/admin/survivor", "/giochi", "/leghetta"].map(gameOfPath), Array(6).fill(null));

@@ -4,9 +4,9 @@ import { RememberBoard } from "@/components/home/HomeCache";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
-import { GameCard, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
+import { FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
-import { GAME_HOMES, landingGames } from "@/lib/games";
+import { DEFAULT_HIDDEN, GAME_HOMES, landingGames } from "@/lib/games";
 import { readBrand } from "@/lib/server/brand";
 import { gamesFor } from "@/lib/server/games-access";
 import { readHiddenGames } from "@/lib/server/platform-settings";
@@ -43,8 +43,8 @@ export default async function HomePage() {
     }
   }
 
-  // Chi non ha fatto l'accesso vede solo i giochi che l'admin non ha nascosto. Se le impostazioni non si leggono, si mostrano tutti.
-  const shown = landingGames(hasServiceSupabaseEnv() ? await readHiddenGames().catch(() => []) : []);
+  // Chi non ha fatto l'accesso vede solo i giochi che l'admin non ha nascosto. Se le impostazioni non si leggono, valgono quelli nascosti di partenza.
+  const shown = landingGames(hasServiceSupabaseEnv() ? await readHiddenGames().catch(() => [...DEFAULT_HIDDEN]) : [...DEFAULT_HIDDEN]);
 
   return (
     <div className="survivor-landing">
@@ -66,6 +66,20 @@ export default async function HomePage() {
           subtitle="Premier League"
           clubs={PREMIER_CLUBS}
           clubsLabel="Squadre della Premier League"
+        /> : null}
+        {shown.includes("fantaventi") ? <GameCard
+          logo={<img className="game-logo survivor-landing__logo" src={brand.logoUrl || "/icons/icon-192.png"} alt="" />}
+          title="FantaVenti"
+          subtitle={FANTAVENTI_TAGLINE}
+          chips={FANTAVENTI_CHIPS}
+          chipsLabel="Come funziona"
+        /> : null}
+        {shown.includes("player-survivor") ? <GameCard
+          logo={<CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />}
+          title="Player Survivor"
+          subtitle={PLAYER_SURVIVOR_TAGLINE}
+          chips={PLAYER_SURVIVOR_CHIPS}
+          chipsLabel="I ruoli"
         /> : null}
       </section>
       <LegalLinks />

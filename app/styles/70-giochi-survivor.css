@@ -134,6 +134,21 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-life [data-kind="out"] .sv-skull { width: 20px; height: 20px; align-self: center; margin: 0; }
 .sv-life small { color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; }
 .sv-life-note { text-align: center; }
+.sv-roster > summary { display: grid; gap: 8px; cursor: pointer; list-style: none; }
+.sv-roster > summary::-webkit-details-marker { display: none; }
+.sv-roster-hint { display: flex; justify-content: center; align-items: center; gap: 8px; color: var(--accent); font-size: var(--fs-xs); }
+.sv-roster-hint i { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .2s; }
+.sv-roster[open] .sv-roster-hint i { transform: rotate(-135deg) translateY(-2px); }
+.sv-roster-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+@media (min-width: 520px) { .sv-roster-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sv-roster-cols h3 { margin: 0 0 8px; font-size: var(--fs-md, 1rem); }
+.sv-roster-cols h3[data-kind="alive"] { color: var(--ok); }
+.sv-roster-cols h3[data-kind="out"] { color: var(--danger); }
+.sv-roster-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 60vh; overflow-y: auto; }
+.sv-roster-cols li { display: grid; gap: 1px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 0; }
+.sv-roster-cols li[data-mine="true"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.sv-roster-cols li strong { font-size: var(--fs-sm, 0.9rem); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.sv-roster-cols li strong small, .sv-roster-cols li > small { font-size: var(--fs-xs); letter-spacing: normal; text-transform: none; color: var(--muted); font-weight: 400; }
 .sv-split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--surface-deep); }
 .sv-split i { display: block; height: 100%; transition: width 0.8s; }
 .sv-split i[data-kind="alive"], .sv-split i[data-kind="passed"] { background: var(--ok); }

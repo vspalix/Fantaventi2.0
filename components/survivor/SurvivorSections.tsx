@@ -261,23 +261,23 @@ export function TopPicks({ board, onTeam }: { board: Board; onTeam: (clubId: str
   const all = [...everyone].sort((a, b) => b.people - a.people || a.name.localeCompare(b.name, "it"));
   const most = Math.max(1, ...all.map((team) => team.people));
   return (
-    <>
-      <section className="card sv-top" aria-label="Le squadre più scelte">
+    <section className="card stack sv-picks" aria-label="Le scelte del turno">
+      <div className="sv-top" aria-label="Le squadre più scelte">
         <h2>Le più scelte</h2>
         <ul>
           {top.map((team) => <PickTile key={team.id} team={{ ...team, mood: teamMood(team), note: teamNote(team) }} />)}
         </ul>
-      </section>
+      </div>
       {least.length > 0 ? (
-        <section className="card sv-top sv-top-least" aria-label="Le squadre meno scelte">
+        <div className="sv-top sv-top-least" aria-label="Le squadre meno scelte">
           <h2>Le meno scelte</h2>
           <ul>
             {least.map((team) => <PickTile key={team.id} team={team} />)}
           </ul>
-        </section>
+        </div>
       ) : null}
-      <details className="card sv-all">
-        <summary>Tutte le squadre ({all.length})</summary>
+      <details className="sv-all">
+        <summary>Tutte le scelte ({all.length})</summary>
         <ul className="sv-teams" aria-label="Tutte le squadre e quante persone le hanno scelte">
           {all.map((team) => (
             <li key={team.id}>
@@ -294,7 +294,7 @@ export function TopPicks({ board, onTeam }: { board: Board; onTeam: (clubId: str
           ))}
         </ul>
       </details>
-    </>
+    </section>
   );
 }
 

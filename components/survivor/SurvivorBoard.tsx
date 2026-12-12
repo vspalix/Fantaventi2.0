@@ -1,14 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import type { Board, BoardTeam, RoundBoard } from "@/lib/survivor/board";
 
 // I pezzi della Home: quanti sono ancora vivi e le scelte del turno, in poco spazio.
 
 export const STANDING = { ahead: "sta vincendo", level: "sta pareggiando", behind: "sta perdendo" } as const;
 const TEAM_STATE = { won: "ha vinto", lost: "eliminati", pending: "in attesa", postponed: "rinviata: passano" } as const;
-const SHOWN_TEAMS = 8;
 
 export const share = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
@@ -92,32 +89,13 @@ export function teamNote(team: BoardTeam) {
   return `${TEAM_STATE[team.outcome]}${team.match ? ` · ${team.match}` : ""}`;
 }
 
-/** Le scelte di tutti nel turno: una riga per squadra, la barra sta sullo sfondo. */
-export function TurnPicks({ round, onTeam }: { round: RoundBoard; onTeam: (clubId: string) => void }) {
-  const [all, setAll] = useState(false);
-  const most = Math.max(1, ...round.teams.map((team) => team.people));
+/** Lo stato del turno in alto: titolo, barra di chi passa e chi cade. L'elenco delle squadre sta in «Tutte le squadre» (TopPicks). */
+export function TurnPicks({ round }: { round: RoundBoard }) {
   return (
     <section className="card stack sv-turn">
       <RoundTitle round={round} />
       <TurnBar round={round} />
-      {round.teams.length === 0 ? <p className="muted">Nessuno ha scelto in questo turno.</p> : (
-        <ul className="sv-teams" aria-label="Squadre scelte e quante persone">
-          {round.teams.slice(0, all ? undefined : SHOWN_TEAMS).map((team) => (
-            <li key={team.id}>
-              <button type="button" data-outcome={team.outcome} data-standing={team.playing?.standing} onClick={() => onTeam(team.id)}>
-                <i style={{ width: `${(team.people / most) * 100}%` }} aria-hidden="true" />
-                <SurvivorBadge teamName={team.name} size={22} />
-                <span>
-                  <strong>{team.name}</strong>
-                  <small>{team.outcome === "lost" ? <Skull className="sv-skull" /> : null}{teamNote(team)}</small>
-                </span>
-                <b>{team.people}<small>{team.people === 1 ? "persona" : "persone"}</small></b>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {round.teams.length > SHOWN_TEAMS ? <button type="button" className="ghost" onClick={() => setAll(!all)}>{all ? "Mostra meno" : `Tutte le squadre scelte (${round.teams.length})`}</button> : null}
+      {round.teams.length === 0 ? <p className="muted">Nessuno ha scelto in questo turno.</p> : null}
       {round.noPick > 0 ? <p className="sv-dead">{round.noPick === 1 ? "1 percorso non ha scelto e non aveva squadre libere: eliminato." : `${round.noPick} percorsi non hanno scelto e non avevano squadre libere: eliminati.`}</p> : null}
     </section>
   );

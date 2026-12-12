@@ -239,21 +239,27 @@ function PickTile({ team }: { team: { id: string; name: string; short: string; p
 /**
  * In Home: le 5 squadre più scelte nel turno, accese se sono ancora in gioco e spente se hanno già fatto cadere chi le ha scelte.
  * Sotto, le 5 meno scelte tra quelle che giocano nel turno: contano anche quelle che nessuno ha scelto.
+ * In fondo, chiusa, la sezione con tutte le squadre del turno: al tocco di una squadra si vedono le sue scelte in «Giornate».
  */
-export function TopPicks({ board }: { board: Board }) {
+export function TopPicks({ board, onTeam }: { board: Board; onTeam: (clubId: string) => void }) {
   const { round } = board;
   if (!round || round.teams.length === 0) return null;
   const picked = new Map(round.teams.map((team) => [team.id, team]));
   const top = [...round.teams].sort((a, b) => b.people - a.people).slice(0, TOP_TEAMS);
   const playing = round.matches.filter((match) => !match.held)
     .flatMap((match) => [{ id: match.homeId, name: match.homeName, short: match.home }, { id: match.awayId, name: match.awayName, short: match.away }]);
-  const least = playing
+  const everyone = playing
     .map((club) => {
       const team = picked.get(club.id);
-      return { id: club.id, name: club.name, short: club.short, people: team?.people ?? 0, mood: team ? teamMood(team) : null, note: team ? teamNote(team) : "Nessuno l'ha scelta" };
-    })
-    .sort((a, b) => a.people - b.people || a.name.localeCompare(b.name, "it"))
-    .slice(0, TOP_TEAMS);
+      return { id: club.id, name: club.name, short: club.short, people: team?.people ?? 0, mood: team ? teamMood(team) : null, note: team ? teamNote(team) : "Nessuno l'ha scelta", outcome: team?.outcome ?? "pending", standing: team?.playing?.standing };
+    });
+  // Una squadra scelta che non risulta tra quelle in campo (per esempio dopo un cambio di calendario) non deve sparire.
+  for (const team of round.teams) {
+    if (!everyone.some((item) => item.id === team.id)) everyone.push({ id: team.id, name: team.name, short: team.short, people: team.people, mood: teamMood(team), note: teamNote(team), outcome: team.outcome, standing: team.playing?.standing });
+  }
+  const least = [...everyone].sort((a, b) => a.people - b.people || a.name.localeCompare(b.name, "it")).slice(0, TOP_TEAMS);
+  const all = [...everyone].sort((a, b) => b.people - a.people || a.name.localeCompare(b.name, "it"));
+  const most = Math.max(1, ...all.map((team) => team.people));
   return (
     <>
       <section className="card sv-top" aria-label="Le squadre più scelte">
@@ -270,6 +276,24 @@ export function TopPicks({ board }: { board: Board }) {
           </ul>
         </section>
       ) : null}
+      <details className="card sv-all">
+        <summary>Tutte le squadre ({all.length})</summary>
+        <ul className="sv-teams" aria-label="Tutte le squadre e quante persone le hanno scelte">
+          {all.map((team) => (
+            <li key={team.id}>
+              <button type="button" data-outcome={team.outcome} data-standing={team.standing} onClick={() => onTeam(team.id)}>
+                <i style={{ width: `${(team.people / most) * 100}%` }} aria-hidden="true" />
+                <SurvivorBadge teamName={team.name} size={22} />
+                <span>
+                  <strong>{team.name}</strong>
+                  <small>{team.mood === "skull" ? <Skull className="sv-skull" /> : null}{team.note}</small>
+                </span>
+                <b>{team.people}<small>{team.people === 1 ? "persona" : "persone"}</small></b>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
     </>
   );
 }

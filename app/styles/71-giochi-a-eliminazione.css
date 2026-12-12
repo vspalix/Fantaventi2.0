@@ -98,6 +98,8 @@
 /* «Le meno scelte» in azzurro, per distinguerle a colpo d'occhio dalle più scelte in oro. */
 .sv-top-least li[data-alive="true"] { border-color: color-mix(in srgb, var(--mid, #9cc9ff) 45%, var(--line)); box-shadow: 0 0 12px color-mix(in srgb, var(--mid, #9cc9ff) 22%, transparent); }
 .sv-top-least b { color: var(--mid, #9cc9ff); }
+.sv-all summary { cursor: pointer; font-weight: 600; }
+.sv-all[open] > summary { margin-bottom: 10px; }
 /* Regolamento e FAQ aperti dentro la Home: una colonna sola anche sul computer. */
 .sv-doc { margin-top: 12px; }
 .sv-doc .rg { grid-template-columns: minmax(0, 1fr); }

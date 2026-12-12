@@ -25,24 +25,61 @@ export function Heart({ className }: { className?: string }) {
   );
 }
 
-/** Quanti percorsi sono ancora vivi e quanti caduti, con la barra che si svuota. */
+function Who({ person }: { person: { name: string; label: string; mine: boolean } }) {
+  return <strong>{person.name}{person.mine ? " (tu)" : ""}{person.label ? <small> {person.label}</small> : null}</strong>;
+}
+
+/**
+ * Quanti percorsi sono ancora vivi e quanti caduti, con la barra che si svuota.
+ * Si apre: da una parte chi è in gioco, dall'altra chi è fuori con la partita che l'ha eliminato.
+ */
 export function SurvivorTotals({ board }: { board: Board }) {
   const total = board.alive + board.out;
+  const { alive, out } = board.roster;
   return (
-    <div className="card sv-life">
-      <div className="sv-life-numbers">
-        <p data-kind="alive"><strong>{board.alive}</strong> <small>in gioco</small></p>
-        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "eliminato" : "eliminati"}</small></p>
+    <details className="card sv-life sv-roster">
+      <summary>
+        <div className="sv-life-numbers">
+          <p data-kind="alive"><strong>{board.alive}</strong> <small>in gioco</small></p>
+          <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "eliminato" : "eliminati"}</small></p>
+        </div>
+        {total > 0 ? (
+          <>
+            <div className="sv-split" aria-hidden="true">
+              <i data-kind="alive" style={{ width: `${(board.alive / total) * 100}%` }} />
+            </div>
+            <small className="sv-life-note">{board.out === 0 ? "Tutti ancora vivi" : `Resiste il ${share(board.alive, total)}%`}</small>
+          </>
+        ) : null}
+        <span className="sv-roster-hint">Tocca per vedere chi è dentro e chi è fuori <i aria-hidden="true" /></span>
+      </summary>
+      <div className="sv-roster-cols">
+        <section aria-label="In gioco">
+          <h3 data-kind="alive">In gioco ({alive.length})</h3>
+          {alive.length === 0 ? <p className="muted">Nessuno.</p> : (
+            <ul className="sv-chips">
+              {alive.map((person) => <li key={person.id} data-mine={person.mine}><Who person={person} /></li>)}
+            </ul>
+          )}
+        </section>
+        <section aria-label="Eliminati">
+          <h3 data-kind="out">Eliminati ({out.length})</h3>
+          {out.length === 0 ? <p className="muted">Nessuno.</p> : (
+            <ul>
+              {out.map((person) => (
+                <li key={person.id} data-mine={person.mine}>
+                  <Who person={person} />
+                  <small>
+                    {person.turn ? `Turno ${person.turn}${person.matchday ? ` · G${person.matchday}` : ""} · ` : ""}
+                    {person.club ? `${person.club}${person.match ? ` (${person.match})` : ""}` : "non ha scelto"}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-      {total > 0 ? (
-        <>
-          <div className="sv-split" aria-hidden="true">
-            <i data-kind="alive" style={{ width: `${(board.alive / total) * 100}%` }} />
-          </div>
-          <small className="sv-life-note">{board.out === 0 ? "Tutti ancora vivi" : `Resiste il ${share(board.alive, total)}%`}</small>
-        </>
-      ) : null}
-    </div>
+    </details>
   );
 }
 

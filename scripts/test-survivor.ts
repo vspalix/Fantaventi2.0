@@ -224,6 +224,10 @@ export function runSurvivorChecks() {
   same("Il parziale non tocca i risultati ufficiali", live.turns[0].matches.every((item) => !item.finished && item.homeGoals === null), true);
   same("Squadre usate: solo tra i percorsi accesi", [board.usage.paths, board.usage.teams.filter((team) => team.used > 0).map((team) => `${team.id} ${team.used}`)], [3, ["lazio 1", "milan 1", "roma 1"]]);
   same("Chi partecipa: percorsi vivi per persona, io per primo, caduti in fondo", board.entrants.map((item) => `${item.name} ${item.paths}`), ["bruno 1", "carla 1", "dario 1", "anna 0"]);
+  same("Elenco: in gioco (io per primo) e caduti con la partita che li ha eliminati", [
+    board.roster.alive.map((item) => item.name),
+    board.roster.out.map((item) => `${item.name} · turno ${item.turn} · ${item.club} · ${item.match}`),
+  ], [["bruno", "carla", "dario"], ["anna · turno 1 · inter · INT 0-2 MIL"]]);
   const digestOne = board.insights.turns[0];
   same("Statistiche: un solo turno visibile, le scelte del turno aperto restano segrete", [board.insights.turns.length, JSON.stringify(board.insights).includes("como")], [1, false]);
   same("Statistiche: passati, in attesa e caduti del turno", [digestOne.passed, digestOne.waiting, digestOne.out], [1, 2, 1]);
@@ -247,6 +251,8 @@ export function runSurvivorChecks() {
   const dTurn = dBoard.insights.turns[0];
   same("Statistiche: il gregge e chi ha fatto strage", [dTurn.crowd?.id, dTurn.crowd?.paths, dTurn.crowd?.outcome, dTurn.killer?.id, dTurn.killer?.paths], ["inter", 5, "won", "milan", 3]);
   same("Statistiche: il più coraggioso, a parità in ordine di nome", [dTurn.rarest?.id, dTurn.rarest?.who, dTurn.rarest?.outcome], ["como", ["Gioc g9"], "won"]);
+  same("Elenco: i caduti di un turno passato, anche senza la partita nota", dBoard.roster.out.map((item) => `${item.name} · turno ${item.turn} · ${item.club} · ${item.match}`), ["Gioc g5 · turno 1 · milan · null", "Gioc g6 · turno 1 · milan · null", "Gioc g7 · turno 1 · milan · null"]);
+  same("Elenco: gli altri sono in gioco", [dBoard.roster.alive.length, dBoard.roster.alive[0].name], [7, "Gioc g8"]);
   same("Statistiche: passati e caduti di un turno deciso", [dTurn.passed, dTurn.out, dTurn.live], [7, 3, false]);
   same("Statistiche: i rientri e le squadre libere di chi guarda", [dBoard.insights.rebought, dBoard.insights.mine], [1, [{ label: "Percorso 1", alive: true, free: 5 }]]);
   same("Statistiche: le scelte costate l'eliminazione e quelle ancora aperte", dBoard.favourites.map((team) => `${team.id} ${team.picks}/${team.out}/${team.pending}`), ["inter 5/0/0", "milan 3/3/0", "como 1/0/0", "roma 1/0/0"]);

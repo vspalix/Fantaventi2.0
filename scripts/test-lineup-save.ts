@@ -80,7 +80,7 @@ export async function runLineupSaveChecks() {
     save.includes(lockMessage) && !/scaduta|è chiusa|in corso|bloccata/i.test(lockMessage),
   );
 
-  const screen = read("components/leagues/LeagueHub.tsx");
+  const screen = read("components/leagues/useLineupEditor.ts");
   check(
     "In schermata un invio superato da uno più recente non parte",
     /saveQueue\.current = saveQueue\.current\.then\(async \(\) => \{\s*(\/\/[^\n]*\n\s*)*if \(lastSent\.current !== body\) return;/.test(screen),

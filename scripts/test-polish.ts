@@ -72,7 +72,7 @@ function memoryChecks() {
 
   const screen = read("components/leagues/LeagueHub.tsx");
   check("La versione tenuta non segna la lega attiva", screen.includes("if (preview) return;\n    void fetch(\"/api/active-league\"") || screen.includes("if (preview) return;\r\n    void fetch(\"/api/active-league\""), true);
-  check("La versione tenuta non rilegge la formazione", /if \(preview \|\| !week/.test(screen), true);
+  check("La versione tenuta non rilegge la formazione", /if \(preview \|\| !week/.test(read("components/leagues/useLineupEditor.ts")), true);
   const loading = read("components/leagues/LeagueLoading.tsx");
   check("La versione tenuta non si può toccare", /<div className="hub-preview"[^>]*\binert\b/.test(loading), true);
   check("Un link a una giornata aspetta la pagina nuova", loading.includes('query.get("giornata") ? null'), true);

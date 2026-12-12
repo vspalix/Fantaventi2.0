@@ -203,7 +203,7 @@ export async function runLineupAndPointsChecks() {
   check("Il server controlla prima di scrivere", checkedAt > 0 && checkedAt < saveSource.indexOf("submitLineupSerialized("));
   check(
     "La schermata spegne «Salva formazione» sotto gli 11",
-    readFileSync("components/leagues/LeagueHub.tsx", "utf8").includes("missingStarters(fielded.length)"),
+    readFileSync("components/leagues/useLineupEditor.ts", "utf8").includes("missingStarters(fielded.length)"),
   );
 
   // --- Rigori: +3 segnato, +3 parato, −3 sbagliato, una volta sola

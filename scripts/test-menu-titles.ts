@@ -14,9 +14,9 @@ const TITLE_ELSEWHERE: Record<string, string> = {
 
 /** Voci della barra e di «Altro», con il file del titolo della pagina che aprono. */
 const PLAYER_PAGES: [string, string][] = [
-  ["Formazione", "components/leagues/LeagueHub.tsx"],
-  ["Risultati", "components/leagues/LeagueHub.tsx"],
-  ["Classifica", "components/leagues/LeagueHub.tsx"],
+  ["Formazione", "components/leagues/HubHeader.tsx"],
+  ["Risultati", "components/leagues/HubHeader.tsx"],
+  ["Classifica", "components/leagues/HubHeader.tsx"],
   ["Squadra", "components/roster/RosterBuilder.tsx"],
   ["Leghe", "components/leagues/LeaguesHeader.tsx"],
   ["Albo d&apos;oro", "app/albo/page.tsx"],
@@ -65,10 +65,10 @@ export function runMenuTitleChecks() {
   const landing = read("components/leagues/LeagueLanding.tsx");
   const inside: [string, string][] = [
     ["Squadre", "components/leagues/LeagueTeams.tsx"],
-    ["Coppa", "components/leagues/LeagueHub.tsx"],
-    ["Bacheca", "components/leagues/LeagueHub.tsx"],
-    ["Regolamento", "components/leagues/LeagueHub.tsx"],
-    ["Impostazioni lega", "components/leagues/LeagueHub.tsx"],
+    ["Coppa", "components/leagues/HubHeader.tsx"],
+    ["Bacheca", "components/leagues/HubHeader.tsx"],
+    ["Regolamento", "components/leagues/HubHeader.tsx"],
+    ["Impostazioni lega", "components/leagues/HubHeader.tsx"],
   ];
   for (const [label, file] of inside) {
     const listed = landing.includes(`title: "${label}"`);

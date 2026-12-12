@@ -50,15 +50,15 @@ export function runScreenNoteChecks() {
   check("Chi c'è dall'inizio non ha note", entryNote({ entryMatchday: null, entryPoints: 0, skipped: 0 }) === null);
   check("Senza la giornata restano i punti", entryNote({ entryMatchday: null, entryPoints: 60, skipped: 1 }) === "Entrato in media con 60 punti");
 
-  const choice = read("app/globals.css").split("\n").find((line) => line.startsWith(".player.player-choice {")) ?? "";
+  const choice = read("app/styles/10-rosa.css").split("\n").find((line) => line.startsWith(".player.player-choice {")) ?? "";
   check("Le schede dei calciatori hanno il bordo dell'app, non quello del browser", /border:\s*1px solid var\(--line\)/.test(choice), choice.trim());
-  const standings = read("components/leagues/LeagueHub.tsx");
+  const standings = read("components/leagues/HubClassifica.tsx");
   check("La classifica non scrive una giornata fissa", !standings.includes("In attesa della giornata 1\""));
 
   const shown = [931, 931.5, 71.615, 0, -5, 6].map((value) => formatNumber(value)).join(" ");
   check("I numeri interi si leggono senza virgola, gli altri con", shown === "931 931,5 71,62 0 -5 6", shown);
   check("In Dashboard le medie hanno al massimo un decimale", formatNumber(68.75, 1) === "68,8" && formatNumber(72, 1) === "72");
-  const screens = ["components/home/HomeDashboard.tsx", "components/leagues/LeagueHub.tsx", "components/leagues/MatchdayResults.tsx", "components/leagues/H2hFixtures.tsx", "components/leagues/CupBracket.tsx", "components/lineups/CompactLineup.tsx", "lib/server/home-board.ts"];
+  const screens = ["components/home/HomeDashboard.tsx", "components/leagues/LeagueHub.tsx", "components/leagues/HubClassifica.tsx", "components/leagues/hub-helpers.ts", "components/leagues/PlayedLineup.tsx", "components/leagues/LineupTab.tsx", "components/leagues/MatchdayResults.tsx", "components/leagues/H2hFixtures.tsx", "components/leagues/CupBracket.tsx", "components/lineups/CompactLineup.tsx", "lib/server/home-board.ts"];
   const forced = screens.filter((file) => read(file).includes("minimumFractionDigits"));
   check("Nessuna schermata aggiunge «,0» per forza", forced.length === 0, forced.join(", "));
 

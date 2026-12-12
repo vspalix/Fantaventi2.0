@@ -57,7 +57,7 @@ export function SurvivorTotals({ board }: { board: Board }) {
         <section aria-label="In gioco">
           <h3 data-kind="alive">In gioco ({alive.length})</h3>
           {alive.length === 0 ? <p className="muted">Nessuno.</p> : (
-            <ul>
+            <ul className="sv-chips">
               {alive.map((person) => <li key={person.id} data-mine={person.mine}><Who person={person} /></li>)}
             </ul>
           )}

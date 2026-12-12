@@ -99,8 +99,11 @@
 .sv-top-least li[data-alive="true"] { border-color: color-mix(in srgb, var(--mid, #9cc9ff) 45%, var(--line)); box-shadow: 0 0 12px color-mix(in srgb, var(--mid, #9cc9ff) 22%, transparent); }
 .sv-top-least b { color: var(--mid, #9cc9ff); }
 .sv-all { border-top: 1px solid var(--line); padding-top: 12px; }
-.sv-all summary { cursor: pointer; font-weight: 600; }
+.sv-all > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); cursor: pointer; list-style: none; font-weight: 600; }
+.sv-all > summary::-webkit-details-marker { display: none; }
+.sv-all > summary i { flex: none; width: 8px; height: 8px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg) translateY(-2px); transition: transform .2s; }
 .sv-all[open] > summary { margin-bottom: 10px; }
+.sv-all[open] > summary i { transform: rotate(-135deg) translateY(-2px); }
 /* Regolamento e FAQ aperti dentro la Home: una colonna sola anche sul computer. */
 .sv-doc { margin-top: 12px; }
 .sv-doc .rg { grid-template-columns: minmax(0, 1fr); }

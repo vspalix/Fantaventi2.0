@@ -277,7 +277,7 @@ export function TopPicks({ board, onTeam }: { board: Board; onTeam: (clubId: str
         </div>
       ) : null}
       <details className="sv-all">
-        <summary>Tutte le scelte ({all.length})</summary>
+        <summary><span>Tutte le scelte ({all.length})</span><i aria-hidden="true" /></summary>
         <ul className="sv-teams" aria-label="Tutte le squadre e quante persone le hanno scelte">
           {all.map((team) => (
             <li key={team.id}>

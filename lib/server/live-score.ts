@@ -76,12 +76,7 @@ async function lineupRecords(admin: ReturnType<typeof createAdminSupabase>, game
  * Le regole con cui si calcola ogni squadra: quelle della sua lega in quella giornata, le stesse
  * di classifica e dettaglio. Senza una lega (o con più di una) resta il regolamento di stagione.
  */
-async function teamDefinitions(
-  admin: ReturnType<typeof createAdminSupabase>,
-  teamIds: string[],
-  seasonDefinition: RulesetDefinition,
-  matchday: number,
-) {
+async function readTeamLeagues(admin: ReturnType<typeof createAdminSupabase>, teamIds: string[]) {
   const members = await readAllChunks(teamIds, (ids, from, to) => admin
     .from("private_league_members")
     .select("private_league_id, fantasy_team_id")
@@ -97,6 +92,16 @@ async function teamDefinitions(
   }
   const leagueIds = [...new Set([...leaguesOf.values()].filter((ids) => ids.length === 1).map((ids) => ids[0]))];
   const settings = await readManyLeagueSettings(admin, leagueIds);
+  return { leaguesOf, leagueIds, settings };
+}
+
+async function teamDefinitions(
+  admin: ReturnType<typeof createAdminSupabase>,
+  teamLeagues: Promise<Awaited<ReturnType<typeof readTeamLeagues>>>,
+  seasonDefinition: RulesetDefinition,
+  matchday: number,
+) {
+  const { leaguesOf, leagueIds, settings } = await teamLeagues;
   const byLeague = new Map<string, RulesetDefinition>();
   for (const leagueId of leagueIds) {
     const { at } = await leagueDefinitions(admin, leagueId, seasonDefinition, settings.get(leagueId));
@@ -156,7 +161,11 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     .from("real_matches")
     .select("home_club_id, away_club_id, status")
     .eq("gameweek_id", gameweekId)));
-  const officeRead = wantsOffice ? early(planForgottenLineups(gameweekId, options?.teamIds)) : null;
+  const officeRead = wantsOffice
+    ? early(planForgottenLineups(gameweekId, options?.teamIds, { seasonId: gameweek.season_id as string, number: Number(gameweek.number) }))
+    : null;
+  // Con un elenco di squadre le loro leghe si leggono subito, insieme al resto.
+  const teamLeaguesAhead = options?.teamIds ? early(readTeamLeagues(admin, options.teamIds)) : null;
   const provisionalRead = wantsProvisional ? early(loadProvisionalVotes(gameweekId)) : null;
   const heldRead = early(heldClubsByWeek([gameweekId]));
 
@@ -254,7 +263,12 @@ async function loadContext(gameweekId: string, options?: { provisional?: boolean
     (await heldRead).get(gameweekId),
   );
 
-  const definitionOf = await teamDefinitions(admin, lineups.map((lineup) => lineup.fantasyTeamId), definition, number);
+  const definitionOf = await teamDefinitions(
+    admin,
+    teamLeaguesAhead ?? readTeamLeagues(admin, lineups.map((lineup) => lineup.fantasyTeamId)),
+    definition,
+    number,
+  );
 
   return {
     admin,

@@ -4,6 +4,7 @@ import { inLeagueRange, officeLineupMode } from "@/lib/league-rules";
 import { early } from "@/lib/server/early";
 import { reportError } from "@/lib/server/error-report";
 import { readManyLeagueSettings } from "@/lib/server/league-settings";
+import { seasonWeekIds } from "@/lib/server/season-weeks";
 import { inChunks, readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { PlayerRole } from "@/lib/types";
@@ -31,14 +32,22 @@ type RegistrationRow = {
  * se tutte le sue leghe danno la penalità, la squadra non ne riceve una.
  * La stessa funzione serve al calcolo ufficiale (che poi le salva) e alle schermate live (che le mostrano).
  */
-export async function planForgottenLineups(gameweekId: string, onlyTeamIds?: string[]) {
+export async function planForgottenLineups(
+  gameweekId: string,
+  onlyTeamIds?: string[],
+  /** Stagione e numero della giornata, se chi chiama li ha già letti. */
+  known?: { seasonId: string; number: number },
+) {
   const plans = new Map<string, OfficeSlot[]>();
   const admin = createAdminSupabase();
-  const week = await admin.from("gameweeks").select("id, number, season_id").eq("id", gameweekId).maybeSingle();
-  if (week.error) throw new Error(week.error.message);
-  if (!week.data) return plans;
-  const seasonId = week.data.season_id as string;
-  const number = Number(week.data.number);
+  let found = known;
+  if (!found) {
+    const week = await admin.from("gameweeks").select("id, number, season_id").eq("id", gameweekId).maybeSingle();
+    if (week.error) throw new Error(week.error.message);
+    if (!week.data) return plans;
+    found = { seasonId: week.data.season_id as string, number: Number(week.data.number) };
+  }
+  const { seasonId, number } = found;
 
   const wanted = onlyTeamIds ? [...new Set(onlyTeamIds)] : null;
   const seasonTeams = () => admin.from("fantasy_teams").select("id").eq("season_id", seasonId);
@@ -59,17 +68,10 @@ export async function planForgottenLineups(gameweekId: string, onlyTeamIds?: str
   const filed = new Set(existing.data.map((row) => row.fantasy_team_id as string));
   const missing = teamIds.filter((teamId) => !filed.has(teamId));
   if (missing.length === 0) return plans;
-  // Le giornate precedenti servono più avanti: intanto si leggono.
-  const earlierRead = early(Promise.resolve(admin
-    .from("gameweeks")
-    .select("id, number")
-    .eq("season_id", seasonId)
-    .lt("number", number)));
-
   const previousOf = async (ids: string[]) => {
-    const earlier = await earlierRead;
-    if (earlier.error) throw new Error(earlier.error.message);
-    const numberByWeek = new Map((earlier.data ?? []).map((row) => [row.id as string, Number(row.number)]));
+    const numberByWeek = new Map((await seasonWeekIds(admin, seasonId))
+      .filter((row) => Number(row.number) < number)
+      .map((row) => [row.id, Number(row.number)]));
     const earlierIds = [...numberByWeek.keys()];
     const previous = earlierIds.length === 0
       ? { data: [], error: null }
@@ -83,10 +85,33 @@ export async function planForgottenLineups(gameweekId: string, onlyTeamIds?: str
     if (previous.error) throw new Error(previous.error.message);
     return { numberByWeek, rows: previous.data };
   };
+  /** Ultima formazione, rosa e calciatori di queste squadre. */
+  const materialFor = async (ids: string[]) => {
+    const chosen = new Set(ids);
+    const stintsRead = early(activeStints(ids, number));
+    const { numberByWeek, rows: previous } = await previousOf(ids);
+    // La formazione più recente di ogni squadra.
+    const latest = new Map<string, { id: string; number: number }>();
+    for (const row of previous) {
+      const teamId = row.fantasy_team_id as string;
+      if (!chosen.has(teamId)) continue;
+      const rowNumber = numberByWeek.get(row.gameweek_id as string) ?? 0;
+      if (rowNumber > (latest.get(teamId)?.number ?? -1)) latest.set(teamId, { id: row.id as string, number: rowNumber });
+    }
+    const sourceByTeam = new Map([...latest].map(([teamId, source]) => [teamId, source.id]));
+
+    const [slotsByLineup, stints] = await Promise.all([slotsOfLineups([...sourceByTeam.values()]), stintsRead]);
+    const rosterIds = [...new Set([...stints.values()].flat())];
+    const slotIds = [...new Set([...slotsByLineup.values()].flat().map((slot) => slot.player_id))];
+    const [names, registrations] = await Promise.all([
+      playerNames(rosterIds),
+      registrationsOf(seasonId, [...new Set([...rosterIds, ...slotIds])]),
+    ]);
+    return { sourceByTeam, slotsByLineup, stints, names, registrations };
+  };
   // Quando si chiede solo per alcune squadre (le schermate di una lega) formazioni precedenti e
   // rose si leggono mentre si controllano le regole. Per tutto il sito si legge solo il necessario.
-  const previousAhead = wanted ? early(previousOf(missing)) : null;
-  const stintsAhead = wanted ? early(activeStints(missing, number)) : null;
+  const materialAhead = wanted ? early(materialFor(missing)) : null;
 
   const memberships = await readAllChunks(missing, (ids, from, to) => admin
     .from("private_league_members")
@@ -115,29 +140,9 @@ export async function planForgottenLineups(gameweekId: string, onlyTeamIds?: str
   });
   if (eligible.length === 0) return plans;
 
-  const chosen = new Set(eligible);
-  const { numberByWeek, rows: previous } = await (previousAhead ?? previousOf(eligible));
-  // La formazione più recente di ogni squadra.
-  const latest = new Map<string, { id: string; number: number }>();
-  for (const row of previous) {
-    const teamId = row.fantasy_team_id as string;
-    if (!chosen.has(teamId)) continue;
-    const rowNumber = numberByWeek.get(row.gameweek_id as string) ?? 0;
-    if (rowNumber > (latest.get(teamId)?.number ?? -1)) latest.set(teamId, { id: row.id as string, number: rowNumber });
-  }
-  const sourceByTeam = new Map([...latest].map(([teamId, source]) => [teamId, source.id]));
-
-  const [slotsByLineup, stints] = await Promise.all([
-    slotsOfLineups([...sourceByTeam.values()]),
-    stintsAhead ?? activeStints(eligible, number),
-  ]);
-  const stintsByTeam = new Map([...stints].filter(([teamId]) => chosen.has(teamId)));
-  const rosterIds = [...new Set([...stintsByTeam.values()].flat())];
-  const slotIds = [...new Set([...slotsByLineup.values()].flat().map((slot) => slot.player_id))];
-  const [names, registrations] = await Promise.all([
-    playerNames(rosterIds),
-    registrationsOf(seasonId, [...new Set([...rosterIds, ...slotIds])]),
-  ]);
+  const material = await (materialAhead ?? materialFor(eligible));
+  const { sourceByTeam, slotsByLineup, names, registrations } = material;
+  const stintsByTeam = material.stints;
 
   // Per ogni squadra bastano i dati dei suoi calciatori: scorrere tutto ogni volta costa troppo.
   const registrationsByPlayer = new Map<string, RegistrationRow[]>();

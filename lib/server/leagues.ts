@@ -20,6 +20,8 @@ import { freezeH2hCalendars, lastStartedMatchday } from "@/lib/server/h2h-calend
 import { assertCupAcceptsTeam, cupWeeks, fitDirectCups, keepCupBrackets } from "@/lib/server/cup-freeze";
 import { cupCapacity } from "@/lib/cup";
 import { newH2hCalendar } from "@/lib/h2h";
+import { early } from "@/lib/server/early";
+import { seasonWeekIds } from "@/lib/server/season-weeks";
 
 type LeagueRow = {
   id: string;
@@ -31,7 +33,7 @@ type LeagueRow = {
   end_matchday?: number;
 };
 
-type FantasyRow = { id: string; name: string; user_id: string };
+type FantasyRow = { id: string; name: string; user_id: string; season_id?: string; is_sandbox?: boolean };
 
 type JoinedLeague = {
   id: string;
@@ -629,16 +631,16 @@ export async function leagueFrame(leagueId: string) {
 
 export const getLeagueDetail = cache(async (userId: string, leagueId: string): Promise<LeagueDetail> => {
   const admin = createAdminSupabase();
-  const loaded = await readLeagueRow(admin, leagueId);
-  if (!loaded) throw httpError("Lega non trovata.", 404);
-  const { row: league, startMatchday, endMatchday, rangeReady } = loaded;
-  const membersRead = readAllRows((from, to) => admin
+  // Ciò che dipende solo dalla lega e dall'utente parte subito, insieme alla riga della lega.
+  // I permessi si controllano qui sotto, prima di restituire qualsiasi cosa.
+  const rowRead = early(readLeagueRow(admin, leagueId));
+  const membersRead = early(Promise.resolve(readAllRows((from, to) => admin
     .from("private_league_members")
-    .select("fantasy_team_id, fantasy_teams(id, name, user_id)")
+    .select("fantasy_team_id, fantasy_teams(id, name, user_id, season_id, is_sandbox)")
     .eq("private_league_id", leagueId)
     .order("fantasy_team_id")
-    .range(from, to));
-  const delegatesRead = delegateUserIds(admin, leagueId);
+    .range(from, to))));
+  const delegatesRead = early(delegateUserIds(admin, leagueId));
   // I nomi partono appena si sanno squadre e delegati, senza aspettare le altre letture.
   const peopleRead = Promise.all([membersRead, delegatesRead]).then(async ([members, delegateIds]) => {
     const teams = members.data.flatMap((row) => {
@@ -654,22 +656,37 @@ export const getLeagueDetail = cache(async (userId: string, leagueId: string): P
       .range(from, to));
     return { teams, profiles };
   });
-  const [sandboxFlag, team, roundCount, delegateIds, platformOverride, members, code, settings, people] = await Promise.all([
+  const seasonRead = rowRead.then((found) => (found
+    ? Promise.all([
+      seasonWeekIds(admin, found.row.season_id),
+      seasonCode(admin, found.row.season_id),
+    ])
+    : null));
+  const [loaded, sandboxFlag, delegateIds, platformOverride, members, settings, people, season] = await Promise.all([
+    rowRead,
     admin.from("private_leagues").select("is_sandbox").eq("id", leagueId).maybeSingle(),
-    teamInLeague(admin, userId, leagueId, league.season_id as string),
-    seasonRoundCount(admin, league.season_id as string),
     delegatesRead,
     isSuperAdmin(userId),
     membersRead,
-    seasonCode(admin, league.season_id as string),
-    readLeagueSettings(admin, league.id),
+    readLeagueSettings(admin, leagueId),
     peopleRead,
+    seasonRead,
   ]);
+  if (!loaded || !season) throw httpError("Lega non trovata.", 404);
+  const { row: league, startMatchday, endMatchday, rangeReady } = loaded;
+  const [weeks, code] = season;
+  const roundCount = weeks.length;
   if (!sandboxFlag.error && (sandboxFlag.data as { is_sandbox?: boolean } | null)?.is_sandbox) {
     throw httpError("Questa lega è il laboratorio sandbox e resta fuori dal gioco.", 404);
   }
 
   const isOwner = league.owner_user_id === userId;
+  // La propria squadra è tra quelle iscritte, già lette: stessa regola di `teamInLeague`.
+  const team = people.teams.find((row) => (
+    row.user_id === userId
+    && row.is_sandbox !== true
+    && (!row.season_id || row.season_id === league.season_id)
+  )) ?? null;
   const membership = team ? { fantasy_team_id: team.id } : null;
 
   const actor = leagueActor({

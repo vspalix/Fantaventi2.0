@@ -422,8 +422,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         </section>
       ) : null}
 
-      {latest.round && (latest.round.live || tournament.finished) ? <TurnPicks round={latest.round} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} /> : null}
-      <TopPicks board={latest} />
+      {latest.round && (latest.round.live || tournament.finished) ? <TurnPicks round={latest.round} /> : null}
+      <TopPicks board={latest} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} />
       {latest.round && !latest.round.live && !tournament.finished ? <p className="muted">Le scelte degli altri compaiono alla chiusura. I turni passati sono in «Giornate».</p> : null}
 
       <GameInfo competition={competition} />

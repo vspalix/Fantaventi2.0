@@ -226,24 +226,51 @@ function TeamGroups({ entries, teams, tournamentId, open, onOpen }: {
 
 const TOP_TEAMS = 5;
 
-/** In Home: le 5 squadre più scelte nel turno, accese se sono ancora in gioco e spente se hanno già fatto cadere chi le ha scelte. */
+function PickTile({ team }: { team: { id: string; name: string; short: string; people: number; mood: "heart" | "skull" | null; note: string } }) {
+  return (
+    <li data-alive={team.mood !== "skull"} title={team.note}>
+      <SurvivorBadge teamName={team.name} size={44} />
+      <b>{team.people}</b>
+      <small>{team.short || team.name}</small>
+    </li>
+  );
+}
+
+/**
+ * In Home: le 5 squadre più scelte nel turno, accese se sono ancora in gioco e spente se hanno già fatto cadere chi le ha scelte.
+ * Sotto, le 5 meno scelte tra quelle che giocano nel turno: contano anche quelle che nessuno ha scelto.
+ */
 export function TopPicks({ board }: { board: Board }) {
   const { round } = board;
   if (!round || round.teams.length === 0) return null;
+  const picked = new Map(round.teams.map((team) => [team.id, team]));
   const top = [...round.teams].sort((a, b) => b.people - a.people).slice(0, TOP_TEAMS);
+  const playing = round.matches.filter((match) => !match.held)
+    .flatMap((match) => [{ id: match.homeId, name: match.homeName, short: match.home }, { id: match.awayId, name: match.awayName, short: match.away }]);
+  const least = playing
+    .map((club) => {
+      const team = picked.get(club.id);
+      return { id: club.id, name: club.name, short: club.short, people: team?.people ?? 0, mood: team ? teamMood(team) : null, note: team ? teamNote(team) : "Nessuno l'ha scelta" };
+    })
+    .sort((a, b) => a.people - b.people || a.name.localeCompare(b.name, "it"))
+    .slice(0, TOP_TEAMS);
   return (
-    <section className="card sv-top" aria-label="Le squadre più scelte">
-      <h2>Le più scelte</h2>
-      <ul>
-        {top.map((team) => (
-          <li key={team.id} data-alive={teamMood(team) !== "skull"} title={teamNote(team)}>
-            <SurvivorBadge teamName={team.name} size={44} />
-            <b>{team.people}</b>
-            <small>{team.short || team.name}</small>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      <section className="card sv-top" aria-label="Le squadre più scelte">
+        <h2>Le più scelte</h2>
+        <ul>
+          {top.map((team) => <PickTile key={team.id} team={{ ...team, mood: teamMood(team), note: teamNote(team) }} />)}
+        </ul>
+      </section>
+      {least.length > 0 ? (
+        <section className="card sv-top" aria-label="Le squadre meno scelte">
+          <h2>Le meno scelte</h2>
+          <ul>
+            {least.map((team) => <PickTile key={team.id} team={team} />)}
+          </ul>
+        </section>
+      ) : null}
+    </>
   );
 }
 

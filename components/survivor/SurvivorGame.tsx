@@ -413,12 +413,26 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         </div>
       ) : null}
 
-      {view.inviteCode ? (
+      {view.inviteCode || view.invites.confirmed + view.invites.waiting > 0 ? (
         <section className="card stack">
-          <h2>Percorsi in regalo</h2>
-          <p>Dai il tuo codice a un amico: se entra scrivendolo e preme «Ho pagato» prima dell&apos;inizio, ricevi un percorso gratis (fino a due in tutto).</p>
-          <p className="sv-code">{view.inviteCode}</p>
-          <button type="button" className="primary" onClick={() => void share()}>Invita un amico</button>
+          <h2>Invita i tuoi amici</h2>
+          {view.invites.confirmed + view.invites.waiting > 0 ? (
+            <p>
+              <strong>{view.invites.confirmed === 1 ? "Hai portato 1 persona" : `Hai portato ${view.invites.confirmed} persone`}</strong>
+              {view.invites.waiting > 0 ? ` · ${view.invites.waiting} in attesa di conferma del pagamento` : ""}
+            </p>
+          ) : null}
+          {view.inviteCode ? (
+            <>
+              <p>
+                {view.giftsDone
+                  ? "Hai già i tuoi due percorsi in regalo. Il codice vale ancora: ogni persona che porti viene contata."
+                  : "Dai il tuo codice a un amico: se entra scrivendolo e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (fino a due in tutto). Puoi usarlo con quante persone vuoi: le contiamo tutte."}
+              </p>
+              <p className="sv-code">{view.inviteCode}</p>
+              <button type="button" className="primary" onClick={() => void share()}>Invita un amico</button>
+            </>
+          ) : null}
         </section>
       ) : null}
 

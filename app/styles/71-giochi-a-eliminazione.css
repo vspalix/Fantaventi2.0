@@ -210,3 +210,14 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .tg-btn svg { width: 18px; height: 18px; }
 .ac .card.tg-card { margin-bottom: 0; }
 
+
+/* Classifica inviti (pannello admin). */
+.sv-ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sv-ranking li { padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); }
+.sv-ranking summary { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; list-style: none; }
+.sv-ranking summary::-webkit-details-marker { display: none; }
+.sv-ranking summary > b { flex: 0 0 2.6em; }
+.sv-ranking summary > span { display: grid; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.sv-ranking summary > em { display: grid; justify-items: end; font-style: normal; font-weight: 700; font-size: 1.25rem; }
+.sv-ranking small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.sv-ranking p { margin: 8px 0 0; overflow-wrap: anywhere; }

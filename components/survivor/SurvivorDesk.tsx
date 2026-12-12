@@ -138,6 +138,8 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 20)}>Mostra altri ({shown.length - limit})</button> : null}
       </section>
 
+      {view.ranking.length > 0 ? <InviteRanking rows={view.ranking} /> : null}
+
       {rebuys.length > 0 ? (
         <section className="card stack">
           <h2>Possono rientrare ({rebuys.length})</h2>
@@ -160,6 +162,33 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         </section>
       ) : null}
     </>
+  );
+}
+
+/** Chi ha portato più persone: contano solo le quote segnate «Pagato». */
+function InviteRanking({ rows }: { rows: AdminView["ranking"] }) {
+  const [limit, setLimit] = useState(10);
+  return (
+    <section className="card stack">
+      <h2>Classifica inviti</h2>
+      <p className="muted">Conta ogni persona nuova di cui hai segnato «Pagato», una volta sola.</p>
+      <ul className="sv-ranking">
+        {rows.slice(0, limit).map((row) => (
+          <li key={row.playerId}>
+            <details>
+              <summary>
+                <b>{row.position}°</b>
+                <span><strong>{row.name}</strong>{row.email ? <small>{row.email}</small> : null}</span>
+                <em>{row.confirmed.length}{row.waiting.length > 0 ? <small>+{row.waiting.length} da confermare</small> : null}</em>
+              </summary>
+              {row.confirmed.length > 0 ? <p>Confermati: {row.confirmed.join(", ")}</p> : null}
+              {row.waiting.length > 0 ? <p className="muted">Da confermare: {row.waiting.join(", ")}</p> : null}
+            </details>
+          </li>
+        ))}
+      </ul>
+      {rows.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 20)}>Mostra altri ({rows.length - limit})</button> : null}
+    </section>
   );
 }
 

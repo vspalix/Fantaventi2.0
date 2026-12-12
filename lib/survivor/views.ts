@@ -14,6 +14,7 @@ import {
 import { boardView, matchViews } from "./board";
 import { isReadableCode } from "./invite";
 import { inviteOf, pathLabel } from "./labels";
+import { broughtBy, inviteRanking } from "./referrals";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, type PickOutcome } from "./rules";
 
 function clubLookup(snapshot: Snapshot) {
@@ -117,6 +118,8 @@ export function playerView(raw: Snapshot, userId: string, now: number) {
     return { name: player?.name ?? "Giocatore", label: path ? pathLabel(path, snapshot.paths) : "" };
   });
 
+  const brought = me ? broughtBy(snapshot, started(snapshot, now)).get(me.id) : undefined;
+
   return {
     /** L'ora del server: il conto alla rovescia parte da qui, non dall'orologio del telefono. */
     now,
@@ -134,7 +137,12 @@ export function playerView(raw: Snapshot, userId: string, now: number) {
     started: started(snapshot, now),
     canEnter: me === null && notStarted,
     canAddPath: me !== null && notStarted && nextPaidSlot(mine.map((path) => path.slot)) !== null,
-    inviteCode: me && notStarted && nextReferralSlot(mine.map((path) => path.slot)) !== null ? me.inviteCode : null,
+    /** Si mostra finché ci si può iscrivere, anche a regali finiti: ogni persona portata conta. */
+    inviteCode: me && notStarted ? me.inviteCode : null,
+    /** I percorsi in regalo sono finiti. */
+    giftsDone: nextReferralSlot(mine.map((path) => path.slot)) === null,
+    /** Quante persone ho portato: solo i numeri. */
+    invites: { confirmed: brought?.confirmed.length ?? 0, waiting: brought?.waiting.length ?? 0 },
     turn: turn ? {
       number: turn.number,
       matchday: turn.matchday,
@@ -240,5 +248,7 @@ export function adminView(snapshot: Snapshot, now: number) {
     lastSettled: last?.number ?? null,
     verdict: judged.state,
     players,
+    /** Chi ha portato più persone, per il premio. */
+    ranking: inviteRanking(snapshot, started(snapshot, now)),
   };
 }

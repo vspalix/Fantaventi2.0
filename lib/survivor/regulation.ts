@@ -30,6 +30,8 @@ Una squadra di ${league} a turno: se vince vai avanti, altrimenti sei fuori. L'u
 - Prima dell'inizio trovi il tuo codice invito.
 - Se un nuovo partecipante entra con il tuo codice e preme «Ho pagato» prima dell'inizio, ricevi un percorso in regalo.
 - I percorsi in regalo sono al massimo ${gifts}.
+- Il codice si può usare con quante persone vuoi: teniamo il conto di tutte quelle che porti, anche oltre i regali.
+- Conta solo chi è nuovo nel torneo, una volta a persona, quando l'organizzatore conferma il suo pagamento.
 
 ## 4. La scelta del turno
 

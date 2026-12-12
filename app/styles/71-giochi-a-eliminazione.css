@@ -95,6 +95,9 @@
 .sv-top li[data-alive="false"] { opacity: 0.38; filter: grayscale(1); }
 .sv-top b { color: var(--accent); font-size: var(--fs-xl, 1.4rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .sv-top small { color: var(--muted); font-size: 0.68rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* «Le meno scelte» in azzurro, per distinguerle a colpo d'occhio dalle più scelte in oro. */
+.sv-top-least li[data-alive="true"] { border-color: color-mix(in srgb, var(--mid, #9cc9ff) 45%, var(--line)); box-shadow: 0 0 12px color-mix(in srgb, var(--mid, #9cc9ff) 22%, transparent); }
+.sv-top-least b { color: var(--mid, #9cc9ff); }
 /* Regolamento e FAQ aperti dentro la Home: una colonna sola anche sul computer. */
 .sv-doc { margin-top: 12px; }
 .sv-doc .rg { grid-template-columns: minmax(0, 1fr); }

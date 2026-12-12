@@ -263,7 +263,7 @@ export function TopPicks({ board }: { board: Board }) {
         </ul>
       </section>
       {least.length > 0 ? (
-        <section className="card sv-top" aria-label="Le squadre meno scelte">
+        <section className="card sv-top sv-top-least" aria-label="Le squadre meno scelte">
           <h2>Le meno scelte</h2>
           <ul>
             {least.map((team) => <PickTile key={team.id} team={team} />)}

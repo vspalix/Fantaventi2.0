@@ -81,7 +81,7 @@
 .sv-rows li[data-state="out"] .sv-who strong { text-decoration: line-through; }
 .sv-rows li[data-state="out"] .sv-what small { color: var(--danger); }
 .sv-rows li[data-state="passed"] .sv-what small { color: var(--ok); }
-.sv-rules summary { cursor: pointer; text-transform: uppercase; letter-spacing: var(--title-tracking); }
+.sv-rules summary { cursor: pointer; }
 .sv-rules > ul { margin: 12px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.6; }
 .sv-lives-count { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 14px; text-transform: none; letter-spacing: normal; }
 .sv-lives-count > span { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 12px; text-align: center; }

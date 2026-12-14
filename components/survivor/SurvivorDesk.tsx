@@ -70,7 +70,7 @@ export function SurvivorDesk({ initial, initialTab, settings }: { initial: Admin
       <p className="sv-status">
         <i data-status={tournament.status}>{STATUS_LABEL[tournament.status]}</i>
         {tournament.isTest ? <i data-status="test">Prova</i> : null}
-        <span>{view.turn ? `Turno ${view.turn.number}${view.turn.matchday ? ` · Giornata ${view.turn.matchday}` : ""}` : "Nessun turno"}</span>
+        <span>{view.turn ? `Turno ${view.turn.number}${view.turn.matchday ? ` · Giornata ${view.turn.matchday}` : ""}${tournament.status === "open" ? (view.turn.closed ? " · scelte chiuse" : " · scelte aperte") : ""}` : "Nessun turno"}</span>
       </p>
 
       {tournament.status === "draft" ? (
@@ -121,6 +121,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   const shown = due.filter((item) => !needle || `${item.player.name} ${item.player.email ?? ""}`.toLowerCase().includes(needle));
   const rebuys = all.filter((item) => item.path.canRebuy);
   const missing = all.filter((item) => item.path.options.length > 0 && !item.path.pickClubId);
+  const missingNames = namesWithPaths(missing.map((item) => ({ name: item.player.name, id: item.player.id, label: item.path.label })));
 
   return (
     <>
@@ -167,7 +168,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         <section className="card stack">
           <h2>Devono ancora scegliere ({missing.length})</h2>
           <p>{view.turn.deadlineAt ? `Si chiude ${WHEN.format(view.turn.deadlineAt)}.` : "Chiudi tu le scelte da «Turno»."}</p>
-          {missing.length > 0 ? <p className="sv-names">{missing.slice(0, 40).map((item) => item.player.name).join(", ")}{missing.length > 40 ? ` e altri ${missing.length - 40}` : ""}</p> : null}
+          {missingNames.length > 0 ? <p className="sv-names">{missingNames.slice(0, 40).join(", ")}{missingNames.length > 40 ? ` e altri ${missingNames.length - 40}` : ""}</p> : null}
         </section>
       ) : null}
     </>
@@ -517,4 +518,19 @@ function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
       ) : null}
     </>
   );
+}
+
+/** Un nome per persona: chi ha più percorsi da scegliere dice quali, «Mario (percorsi 1 e 3)». */
+function namesWithPaths(items: { id: string; name: string; label: string }[]) {
+  const byPlayer = new Map<string, { name: string; numbers: string[] }>();
+  for (const item of items) {
+    const kept = byPlayer.get(item.id) ?? { name: item.name, numbers: [] };
+    kept.numbers.push(item.label.replace(/^\D+/, "") || item.label);
+    byPlayer.set(item.id, kept);
+  }
+  return [...byPlayer.values()].map(({ name, numbers }) => {
+    if (numbers.length < 2) return name;
+    const list = numbers.length === 2 ? numbers.join(" e ") : `${numbers.slice(0, -1).join(", ")} e ${numbers.at(-1)}`;
+    return `${name} (percorsi ${list})`;
+  });
 }

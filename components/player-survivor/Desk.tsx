@@ -147,6 +147,7 @@ export function PlayerSurvivorDesk({ initial, initialDetail, initialTab, setting
           ) : null}
       <section className="card stack">
         <h2>Tornei</h2>
+        {list.length === 0 ? <p className="small muted">Nessun torneo: creane uno qui sotto.</p> : null}
         {list.map((item) => (
           <button key={item.id} type="button" className="ghost" disabled={busy !== null} onClick={() => void call("Apri scheda", () => fetch(`/api/admin/player-survivor?id=${item.id}`))}>
             {item.name}{item.isTest ? " (prova)" : ""} · {STATUS[item.status]}

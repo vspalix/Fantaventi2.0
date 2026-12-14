@@ -194,6 +194,21 @@ export function runAdminDashboardChecks() {
   add("Registro: nomi chiari, anche per le righe senza dettagli", told === "Codice invito: AAA → BBB|Espulsione di un utente|Altra azione", told);
   const areas = ["league.points", "user.role", "sandbox.seed", "live.force", "votes.manual"].map(auditArea).join();
   add("Registro: ogni azione ha il suo gruppo", areas === "leagues,users,tests,matchday,matchday", areas);
+  const games = ["survivor.path.paid", "games.pay", "pronostico.create", "message.send"].map(auditArea).join();
+  add("Registro: giochi e messaggi hanno il loro gruppo", games === "games,games,games,messages", games);
+  const money = [
+    auditText("survivor.path.paid", { paid: true }),
+    auditText("survivor.path.paid", { paid: false }),
+    auditText("survivor.path.excluded", { excluded: true }),
+    auditText("survivor.path.rebuy", { turn: 1 }),
+    auditText("message.send", { title: "Ciao" }),
+    auditText("games.visibility", { hidden: true }),
+  ].join("|");
+  add(
+    "Registro: pagamenti, rientri e messaggi hanno un nome chiaro",
+    money === "Segnato «Pagato»|Tolto il «Pagato»|Percorso escluso|Rientro concesso|Messaggio inviato: «Ciao»|Gioco mostrato o nascosto agli utenti",
+    money,
+  );
 
   const failures = cases.filter((item) => !item.pass).map((item) => `${item.name}: ${item.detail}`);
   return { passed: cases.length - failures.length, total: cases.length, failures, cases };

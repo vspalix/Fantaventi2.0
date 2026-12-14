@@ -111,9 +111,9 @@ export function Dashboard({ data, games, overview, hidden, general, initial }: P
                 </span>
                 <small>{statusOf(game)}{hidden.includes(game) ? " · nascosto" : ""}</small>
                 <b>{joined ?? "–"}</b>
-                <small>iscritti</small>
+                <small>{joined === 1 ? "iscritto" : "iscritti"}</small>
                 <span className="dh-bar" aria-hidden="true"><span style={{ width: `${share}%` }} /></span>
-                <small>{joined === null ? "Dati non disponibili" : `${counted?.active ?? 0} attivi`}</small>
+                <small>{joined === null ? "Dati non disponibili" : `${counted?.active ?? 0} ${(counted?.active ?? 0) === 1 ? "attivo" : "attivi"}`}</small>
               </button>
             );
           })}

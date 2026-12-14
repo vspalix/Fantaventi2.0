@@ -5,6 +5,7 @@ import { messageIssue, messageLink, type Audience, type MessageDraft, type Recip
 import { completeTemplates, EDITABLE_KINDS } from "@/lib/notification-templates";
 import { FAKE_NOTICE, logFake, realNotificationsAllowed } from "@/lib/outbound";
 import { listBroadcastLeagues, recipientIds, sendBroadcast } from "@/lib/server/broadcast";
+import { writeAdminAudit } from "@/lib/server/audit";
 import { reportError } from "@/lib/server/error-report";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { survivorInGame, survivorMissing } from "@/lib/server/matchday-notices";
@@ -184,6 +185,15 @@ export async function sendMessage(input: unknown, self: { id: string; email: str
       void reportError("Messaggi: notifica sul telefono", error);
       result.pushFailed = true;
     }
+  }
+  // Nel registro solo gli invii veri, non le prove mandate a sé stessi.
+  if (!test) {
+    await writeAdminAudit(self.id, {
+      action: "message.send",
+      targetType: leagueId ? "league" : "platform",
+      targetId: leagueId,
+      detail: { title, people: result.people, to: userIds ? "scelti" : leagueId ? "lega" : "tutti" },
+    });
   }
   return result;
 }

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   GAMEWEEK_STATUSES,
-  TEST_TEAM_PASSWORD,
   type GameweekStatus,
   type GeneratedTestTeam,
   type LateJoinReport,
@@ -653,8 +652,8 @@ export function TestLab({ initial }: { initial: TestLabSnapshot }) {
       <article className="card stack">
         <h2>Squadre di test</h2>
         <p>
-          Ogni clic aggiunge cinque squadre nuove, con email <span className="code-inline">tester-N@fantaventi.test</span> e password
-          {" "}<span className="code-inline">{TEST_TEAM_PASSWORD}</span>.
+          Ogni clic aggiunge cinque squadre nuove, con email <span className="code-inline">tester-N@fantaventi.test</span> e la password
+          scritta in <span className="code-inline">TEST_TEAM_PASSWORD</span> nelle impostazioni di Vercel (senza, una casuale).
           La numerazione prosegue dopo le squadre già create. Ogni rosa ha un calciatore per club e 3 portieri.
           La formazione non viene scritta da sola: la schieri in Formazioni schierate.
           A ogni schieramento il modulo e i titolari dipendono dalla squadra e dalla giornata, quindi non restano uguali per tutti.

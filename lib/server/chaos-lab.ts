@@ -1,5 +1,5 @@
+import { testTeamPassword } from "@/lib/server/test-password";
 import { randomUUID } from "node:crypto";
-import { TEST_TEAM_PASSWORD } from "@/lib/admin-types";
 import { totalsDelta } from "@/lib/chaos/delta";
 import { evaluateRoster } from "@/lib/constraints";
 import { autoLineup } from "@/lib/formations";
@@ -31,7 +31,7 @@ function fail(message: string): never {
 async function findOrCreateChaosUser(admin: Admin, email: string) {
   const created = await admin.auth.admin.createUser({
     email,
-    password: TEST_TEAM_PASSWORD,
+    password: testTeamPassword(),
     email_confirm: true,
   });
   if (!created.error && created.data.user) return created.data.user.id;

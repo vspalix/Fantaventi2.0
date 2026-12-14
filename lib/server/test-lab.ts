@@ -1,7 +1,7 @@
+import { testTeamPassword } from "@/lib/server/test-password";
 import { randomUUID } from "node:crypto";
 import {
   GAMEWEEK_STATUSES,
-  TEST_TEAM_PASSWORD,
   type GameweekStatus,
   type GeneratedTestTeam,
   type AdminFiledLineup,
@@ -132,7 +132,7 @@ async function findOrCreateTestUser(
 ) {
   const created = await admin.auth.admin.createUser({
     email,
-    password: TEST_TEAM_PASSWORD,
+    password: testTeamPassword(),
     email_confirm: true,
   });
   if (!created.error && created.data.user) return created.data.user.id;
@@ -435,7 +435,7 @@ export async function generateTestTeams(userId: string, leagueId: string): Promi
       ?? weeks[0];
     created.push({
       email,
-      password: TEST_TEAM_PASSWORD,
+      password: testTeamPassword(),
       teamName,
       fantasyTeamId: teamId,
       players: picked.length,
@@ -785,7 +785,7 @@ export async function lateJoinTest(
 
   return {
     email,
-    password: TEST_TEAM_PASSWORD,
+    password: testTeamPassword(),
     teamName,
     fantasyTeamId: teamId,
     entryMatchday,

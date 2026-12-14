@@ -130,6 +130,12 @@ Il codice si può usare con quante persone vuoi: teniamo il conto di tutte quell
 
 Quota e montepremi li decide l'organizzatore. Si paga fuori dall'app, che non incassa e non conserva soldi, e poi si preme «Ho pagato».
 
+## Cos'è il «Pronostico gratis»?
+
+Un gioco bonus nella Home: l'organizzatore sceglie una partita di ${league} e cosa indovinare (1 X 2, Gol/No Gol oppure Over/Under). È gratis, lo può giocare anche chi è stato eliminato e non cambia niente nel torneo. Puoi cambiare risposta fino al calcio d'inizio.
+
+Si entra rispondendo alla prima partita: chi arriva a gioco iniziato aspetta il successivo. Se indovini passi al pronostico successivo; **se sbagli o non rispondi in tempo sei eliminato dal gioco bonus**. Se la partita viene rinviata non conta. Il gioco bonus è separato dal torneo: puoi essere fuori da uno e ancora in gioco nell'altro. Quando l'organizzatore fa partire un nuovo gioco bonus tornano tutti in gioco.
+
 ## Quando scopro se sono passato?
 
 Quando il risultato è ufficiale: non sempre subito al fischio finale. Intanto puoi seguire le partite di ${league}.

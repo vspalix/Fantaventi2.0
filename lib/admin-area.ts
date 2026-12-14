@@ -31,6 +31,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
       { href: "/admin/survivor", label: "Survivor", hint: "Tornei, pagamenti, prove" },
       { href: "/admin/last-man-standing", label: "Last Man Standing", hint: "Premier: tornei, pagamenti, prove" },
       { href: "/admin/player-survivor", label: "Player Survivor", hint: "Calciatori, tiri in porta, prove" },
+      { href: "/admin/pronostico", label: "Pronostico gratis", hint: "La partita da indovinare" },
     ],
   },
   {

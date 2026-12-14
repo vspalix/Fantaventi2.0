@@ -51,9 +51,15 @@ export async function playerScreen(userId: string, superAdmin: boolean, wanted: 
 
   const state = await loadState(row.id);
   const turn = openTurn(state) ?? state.turns.at(-1) ?? null;
-  const week = turn ? await loadWeek(row.season_id, turn.gameweek_id) : null;
-  const names = await loadNames(state.entries.map((entry) => entry.user_id));
   const entry = state.entries.find((item) => item.user_id === userId) ?? null;
+  // I nomi dei turni passati: chi ha cambiato squadra può non essere nel listone di oggi.
+  const burnt = entry && turn ? usedBefore(state, entry.id, turn.id) : new Set<string>();
+  // Settimana e nomi non dipendono tra loro: si leggono insieme.
+  const [week, names, pastNames] = await Promise.all([
+    turn ? loadWeek(row.season_id, turn.gameweek_id) : null,
+    loadNames(state.entries.map((item) => item.user_id)),
+    namesOfPlayers([...burnt]),
+  ]);
   const closed = turn ? isClosed(state, turn) : true;
   const playerName = (id: string) => week?.players.get(id)?.name ?? "?";
 
@@ -62,9 +68,6 @@ export async function playerScreen(userId: string, superAdmin: boolean, wanted: 
     picks: state.picks.filter((pick) => pick.turn_id === item.id && pick.entry_id === entry.id)
       .sort((a, b) => a.slot - b.slot).map((pick) => ({ playerId: pick.player_id, outcome: pick.outcome })),
   })) : [];
-  // I nomi dei turni passati: chi ha cambiato squadra può non essere nel listone di oggi.
-  const burnt = entry && turn ? usedBefore(state, entry.id, turn.id) : new Set<string>();
-  const pastNames = await namesOfPlayers([...burnt]);
 
   return {
     tournaments,

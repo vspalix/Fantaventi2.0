@@ -1,3 +1,4 @@
+import { early } from "@/lib/server/early";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -509,6 +510,8 @@ export async function loadStartersByRound(seasonId: string, teamId: string): Pro
 export async function loadSerieACalendar(): Promise<{ title: string; focus: number; rounds: SerieARound[] }> {
   const admin = createAdminSupabase();
   const season = await getCurrentSeason(admin);
+  // I nomi dei club non dipendono dalle partite: partono subito.
+  const clubsRead = early(Promise.resolve(admin.from("clubs").select("id, code, club_translations(locale, short_name, name)")));
   const weeks = await admin
     .from("gameweeks")
     .select("id, number, status")
@@ -534,10 +537,7 @@ export async function loadSerieACalendar(): Promise<{ title: string; focus: numb
       .order("kickoff_at", { ascending: true })
     : matches;
   if (plain.error) throw new Error(plain.error.message);
-  const clubIds = [...new Set((plain.data ?? []).flatMap((match) => [match.home_club_id as string, match.away_club_id as string]))];
-  const clubs = clubIds.length === 0
-    ? { data: [], error: null }
-    : await admin.from("clubs").select("id, code, club_translations(locale, short_name, name)").in("id", clubIds);
+  const clubs = await clubsRead;
   if (clubs.error) throw new Error(clubs.error.message);
   const names = new Map((clubs.data ?? []).map((club) => {
     const translations = club.club_translations as { locale?: string; short_name?: string; name?: string }[] | null;

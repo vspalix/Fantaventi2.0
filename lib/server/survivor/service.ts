@@ -6,6 +6,7 @@ import {
   choiceProblem,
   currentTurn,
   cycleFor,
+  heldClubs,
   lastSettledTurn,
   NO_DEADLINE,
   rebuyCheck,
@@ -32,7 +33,7 @@ import { skyTurns, withSkyScores } from "@/lib/survivor/sky";
 import { playerView } from "@/lib/survivor/views";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { remembered } from "./screen-cache";
-import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, must } from "./store";
+import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, movedMatches, must } from "./store";
 
 const SEASON_LAST_MATCHDAY = 38;
 const iso = (time: number) => new Date(time).toISOString();
@@ -115,11 +116,12 @@ async function seasonWeeks(source: RealSource, startMatchday: number): Promise<S
   const weeks = (must(await db.from("gameweeks").select("id, number, deadline_at").eq("season_id", source.seasonId).order("number")) as { id: string; number: number; deadline_at: string }[])
     .filter((week) => wanted(week.number));
   const matches = await loadRealMatches(weeks.map((week) => week.id));
+  const moved = movedMatches(matches);
   return weeks.map((week) => ({
     number: week.number,
     gameweekId: week.id,
     deadline: new Date(week.deadline_at).getTime(),
-    matches: matches.filter((match) => match.gameweek_id === week.id).map((match) => ({ kickoffAt: new Date(match.kickoff_at).getTime(), held: heldRow(match) })),
+    matches: matches.filter((match) => match.gameweek_id === week.id).map((match) => ({ kickoffAt: new Date(match.kickoff_at).getTime(), held: heldRow(match) || moved.has(match.id) })),
   }));
 }
 
@@ -273,6 +275,38 @@ async function applySettlement(snapshot: Snapshot, turnId: string, plan: NonNull
 }
 
 /**
+ * A scelte aperte annota quali partite sono rinviate: alla chiusura chi è rimasto su una di queste
+ * riceve la squadra d'ufficio. Chi l'aveva scelta viene avvisato subito.
+ */
+async function noteHeld(snapshot: Snapshot, now: number) {
+  const turn = currentTurn(snapshot);
+  if (snapshot.tournament.status !== "open" || !turn || turnClosed(turn, now)) return;
+  const held = heldClubs(turn).sort();
+  const before = new Set(turn.heldSeen ?? []);
+  if (held.length === before.size && held.every((id) => before.has(id))) return;
+  await logEvent(snapshot.tournament.id, "turn.held", null, null, { turnId: turn.id, clubIds: held });
+  turn.heldSeen = held;
+
+  const added = new Set(held.filter((id) => !before.has(id)));
+  const pathIds = new Set(snapshot.picks.filter((pick) => pick.turnId === turn.id && added.has(pick.clubId)).map((pick) => pick.pathId));
+  const playerIds = new Set(snapshot.paths.filter((path) => pathIds.has(path.id) && path.status === "alive" && !path.excluded).map((path) => path.playerId));
+  const userIds = snapshot.players.flatMap((player) => (playerIds.has(player.id) && player.userId ? [player.userId] : []));
+  if (userIds.length === 0) return;
+  const game = COMPETITIONS[snapshot.tournament.competition ?? "serie-a"];
+  await sendPushToUsers(userIds, {
+    title: game.name,
+    body: "La partita della squadra che hai scelto è rinviata: scegline un'altra prima della chiusura.",
+    url: game.path,
+  }).catch((error: unknown) => reportError("Avviso partita rinviata Survivor", error));
+}
+
+/** Dopo un rinvio segnato a mano: annota subito in tutti i tornei veri aperti, senza aspettare la sveglia. */
+export async function noteHeldMatches(now = Date.now()) {
+  const open = (await listTournamentRows()).filter((row) => row.status === "open" && !row.is_test);
+  for (const row of open) await noteHeld(await loadSnapshot(row.id), now);
+}
+
+/**
  * Porta avanti un torneo: chiude i turni scaduti, risolve quelli con i risultati e,
  * quando c'è un vincitore, lo chiude. Si può chiamare quante volte si vuole.
  */
@@ -286,6 +320,7 @@ export async function advance(tournamentId: string, now = Date.now()) {
     snapshot = await loadSnapshot(tournamentId);
   }
   const db = createAdminSupabase();
+  await noteHeld(snapshot, now);
   for (let guard = 0; guard <= SEASON_LAST_MATCHDAY; guard += 1) {
     const judged = verdict(snapshot, now);
     if (judged.state === "winner" || judged.state === "split") {
@@ -302,8 +337,8 @@ export async function advance(tournamentId: string, now = Date.now()) {
       const autos = missingPicks(snapshot, turn);
       if (autos.length > 0) {
         must(await db.from("survivor_picks").upsert(autos.map((row) => ({
-          id: randomUUID(), path_id: row.pathId, turn_id: turn.id, club_id: row.clubId, cycle: row.cycle, outcome: "pending", saved_at: iso(now),
-        })), { onConflict: "path_id,turn_id", ignoreDuplicates: true }));
+          id: snapshot.picks.find((pick) => pick.pathId === row.pathId && pick.turnId === turn.id)?.id ?? randomUUID(), path_id: row.pathId, turn_id: turn.id, club_id: row.clubId, cycle: row.cycle, outcome: "pending", saved_at: iso(now),
+        })), { onConflict: "path_id,turn_id" }));
         await logEvent(tournamentId, "turn.autopick", null, null, { turn: turn.number, count: autos.length });
         snapshot = await loadSnapshot(tournamentId);
       }
@@ -750,6 +785,7 @@ export async function setTestScore(tournamentId: string, matchId: string, score:
   if (!SCORES[score]) throw fail("Risultato non valido.", 400);
   const db = createAdminSupabase();
   must(await db.from("survivor_test_matches").update(SCORES[score]).eq("id", matchId));
+  await noteHeld(await loadSnapshot(tournamentId), Date.now());
 }
 
 export async function randomResults(tournamentId: string) {

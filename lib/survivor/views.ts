@@ -2,6 +2,7 @@
 import {
   choiceChecker,
   currentTurn,
+  heldClubs,
   rebuyCheck,
   startsAt,
   started,
@@ -48,6 +49,8 @@ export type PathView = {
   thanksTo: string | null;
   /** La squadra scelta nel turno in corso. */
   pick: ClubView | null;
+  /** La partita della squadra scelta è rinviata e c'è ancora tempo per cambiare. */
+  pickHeld: boolean;
   choices: ChoiceView[];
   history: HistoryView[];
   rebuyOpen: boolean;
@@ -92,6 +95,7 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
     referral: isReferralSlot(path.slot),
     thanksTo: inviteOf(path, snapshot.invites)?.inviteeName ?? null,
     pick: current ? plainClub(clubs, current.clubId) : null,
+    pickHeld: Boolean(open && current && path.status === "alive" && !path.excluded && heldClubs(turn!).includes(current.clubId)),
     choices,
     history: picks
       .filter((pick) => pick.turnId !== turn?.id || pick.outcome !== "pending")

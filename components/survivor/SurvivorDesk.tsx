@@ -402,7 +402,7 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
             {turn.closed ? "Scelte chiuse. " : turn.deadlineAt ? `Le scelte si chiudono ${WHEN.format(turn.deadlineAt)}. ` : ""}
             {premier
               ? "Chiusura e verdetti sono automatici, con orari e risultati di Sky. Se qualcosa non torna, correggi la partita qui sotto."
-              : "Chiusura e verdetti sono automatici, con i risultati di FantaVenti. Rinvii e risultati si correggono in Giornata."}
+              : "Chiusura e verdetti sono automatici, con i risultati di FantaVenti. Rinvii e risultati si correggono in Giornata, toccando la partita."}
           </p>
           {open ? <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "advance" }, "Aggiornato")}>Aggiorna adesso</button> : null}
         </div>

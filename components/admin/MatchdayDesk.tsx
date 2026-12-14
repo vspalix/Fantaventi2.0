@@ -97,6 +97,31 @@ function holdOf(match: MatchRow): MatchHold {
   return match.postponed ? "postponed" : "none";
 }
 
+/** Prima di così i voti possono ancora arrivare da soli, con il risultato. */
+const SCORE_AFTER = 3 * 60 * 60 * 1000;
+
+/** Il risultato scritto a mano, per quando non arriva da solo o è sbagliato. */
+function ScoreForm({ match, busy, disabled, onSave }: { match: MatchRow; busy: boolean; disabled: boolean; onSave: (home: number, away: number) => void }) {
+  const [home, setHome] = useState(match.homeGoals == null ? "" : String(match.homeGoals));
+  const [away, setAway] = useState(match.awayGoals == null ? "" : String(match.awayGoals));
+  const valid = /^\d{1,2}$/.test(home) && /^\d{1,2}$/.test(away);
+  return (
+    <form
+      className="gd-score"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (valid) onSave(Number(home), Number(away));
+      }}
+    >
+      <label><span>{match.homeName ?? match.home}</span><input inputMode="numeric" maxLength={2} value={home} onChange={(event) => setHome(event.target.value.trim())} /></label>
+      <label><span>{match.awayName ?? match.away}</span><input inputMode="numeric" maxLength={2} value={away} onChange={(event) => setAway(event.target.value.trim())} /></label>
+      <button className="sa-btn sa-btn-line" type="submit" disabled={disabled || !valid} aria-busy={busy}>
+        <BusyLabel pending={busy} idle="Salva risultato" busy="Salvo…" />
+      </button>
+    </form>
+  );
+}
+
 const title = (match: MatchRow) => `${match.homeName ?? match.home} – ${match.awayName ?? match.away}`;
 
 function holdLabel(hold: MatchHold) {
@@ -245,6 +270,14 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
     });
   }
 
+  function saveScore(match: MatchRow, home: number, away: number) {
+    return run("goals", `Salvare ${title(match)} ${home}-${away} come risultato finale?`, async () => {
+      await post("/api/admin/matches", { matchId: match.id, status: "finished", homeGoals: home, awayGoals: away });
+      refresh();
+      return `${title(match)}: risultato ${home}-${away} salvato.`;
+    });
+  }
+
   function recalculatePartial(match: MatchRow) {
     if (!gameweek || !closed) return;
     const question = `Ricalcolare solo le squadre che schierano un calciatore di ${match.homeName ?? match.home} o ${match.awayName ?? match.away}? Il resto della giornata ${gameweek.number} resta com'è.`;
@@ -373,6 +406,18 @@ export function MatchdayDesk({ initial }: { initial: TestLabSnapshot }) {
                           ))}
                         </div>
                         <p className="db-note">Rinviata o sospesa: la giornata non la aspetta e ogni lega dà a quei calciatori 6 politico o S.V.</p>
+                        {holdOf(match) === "none" && now - new Date(match.kickoffAt).getTime() > SCORE_AFTER ? (
+                          <>
+                            <ScoreForm
+                              key={`${match.id}:${match.homeGoals}:${match.awayGoals}`}
+                              match={match}
+                              busy={pending === "goals"}
+                              disabled={pending !== null}
+                              onSave={(home, away) => void saveScore(match, home, away)}
+                            />
+                            <p className="db-note">Il risultato arriva da solo con i voti: scrivilo qui solo se manca o è sbagliato. Serve a Survivor.</p>
+                          </>
+                        ) : null}
                         {closed && holdOf(match) === "none" ? (
                           <button className="sa-btn sa-btn-line" type="button" disabled={pending !== null} aria-busy={pending === "partial"} onClick={() => void recalculatePartial(match)}>
                             <BusyLabel pending={pending === "partial"} idle="Ricalcolo parziale" busy="Ricalcolo…" />

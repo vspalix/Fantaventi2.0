@@ -5,13 +5,14 @@ import { gameLanding } from "../lib/game-choice";
 import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews, pathHistory } from "../lib/survivor/board";
-import { autoClub, missingPicks, type Snapshot } from "../lib/survivor/engine";
+import { autoClub, missingPicks, settlement, withAutoPicks, type Snapshot, type Turn } from "../lib/survivor/engine";
 import { parseSkyScores, skyTurns, withSkyScores } from "../lib/survivor/sky";
 import { finishedScores, readScores } from "../lib/server/provisional-votes";
 import {
   beforeStart,
   clubChoices,
   isReferralSlot,
+  movedKickoffs,
   nextPaidSlot,
   nextReferralSlot,
   pickOutcome,
@@ -59,6 +60,37 @@ export function runSurvivorChecks() {
     { kickoffAt: 100, held: true }, { kickoffAt: 300, held: false }, { kickoffAt: 200, held: false },
   ]), 200);
   same("Chiusura: nessuna partita", turnDeadline([]), null);
+
+  const day = 86_400_000;
+  same("Partita spostata di settimane: trovata", movedKickoffs([0, day, day, 2 * day, 30 * day]), [false, false, false, false, true]);
+  same("Turno normale su quattro giorni: niente spostate", movedKickoffs([0, day, 2 * day, 3 * day]), [false, false, false, false]);
+  same("Anticipo di settimane: trovato", movedKickoffs([0, 20 * day, 21 * day, 21 * day]), [true, false, false, false]);
+
+  {
+    const turnMatches = [
+      { id: "m1", ...match("c1", "c2", null, true), kickoffAt: 100 },
+      { id: "m2", ...match("c3", "c4", [1, 0]), kickoffAt: 100 },
+    ];
+    const snapshotWith = (heldSeen: string[]): Snapshot => {
+      const turn: Turn = { id: "t1", number: 1, matchday: 1, deadlineAt: 100, lockedAt: null, settledAt: null, matches: turnMatches, heldSeen };
+      return {
+        tournament: { id: "x", seasonId: "s", name: "T", startMatchday: 1, status: "open", prizeText: "", isTest: false, result: null },
+        clubs: ["c1", "c2", "c3", "c4"].map((id) => ({ id, code: id, name: id, short: id })),
+        turns: [turn],
+        players: [],
+        paths: [{ id: "p", playerId: "u", slot: 1, status: "alive", eliminatedTurn: null, paid: true, excluded: false, removed: false, unclaimed: false }],
+        picks: [{ id: "k", pathId: "p", turnId: "t1", clubId: "c1", cycle: 0, outcome: "pending" }],
+        rebuys: [],
+      };
+    };
+    const early = snapshotWith(["c1", "c2"]);
+    const late = snapshotWith([]);
+    same("Rinviata prima della chiusura: serve la scelta d'ufficio", missingPicks(early, early.turns[0]).map((row) => row.clubId), ["c3"]);
+    same("Rinviata prima della chiusura: a video la scelta è sostituita", withAutoPicks(early, 200).picks.map((pick) => pick.clubId), ["c3"]);
+    same("Rinviata prima della chiusura: non si passa gratis", settlement(early, early.turns[0], 200)?.eliminated, ["p"]);
+    same("Rinviata dopo la chiusura: la scelta resta", missingPicks(late, late.turns[0]), []);
+    same("Rinviata dopo la chiusura: si passa", settlement(late, late.turns[0], 200), { outcomes: [{ pickId: "k", outcome: "postponed" }], eliminated: [] });
+  }
 
   same("Squadre usate: non tornano", clubChoices(CLUBS, ["c1", "c2"]).available.length, 18);
   same("Dopo 20 squadre si ricomincia", clubChoices(CLUBS, CLUBS), { cycle: 1, available: CLUBS });

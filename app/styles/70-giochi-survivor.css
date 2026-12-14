@@ -85,6 +85,7 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-chosen b { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; overflow-wrap: anywhere; }
 .sv-chosen em { color: var(--muted); font-style: normal; }
 .sv-chosen > small { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.sv-chosen > small.sv-held { color: var(--danger); }
 .sv-alive { color: var(--ok); }
 .card p.sv-alive, .sv p.sv-alive { color: var(--ok); }
 .card p.sv-dead, .sv p.sv-dead, .sv-dead { color: var(--danger); }

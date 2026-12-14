@@ -168,7 +168,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       : entry.state === "passed" ? "passa il turno"
       : entry.standing === "ahead" ? "sta vincendo"
       : entry.standing ? "per ora sarebbe fuori" : null;
-    return { inGame, alive: inGame && entry?.state !== "out", text: going ?? pathState(item) };
+    // «behind»: non è ancora fuori, ma per come sta andando lo sarebbe. Non va scritto in verde.
+    const behind = going === "per ora sarebbe fuori";
+    return { inGame, alive: inGame && entry?.state !== "out", behind, text: going ?? pathState(item) };
   };
   const open = (next: Tab) => {
     setTab(next);
@@ -273,7 +275,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           {(() => {
             const now = standingOf(path);
             return (
-              <div className="sv-chosen" data-out={!now.alive}>
+              <div className="sv-chosen" data-out={!now.alive || now.behind}>
                 <p>
                   <strong>{path.label}</strong>
                   <span>{now.text}</span>
@@ -283,6 +285,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 ) : (
                   <em>{turn.closed ? "scelta d'ufficio" : "da scegliere"}</em>
                 )}
+                {path.pickHeld ? (
+                  <small className="sv-held" role="alert">Partita rinviata: scegli un&apos;altra squadra. Se non cambi, alla chiusura ne ricevi una d&apos;ufficio.</small>
+                ) : null}
                 {path.unclaimed || path.excluded ? null : (
                   <small>
                     {path.thanksTo ? `Attivo grazie a ${path.thanksTo}` : path.referral ? "Percorso in regalo" : path.paid ? "Pagamento confermato" : "Pagamento da confermare"}

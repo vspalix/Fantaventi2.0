@@ -137,10 +137,11 @@ export function playerView(raw: Snapshot, userId: string, now: number) {
       split: snapshot.tournament.result?.state === "split",
       winners,
     },
-    entered: me !== null,
+    // Iscritto è chi ha almeno un percorso: un Ambassador può avere il codice senza giocare.
+    entered: mine.length > 0,
     started: started(snapshot, now),
-    canEnter: me === null && notStarted,
-    canAddPath: me !== null && notStarted && nextPaidSlot(mine.map((path) => path.slot)) !== null,
+    canEnter: mine.length === 0 && notStarted,
+    canAddPath: mine.length > 0 && notStarted && nextPaidSlot(mine.map((path) => path.slot)) !== null,
     /** Si mostra finché ci si può iscrivere, anche a regali finiti: ogni persona portata conta. */
     inviteCode: me && notStarted ? me.inviteCode : null,
     /** I percorsi in regalo sono finiti. */
@@ -223,13 +224,16 @@ export function adminView(snapshot: Snapshot, now: number) {
         rebuys: snapshot.rebuys.filter((rebuy) => rebuy.pathId === path.id).sort((a, b) => a.eliminatedTurn - b.eliminatedTurn),
       };
     }),
-  })).sort((left, right) => left.name.localeCompare(right.name, "it"));
+  }))
+    // Chi è solo Ambassador non gioca: non sta fra i giocatori.
+    .filter((player) => player.paths.length > 0)
+    .sort((left, right) => left.name.localeCompare(right.name, "it"));
 
   return {
     tournament: snapshot.tournament,
     started: started(snapshot, now),
     /** Iscritti veri ancora senza un percorso collegato: l'elenco di «Grazie a chi si è iscritto?», uno per tutti. */
-    invitable: snapshot.players.flatMap((player) => (player.userId && !linked.has(player.userId)
+    invitable: snapshot.players.flatMap((player) => (player.userId && !linked.has(player.userId) && snapshot.paths.some((path) => path.playerId === player.id)
       ? [{ userId: player.userId, playerId: player.id, name: player.name, inviterPlayerId: invites.find((invite) => invite.inviteeUserId === player.userId)?.inviterPlayerId ?? null }]
       : [])),
     clubs: snapshot.clubs.map((club) => ({ id: club.id, name: club.name, short: club.short })),

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { cleanName, cleanPhone } from "@/lib/registration";
 import { reportError } from "@/lib/server/error-report";
+import { isSuperAdmin } from "@/lib/server/platform-role";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { sendTelegramMessage } from "@/lib/server/telegram-alert";
 import { sendPushToUsers } from "@/lib/server/web-push";
@@ -35,6 +36,9 @@ export async function ambassadorStatusOf(playerId: string) {
   return (await rowOf(playerId))?.status ?? null;
 }
 
+/** Per chi non è ancora nel torneo serve solo sapere se la tabella c'è. */
+const NOBODY = "00000000-0000-0000-0000-000000000000";
+
 /** Chi ha già un percorso in regalo non può cambiare strada: avrebbe regalo e compenso. */
 function mayApply(snapshot: Snapshot, playerId: string, row: Row | null, now: number) {
   return snapshot.tournament.status === "open"
@@ -53,10 +57,11 @@ function invitedBy(snapshot: Snapshot, playerId: string, now: number): InvitedPe
 
 export async function ambassadorScreen(snapshot: Snapshot, userId: string, now: number): Promise<AmbassadorView | null> {
   const me = snapshot.players.find((player) => player.userId === userId);
-  if (!me) return null;
-  const row = await rowOf(me.id);
+  // Si può chiedere anche senza iscriversi alla competizione.
+  const playerId = me?.id ?? NOBODY;
+  const row = await rowOf(playerId);
   if (row === undefined) return null;
-  const canApply = mayApply(snapshot, me.id, row, now);
+  const canApply = mayApply(snapshot, playerId, row, now);
   // Niente da mostrare a chi non può chiedere e non ha una richiesta viva.
   if (!canApply && (!row || row.status === "rejected")) return null;
   const profile = canApply
@@ -66,7 +71,7 @@ export async function ambassadorScreen(snapshot: Snapshot, userId: string, now: 
     canApply,
     status: row?.status ?? null,
     code: row?.code ?? null,
-    people: row?.status === "approved" ? invitedBy(snapshot, me.id, now) : [],
+    people: row?.status === "approved" ? invitedBy(snapshot, playerId, now) : [],
     form: canApply ? { firstName: profile?.first_name ?? "", lastName: profile?.last_name ?? "", phone: profile?.phone ?? "" } : null,
   };
 }
@@ -87,12 +92,12 @@ async function assertCodeFree(code: string, playerId: string) {
 
 export async function requestAmbassador(userId: string, tournamentId: string, input: { firstName?: string; lastName?: string; phone?: string; code?: string }, now = Date.now()) {
   const snapshot = await loadSnapshot(tournamentId);
+  if (snapshot.tournament.isTest && !(await isSuperAdmin(userId).catch(() => false))) throw fail("Torneo non trovato.", 404);
   const me = snapshot.players.find((player) => player.userId === userId);
-  if (!me) throw fail("Prima entra nella competizione.");
-  const row = await rowOf(me.id);
+  const row = await rowOf(me?.id ?? NOBODY);
   if (row === undefined) throw fail("Gli Ambassador non sono ancora attivi.");
   if (row && row.status !== "rejected") throw fail("Hai già inviato la richiesta.");
-  if (!mayApply(snapshot, me.id, row, now)) throw fail("Ora non puoi più diventare Ambassador: il torneo è iniziato o hai già un percorso in regalo.");
+  if (!mayApply(snapshot, me?.id ?? NOBODY, row, now)) throw fail("Ora non puoi più diventare Ambassador: il torneo è iniziato o hai già un percorso in regalo.");
 
   const firstName = cleanName(input.firstName, "Il nome");
   const lastName = cleanName(input.lastName, "Il cognome");
@@ -100,14 +105,17 @@ export async function requestAmbassador(userId: string, tournamentId: string, in
   if (!firstName || !lastName || !phone) throw fail("Servono nome, cognome e cellulare.", 400);
   const code = cleanAmbassadorCode(input.code);
   if (!code) throw fail("Il codice deve avere da 4 a 20 lettere o numeri.", 400);
-  await assertCodeFree(code, me.id);
+  await assertCodeFree(code, me?.id ?? NOBODY);
+  // Il codice vive nella scheda del torneo, senza percorsi e quindi senza quota.
+  // Importato qui: il servizio di Survivor usa a sua volta questo file.
+  const playerId = me?.id ?? await (await import("./service")).addPlayer(tournamentId, userId, null, now);
 
   const db = createAdminSupabase();
   must(await db.from("profiles").update({ first_name: firstName, last_name: lastName, phone }).eq("id", userId));
   const values = { code, status: "pending", requested_at: new Date(now).toISOString(), decided_at: null, decided_by: null, paid_at: null };
   const { error } = row
     ? await db.from("survivor_ambassadors").update(values).eq("id", row.id)
-    : await db.from("survivor_ambassadors").insert({ id: randomUUID(), tournament_id: tournamentId, player_id: me.id, ...values });
+    : await db.from("survivor_ambassadors").insert({ id: randomUUID(), tournament_id: tournamentId, player_id: playerId, ...values });
   if (error && /duplicate key|23505/i.test(error.message)) throw fail("Questo codice è già preso: scegline un altro.");
   must({ data: null, error });
   await notifyAdmins(`${firstName} ${lastName}`, COMPETITIONS[snapshot.tournament.competition ?? "serie-a"].name);

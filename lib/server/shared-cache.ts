@@ -7,6 +7,7 @@ import { reportError } from "@/lib/server/error-report";
 
 export const SHARED_TAGS = {
   announcements: "shared:announcements",
+  bonusGame: "shared:bonus-game",
   brand: "shared:brand",
   clubBadges: "shared:club-badges",
   listone: "shared:listone",

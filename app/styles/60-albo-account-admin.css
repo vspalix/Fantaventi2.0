@@ -82,7 +82,7 @@
 .adm-field > span { display: flex; justify-content: space-between; gap: 10px; }
 .adm-field small { font-variant-numeric: tabular-nums; }
 .adm-field small[data-over="true"] { color: #f19a8a; font-weight: 600; }
-.sa-root .adm-field input, .sa-root .adm-field textarea { width: 100%; min-height: 44px; margin: 0; padding: 10px 12px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.14); background: #12110e; color: #f4efe4; font: inherit; font-size: 16px; }
+.sa-root .adm-field input, .sa-root .adm-field textarea, .sa-root .adm-field select { width: 100%; min-height: 44px; margin: 0; padding: 10px 12px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(255, 240, 210, 0.14); background: #12110e; color: #f4efe4; font: inherit; font-size: 16px; }
 .adm-field textarea { resize: vertical; line-height: 1.4; }
 .adm-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 0; cursor: default; }
 .sa-root label.adm-row { margin: 0; color: #f4efe4; cursor: pointer; }

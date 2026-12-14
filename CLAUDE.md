@@ -54,6 +54,8 @@ Sito con quattro giochi (si accendono e spengono in Admin › Giochi, elenco in 
 | Last Man Standing | Come Survivor, sulla Premier | `lib/survivor/regulation.ts` |
 | Player Survivor | Un difensore, un centrocampista, un attaccante a turno | `lib/player-survivor/regulation.ts` |
 
+Nelle home di Survivor e Last Man Standing c’è anche il «Pronostico gratis»: una partita per gioco scelta in Admin › Pronostico gratis, risultato dal calendario, si entra dalla prima partita, chi sbaglia o non risponde esce (`lib/pronostico.ts`, prove in `scripts/test-pronostico.ts`).
+
 I «Locali col QR» (Admin › Ambassador) portano iscritti senza avere un account: il QR apre `app/qr/` e il codice del locale arriva già scritto quando si entra in Survivor o Last Man Standing (`lib/server/survivor/venues.ts`). L’indirizzo nel QR è `SITE_URL` in `lib/social.ts`: se cambia il dominio, il vecchio deve continuare a portare al nuovo.
 
 - **Tecnologie:** Next.js 15, React 19, TypeScript, stili in `app/styles/` e `app/globals.css`.

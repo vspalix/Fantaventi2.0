@@ -1,0 +1,112 @@
+// Gioco bonus «Pronostico gratis»: regole. Uno per Survivor e uno per Last Man, staccati tra loro e dal torneo:
+// si entra dalla prima partita; chi sbaglia o non risponde è fuori, fino a quando l'admin ne fa partire un altro.
+import type { Competition } from "@/lib/survivor/competition";
+
+export const MARKETS = { "1x2": "1 X 2", gol: "Gol / No Gol", ou: "Over / Under" } as const;
+export type Market = keyof typeof MARKETS;
+
+export const OU_LINES = [0.5, 1.5, 2.5, 3.5, 4.5] as const;
+
+export type Choice = { id: string; label: string };
+
+/** Come si scrive una soglia: «2,5». */
+const lineText = (line: number) => String(line).replace(".", ",");
+
+export function isMarket(value: unknown): value is Market {
+  return typeof value === "string" && Object.hasOwn(MARKETS, value);
+}
+
+export function choicesFor(market: Market, line: number | null): Choice[] {
+  if (market === "1x2") return [{ id: "1", label: "1" }, { id: "X", label: "X" }, { id: "2", label: "2" }];
+  if (market === "gol") return [{ id: "gol", label: "Gol" }, { id: "nogol", label: "No Gol" }];
+  return [{ id: "over", label: `Over ${lineText(line ?? 2.5)}` }, { id: "under", label: `Under ${lineText(line ?? 2.5)}` }];
+}
+
+export function choiceLabel(market: Market, line: number | null, id: string) {
+  return choicesFor(market, line).find((item) => item.id === id)?.label ?? id;
+}
+
+export function questionFor(market: Market, line: number | null) {
+  if (market === "1x2") return "Chi vince? 1 in casa, X pareggio, 2 fuori casa.";
+  if (market === "gol") return "Segnano tutte e due?";
+  return `Quanti gol in tutto: più o meno di ${lineText(line ?? 2.5)}?`;
+}
+
+/** L'esito uscito, dal risultato finale. */
+export function outcomeOf(market: Market, line: number | null, home: number, away: number) {
+  if (market === "1x2") return home > away ? "1" : home < away ? "2" : "X";
+  if (market === "gol") return home > 0 && away > 0 ? "gol" : "nogol";
+  return home + away > (line ?? 2.5) ? "over" : "under";
+}
+
+export type PronosticoItem = {
+  id: string;
+  competition: Competition;
+  /** Il numero del gioco bonus: quando ne parte uno nuovo tornano tutti in gioco. */
+  edition: number;
+  home: string;
+  away: string;
+  market: Market;
+  line: number | null;
+  /** Il calcio d'inizio di adesso. */
+  closesAt: number;
+  /** L'esito; null finché la partita non ha un risultato. */
+  outcome: string | null;
+  /** Partita rinviata o sospesa: non conta per nessuno. */
+  voided: boolean;
+};
+
+export function isOpen(item: Pick<PronosticoItem, "closesAt" | "outcome" | "voided">, now: number) {
+  return item.outcome === null && !item.voided && now < item.closesAt;
+}
+
+/** Quello che vede un giocatore. */
+export type PronosticoView = PronosticoItem & {
+  open: boolean;
+  mine: string | null;
+  /** Quanti ne ha indovinati. */
+  right: number;
+  /** Il primo sbagliato o saltato (`mine` nullo): da lì è fuori da questo gioco bonus. */
+  eliminated: (PronosticoItem & { mine: string | null }) | null;
+  /** Non ha mai risposto in questo gioco bonus, già iniziato: aspetta il prossimo. */
+  late: boolean;
+};
+
+/** Quanti hanno giocato l'ultimo gioco bonus e quanti sono ancora vivi. Una mappa di risposte a persona. */
+export function standingOf(items: readonly PronosticoItem[], people: Iterable<ReadonlyMap<string, string>>, now: number) {
+  const edition = items.at(-1)?.edition;
+  const current = items.filter((item) => item.edition === edition);
+  let players = 0;
+  let alive = 0;
+  for (const answers of people) {
+    if (!current.some((item) => answers.has(item.id))) continue;
+    players += 1;
+    if (!viewFor(current, answers, now)?.eliminated) alive += 1;
+  }
+  return { edition: edition ?? 1, players, alive };
+}
+
+/**
+ * `items` dal primo pubblicato all'ultimo. Contano solo quelli dell'ultimo gioco bonus.
+ * Si entra solo rispondendo alla prima partita: chi arriva dopo aspetta il gioco bonus successivo.
+ */
+export function viewFor(items: readonly PronosticoItem[], answers: ReadonlyMap<string, string>, now: number): PronosticoView | null {
+  const latest = items.at(-1);
+  if (!latest) return null;
+  let right = 0;
+  let played = false;
+  let eliminated: PronosticoView["eliminated"] = null;
+  for (const item of items) {
+    if (item.edition !== latest.edition || item.voided) continue;
+    const mine = answers.get(item.id) ?? null;
+    if (mine) played = true;
+    const missed = !mine && !isOpen(item, now);
+    const wrong = mine !== null && item.outcome !== null && mine !== item.outcome;
+    if (missed || wrong) {
+      eliminated = { ...item, mine };
+      break;
+    }
+    if (mine && item.outcome !== null) right += 1;
+  }
+  return { ...latest, open: !eliminated && isOpen(latest, now), mine: answers.get(latest.id) ?? null, right, eliminated, late: eliminated !== null && !played };
+}

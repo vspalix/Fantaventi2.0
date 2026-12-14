@@ -430,6 +430,19 @@ async function main() {
   check("Rifiutato: il percorso in regalo arriva", (await ambPaths("bruno")).map((path) => path.slot).sort(), [1, 4]);
   check("Con un regalo già preso non si può più chiedere", (await screenOf("bruno")), null);
 
+  // Ambassador senza iscriversi: niente percorsi, niente quota, non sta fra i giocatori.
+  check("Chi non è iscritto può chiedere", (await screenOf("gino"))?.canApply, true);
+  await ambassadors.requestAmbassador("gino", amb, { ...who, code: "GINOBAR" }, NOW);
+  await ambassadors.decideAmbassador("admin", (await ambassadors.ambassadorAdminList(NOW)).pending[0].id, true, NOW);
+  const gino = (await service.playerScreen("gino", amb, NOW)).view!;
+  check("Resta non iscritto, col suo codice, e può ancora entrare", [gino.entered, gino.canEnter, gino.paths.length, gino.inviteCode], [false, true, 0, "GINOBAR"]);
+  check("Non compare fra i giocatori dell'admin", adminView(await loadSnapshot(amb), NOW).players.some((player) => player.code === "GINOBAR"), false);
+  await service.enterTournament("fabio", amb, NOW, "ginobar");
+  await service.setPaid("admin", amb, (await ambPaths("fabio"))[0].id, true, NOW);
+  check("Chi porta senza giocare viene contato", (await screenOf("gino"))?.people, [{ name: "Giocatore", paid: true }]);
+  await service.enterTournament("gino", amb, NOW);
+  check("Se poi decide di giocare, entra", (await ambPaths("gino")).map((path) => path.slot), [1]);
+
   // Tabella non ancora creata: il gioco funziona e la funzione resta spenta.
   const kept = fake.tables.survivor_ambassadors;
   delete fake.tables.survivor_ambassadors;

@@ -10,12 +10,14 @@ import { fetchBoard, SurvivorSerieA, SurvivorTurns } from "@/components/survivor
 import { SurvivorPlayers } from "@/components/survivor/SurvivorPlayers";
 import { SurvivorStats } from "@/components/survivor/SurvivorStats";
 import { PayCard } from "@/components/survivor/PayCard";
+import { PronosticoCard } from "@/components/survivor/PronosticoCard";
 import { AmbassadorOffer, AmbassadorPanel } from "@/components/survivor/Ambassador";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
+import type { PronosticoScreen } from "@/lib/server/pronostico";
 import type { Board } from "@/lib/survivor/board";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 import { LAST_REBUY_TURN } from "@/lib/survivor/rules";
@@ -57,8 +59,9 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]["id"];
 
-export function SurvivorGame({ initial, venue = null }: { initial: Screen; venue?: { name: string; code: string } | null }) {
+export function SurvivorGame({ initial, pronostico, venue = null }: { initial: Screen; pronostico: PronosticoScreen | null; venue?: { name: string; code: string } | null }) {
   const [screen, setScreen] = useState(initial);
+  const [guess, setGuess] = useState(pronostico);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Chi arriva dal QR di un locale trova il codice già scritto, e può cambiarlo.
@@ -89,6 +92,8 @@ export function SurvivorGame({ initial, venue = null }: { initial: Screen; venue
     return () => window.clearInterval(timer);
   }, [liveId]);
 
+  const guessCard = guess ? <PronosticoCard item={guess} onChange={setGuess} /> : null;
+
   if (!view) {
     return (
       <div className="stack">
@@ -97,6 +102,7 @@ export function SurvivorGame({ initial, venue = null }: { initial: Screen; venue
         <h1>{game.name}</h1>
         <p>Nessun torneo aperto in questo momento. Torna presto.</p>
       </section>
+      {guessCard}
       <GameInfoLink competition={competition} />
       </div>
     );
@@ -341,6 +347,8 @@ export function SurvivorGame({ initial, venue = null }: { initial: Screen; venue
         </section>
       ) : null}
 
+      {picking ? null : guessCard}
+
       {!view.entered && !tournament.finished ? (
         <section className="card stack">
           <h2>{view.canEnter ? "Sei dei nostri?" : "Iscrizioni chiuse"}</h2>
@@ -455,9 +463,11 @@ export function SurvivorGame({ initial, venue = null }: { initial: Screen; venue
         </div>
       ) : null}
 
+      {picking ? guessCard : null}
+
       {asAmbassador ? <AmbassadorPanel ambassador={ambassador} onShare={view.inviteCode ? () => void share() : null} /> : null}
 
-      {!asAmbassador && (view.inviteCode || view.invites.confirmed + view.invites.waiting > 0) ? (
+      {!asAmbassador && view.entered && (view.inviteCode || view.invites.confirmed + view.invites.waiting > 0) ? (
         <section className="card stack">
           <h2>Invita i tuoi amici</h2>
           {view.invites.confirmed + view.invites.waiting > 0 ? (

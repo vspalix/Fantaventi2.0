@@ -64,7 +64,7 @@ function playerRow(tournamentId: string, userId: string | null, nickname: string
   };
 }
 
-async function addPlayer(tournamentId: string, userId: string | null, nickname: string | null, now: number) {
+export async function addPlayer(tournamentId: string, userId: string | null, nickname: string | null, now: number) {
   const db = createAdminSupabase();
   const row = playerRow(tournamentId, userId, nickname, now);
   must(await db.from("survivor_players").insert(row));
@@ -412,7 +412,7 @@ export async function enterTournament(userId: string, tournamentId: string, now 
   if (!beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: non si può più entrare.");
   const known = snapshot.players.find((player) => player.userId === userId);
   // Chi partecipa già non diventa «invitato» dopo. Un codice sbagliato ferma tutto, così si può correggere.
-  const typed = known ? "" : codeKey(code);
+  const typed = known && snapshot.paths.some((path) => path.playerId === known.id) ? "" : codeKey(code);
   const inviter = typed ? snapshot.players.find((player) => player.userId !== null && player.userId !== userId && codeKey(player.inviteCode) === typed) : undefined;
   // Se non è di un giocatore può essere il codice di un locale col QR.
   const venue = typed && !inviter ? await venueByCode(typed) : null;

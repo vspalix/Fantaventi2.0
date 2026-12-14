@@ -6,6 +6,7 @@ import { rebuildWeekBoard } from "@/lib/server/engagement-tick";
 import { ensureMockVotes } from "@/lib/server/simulate-gameweek";
 import { reportError } from "@/lib/server/error-report";
 import { PROVISIONAL_SOURCE } from "@/lib/server/provisional-votes";
+import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 function httpError(message: string, status: number) {
@@ -308,14 +309,19 @@ export async function recalculatePartial(gameweekId: string, clubIds: string[]) 
     .in("club_id", clubs);
   if (registered.error) throw new Error(registered.error.message);
   const playerIds = [...new Set((registered.data ?? []).map((row) => row.player_id as string))];
+  // Con più di 1000 squadre una lettura sola si fermerebbe a metà senza errore: a pagine e a blocchi.
   const lineups = playerIds.length === 0
     ? { data: [], error: null }
-    : await admin.from("lineups").select("id, fantasy_team_id").eq("gameweek_id", gameweekId);
+    : await readAllRows<{ id: string; fantasy_team_id: string }>((from, to) => admin
+      .from("lineups").select("id, fantasy_team_id").eq("gameweek_id", gameweekId).order("id").range(from, to)
+      .returns<{ id: string; fantasy_team_id: string }[]>());
   if (lineups.error) throw new Error(lineups.error.message);
   const lineupIds = (lineups.data ?? []).map((row) => row.id as string);
   const slots = lineupIds.length === 0 || playerIds.length === 0
     ? { data: [], error: null }
-    : await admin.from("lineup_slots").select("lineup_id").in("lineup_id", lineupIds).in("player_id", playerIds);
+    : await readAllChunks<{ lineup_id: string }>(lineupIds, (ids, from, to) => admin
+      .from("lineup_slots").select("lineup_id").in("lineup_id", ids).in("player_id", playerIds).order("lineup_id").order("player_id").range(from, to)
+      .returns<{ lineup_id: string }[]>());
   if (slots.error) throw new Error(slots.error.message);
   const hit = new Set((slots.data ?? []).map((row) => row.lineup_id as string));
   const teamIds = [...new Set((lineups.data ?? []).flatMap((row) => hit.has(row.id as string) ? [row.fantasy_team_id as string] : []))];

@@ -76,7 +76,9 @@ export function MatchdayResults({ hub, arrival, onArrived, onCup, preview = fals
   /** Apre tutto il tabellone della coppa. */
   onCup: () => void;
 }) {
-  const weeks = [...hub.gameweeks].sort((left, right) => left.number - right.number);
+  // Le giornate future non hanno risultati: il menu si ferma a quella in corso.
+  const focusNumber = hub.gameweeks.find((item) => item.id === hub.home.focusGameweekId)?.number ?? Number.POSITIVE_INFINITY;
+  const weeks = [...hub.gameweeks].filter((item) => item.number <= focusNumber).sort((left, right) => left.number - right.number);
   /** Con cosa si apre la schermata: la giornata di un link, altrimenti quella in corso o l'ultima giocata. */
   const [first] = useState(() => {
     const linked = arrival ? weeks.find((item) => item.number === arrival.round) : undefined;

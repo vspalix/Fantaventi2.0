@@ -1,3 +1,4 @@
+import { reportError } from "@/lib/server/error-report";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { refreshSerieAKickoffs } from "@/lib/server/kickoff-refresh";
 import { missingSandboxColumn } from "@/lib/server/sandbox-flag";
@@ -66,6 +67,7 @@ export async function readLiveDiagnostics(leagueId?: string | null): Promise<Liv
       .neq("source", PROVISIONAL_SOURCE)
       .order("imported_at", { ascending: false })
       .limit(1);
+  if (imports.error) void reportError("Admin: ultimo caricamento dei voti", new Error(imports.error.message));
   const importRow = imports.error ? null : imports.data?.[0];
   let imported = 0;
   if (importRow) {

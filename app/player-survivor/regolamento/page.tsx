@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { RegulationReader } from "@/components/rules/RegulationReader";
 import { playerSurvivorRegulationMarkdown } from "@/lib/player-survivor/regulation";
+
+export const metadata: Metadata = { title: "Regolamento · Player Survivor" };
 
 export default function PlayerSurvivorRegulationPage() {
   return (

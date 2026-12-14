@@ -10,6 +10,7 @@ import { INVITE_COOKIE, joinHref, normalizeInviteCode, safeJoinPath } from "@/li
 import { getSessionUser } from "@/lib/server/session";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { safeVenuePath } from "@/lib/survivor/venue";
+import { safeGamePath } from "@/lib/games";
 
 type Query = Promise<{ next?: string; nuovo?: string }>;
 
@@ -20,7 +21,7 @@ function inviteCodeOf(next: string | null) {
 /** L'anteprima di un link d'invito (per esempio su WhatsApp) dice a quale lega si è invitati. */
 export async function generateMetadata({ searchParams }: { searchParams: Query }): Promise<Metadata> {
   const invite = await loadInvitePreview(inviteCodeOf(safeJoinPath((await searchParams).next)));
-  if (!invite) return {};
+  if (!invite) return { title: "Accedi" };
   const title = invite.closed ? `La lega «${invite.name}»` : `Ti hanno invitato nella lega «${invite.name}»`;
   const description = "Fantacalcio gratuito tra amici: 20 calciatori, uno per ogni club di Serie A.";
   return { title: `${title} · FantaVenti`, description, openGraph: socialPreview(title, description) };
@@ -30,14 +31,14 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
   const query = await searchParams;
   const next = safeJoinPath(query.next);
   const cookieCode = normalizeInviteCode((await cookies()).get(INVITE_COOKIE)?.value);
-  if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? safeVenuePath(query.next) ?? (cookieCode ? joinHref(cookieCode) : "/"));
+  if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? safeVenuePath(query.next) ?? safeGamePath(query.next) ?? (cookieCode ? joinHref(cookieCode) : "/"));
   const [brand, invite] = await Promise.all([readBrand(), loadInvitePreview(inviteCodeOf(next))]);
   return (
     <section className="stack" style={{ maxWidth: 480 }}>
       {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="FantaVenti" /> : null}
       {invite ? (
         <div className="card invite-card">
-          <p className="small muted">Sei stato invitato</p>
+          <p className="small muted">Hai un invito</p>
           <h2>{invite.name}</h2>
           {invite.closed ? (
             <p>
@@ -53,8 +54,14 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
         </div>
       ) : null}
       {hasPublicSupabaseEnv()
-        ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" ? "sign-up" : "sign-in"} /></div>
+        ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" ? "sign-up" : "sign-in"} rulesHref={gameRules(query.next)} /></div>
         : <SetupNotice />}
     </section>
   );
+}
+
+/** Chi si iscrive dalla pagina di un gioco accetta il regolamento di quel gioco. */
+function gameRules(next: string | undefined) {
+  const game = safeGamePath(next);
+  return game ? `${game}/regolamento` : "/regolamento";
 }

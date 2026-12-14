@@ -149,6 +149,7 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .tg-card p { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.35; text-align: left; }
 .tg-btn { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; font-size: var(--fs-sm); border-radius: 999px; background: #1c7fb8; color: #fff; font-weight: 600; text-decoration: none; }
 .tg-btn svg { width: 18px; height: 18px; }
+.tg-close { flex: none; width: 40px; height: 40px; margin-left: -6px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
 .ac .card.tg-card { margin-bottom: 0; }
 
 

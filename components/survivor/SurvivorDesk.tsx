@@ -105,8 +105,6 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(20);
   const all = view.players.flatMap((player) => player.paths.map((path) => ({ player, path })));
-  const counted = all.filter((item) => !item.path.excluded && !item.path.unclaimed);
-  const alive = counted.filter((item) => item.path.alive).length;
 
   // Una riga per ogni cifra da incassare: la quota e ogni rientro.
   const due = all.filter((item) => !item.path.excluded && !item.path.missed).flatMap(({ player, path }) => [
@@ -126,10 +124,11 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   return (
     <>
       <div className="sv-tiles">
-        {([["Iscritti", view.players.length], ["Percorsi in gioco", alive], ["Percorsi eliminati", counted.length - alive], ["Da incassare", due.length]] as const).map(([label, value]) => (
+        {([["Iscritti", view.players.length], ["Percorsi in gioco", view.standing.alive], ["Percorsi eliminati", view.standing.out], ["Da incassare", due.length]] as const).map(([label, value]) => (
           <div key={label}><strong>{value}</strong><small>{label}</small></div>
         ))}
       </div>
+      {view.standing.live ? <p className="small muted">In gioco ed eliminati sono provvisori finché il turno non si chiude.</p> : null}
 
       <section className="card stack">
         <h2>Chi deve pagare</h2>

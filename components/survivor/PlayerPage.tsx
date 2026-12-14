@@ -2,6 +2,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
+import { entryLabel } from "@/components/games/GameCard";
 import { SurvivorGame } from "@/components/survivor/SurvivorGame";
 import { publicError } from "@/lib/server/api-error";
 import { isSuperAdmin } from "@/lib/server/platform-role";
@@ -9,6 +10,7 @@ import { pronosticoFor } from "@/lib/server/pronostico";
 import { getSessionUser } from "@/lib/server/session";
 import { playerScreen } from "@/lib/server/survivor/service";
 import { venueByCode } from "@/lib/server/survivor/venues";
+import { readEntryStatus } from "@/lib/server/survivor/entry-status";
 import { reportError } from "@/lib/server/error-report";
 import { VENUE_COOKIE } from "@/lib/survivor/venue";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
@@ -20,14 +22,22 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
   const game = COMPETITIONS[competition];
   const user = hasPublicSupabaseEnv() ? await getSessionUser() : null;
   if (!user || !hasServiceSupabaseEnv()) {
+    // Prima di registrarsi si sa se si può ancora entrare nel torneo.
+    const entry = hasServiceSupabaseEnv() ? await readEntryStatus().catch(async (error: unknown) => {
+      await reportError(`${game.name}: iscrizioni aperte`, error);
+      return null;
+    }) : null;
+    const status = entryLabel(entry?.[competition]);
+    const back = `next=${encodeURIComponent(game.path)}`;
     return (
       <section className="card stack survivor-hero">
         <CompetitionLogo competition={competition} className="game-logo" />
         <h1>{game.name}</h1>
         <em className="game-slogan">{game.slogan}</em>
         <p>Una squadra di {game.league} a turno: se vince vai avanti, se pareggia o perde sei fuori. L&apos;ultimo che resta, vince.</p>
-        <Link className="primary" href="/accesso?nuovo=1">Crea il tuo account</Link>
-        <Link className="ghost" href="/accesso">Ho già un account</Link>
+        {status ? <p className="survivor-landing__status">{status}</p> : null}
+        <Link className="primary" href={`/accesso?nuovo=1&${back}`}>Crea il tuo account</Link>
+        <Link className="ghost" href={`/accesso?${back}`}>Ho già un account</Link>
         <Link href={`${game.path}/regolamento`}>Regolamento</Link>
         <Link href={`${game.path}/faq`}>FAQ</Link>
       </section>
@@ -38,7 +48,10 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     const [screen, admin, pronostico, venue] = await Promise.all([
       playerScreen(user.id, wanted, Date.now(), competition, writeMark(jar.get(WRITE_COOKIE)?.value)),
       // Se il ruolo non si legge, il gioco si apre lo stesso senza il tasto.
-      isSuperAdmin(user.id).catch(() => false),
+      isSuperAdmin(user.id).catch(async (error: unknown) => {
+        await reportError(`${game.name}: ruolo admin`, error);
+        return false;
+      }),
       // Lo stesso per il pronostico: il guasto si segnala, la home si apre.
       pronosticoFor(user.id, competition).catch((error) => {
         publicError("Pronostico gratis", error);

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalLinks } from "@/components/LegalLinks";
 
 export const metadata: Metadata = {
-  title: "Privacy · FantaVenti",
+  title: "Privacy",
   description: "Informativa sul trattamento dei dati personali di FantaVenti.",
 };
 

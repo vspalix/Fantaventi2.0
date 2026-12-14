@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ChangePassword } from "@/components/account/ChangePassword";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
 import { PublicName } from "@/components/account/PublicName";
@@ -12,6 +13,8 @@ import { getSessionUser } from "@/lib/server/session";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+
+export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
   if (!hasPublicSupabaseEnv()) redirect("/accesso");

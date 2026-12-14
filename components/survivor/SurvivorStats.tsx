@@ -80,7 +80,7 @@ function Turns({ board }: { board: Board }) {
                 {turn.live ? <span className="sv-live">In corso</span> : null}
               </p>
               <p>da <b>{field}</b> a <b data-kind="alive">{turn.passed + turn.waiting}</b>{turn.live ? " finora" : ""} · <span data-kind="out">{turn.out} {turn.out === 1 ? "eliminato" : "eliminati"}</span></p>
-              {turn.killer ? <p className="muted">Più eliminati: <SurvivorBadge teamName={turn.killer.name} size={18} /> {turn.killer.name} ({turn.killer.paths})</p> : null}
+              {turn.killer ? <p className="muted">Più eliminati: <SurvivorBadge teamName={turn.killer.name} size={18} /> {[turn.killer.name, ...turn.killerTies].join(", ").replace(/, ([^,]*)$/, " e $1")} ({turn.killer.paths})</p> : null}
               {turn.noPick > 0 ? <p className="muted">Senza scelta: {turn.noPick}</p> : null}
             </li>
           );

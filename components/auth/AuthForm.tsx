@@ -15,10 +15,12 @@ function signInMessage(message: string) {
   if (text.includes("failed to fetch") || text.includes("network") || text.includes("load failed")) {
     return "Connessione assente. Resta su questa schermata, controlla la rete e riprova.";
   }
-  return message;
+  if (text.includes("rate limit") || text.includes("too many")) return "Troppi tentativi di fila. Aspetta qualche minuto e riprova.";
+  // Gli altri messaggi del servizio di accesso sono in inglese e tecnici: a chi usa l'app non si mostrano.
+  return "Accesso non riuscito. Resta su questa schermata e riprova tra poco.";
 }
 
-export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" | "sign-up" }) {
+export function AuthForm({ initialMode = "sign-in", rulesHref = "/regolamento" }: { initialMode?: "sign-in" | "sign-up"; /** Il regolamento del gioco da cui si arriva. */ rulesHref?: string }) {
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "recover">(initialMode);
   const [showPassword, setShowPassword] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -135,7 +137,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
         </label>
         {error ? <p className="banner">{error}</p> : null}
         {notice ? <p className="banner ok">{notice}</p> : null}
-        <button className="primary" type="submit" disabled={pending}>Invia il link</button>
+        <button className="primary" type="submit" disabled={pending}>{pending ? "Invio…" : "Invia il link"}</button>
         <p><button className="text-button" type="button" onClick={() => switchMode("sign-in")}>Torna all&apos;accesso</button></p>
         <LegalLinks />
       </form>
@@ -156,7 +158,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
           <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" minLength={6} required />
         </label>
         {error ? <p className="banner">{error}</p> : null}
-        <button className="primary" type="submit" disabled={pending}>Accedi</button>
+        <button className="primary" type="submit" disabled={pending}>{pending ? "Accedo…" : "Accedi"}</button>
         <p><button className="text-button" type="button" onClick={() => switchMode("recover")}>Password dimenticata</button></p>
         <p>Non hai un account? <button className="text-button" type="button" onClick={() => switchMode("sign-up")}>Registrati</button></p>
         <LegalLinks />
@@ -207,11 +209,11 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: "sign-in" 
       </details>
       <label className="check">
         <input type="checkbox" checked={acceptRules} onChange={(event) => setAcceptRules(event.target.checked)} required />
-        <span>Accetto {SHOW_TERMS ? <>i <Link href="/termini">termini</Link>, </> : null}l&apos;<Link href="/privacy">informativa privacy</Link> e il <Link href="/regolamento">regolamento</Link>.</span>
+        <span>Accetto {SHOW_TERMS ? <>i <Link href="/termini">termini</Link>, </> : null}l&apos;<Link href="/privacy">informativa privacy</Link> e il <Link href={rulesHref}>regolamento</Link>.</span>
       </label>
       {error ? <p className="banner" role="alert">{error}</p> : null}
       {taken ? <button className="ghost" type="button" onClick={() => switchMode("sign-in")}>Accedi con questa email</button> : null}
-      <button className="primary" type="submit" disabled={pending || !acceptRules}>Crea account</button>
+      <button className="primary" type="submit" disabled={pending || !acceptRules}>{pending ? "Creo l'account…" : "Crea account"}</button>
       <p>Hai già un account? <button className="text-button" type="button" onClick={() => switchMode("sign-in")}>Accedi</button></p>
       <LegalLinks />
     </form>

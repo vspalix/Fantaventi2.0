@@ -71,7 +71,7 @@ export function LiveSyncDesk({ onDone }: { onDone?: () => void }) {
           <div><dt>Calendario</dt><dd>{stamp(status.calendar.at)}</dd></div>
           <div>
             <dt>Voti ufficiali</dt>
-            <dd>{status.votes.at ? `${stamp(status.votes.at)} · G${status.votes.gameweekNumber ?? "—"} · ${status.votes.imported} voti` : "Mai"}</dd>
+            <dd>{status.votes.at ? `${stamp(status.votes.at)} · G${status.votes.gameweekNumber ?? "—"} · ultimo caricamento ${status.votes.imported} voti` : "Mai"}</dd>
           </div>
         </dl>
       ) : message ? null : <p className="db-note">Lettura dello stato in corso.</p>}

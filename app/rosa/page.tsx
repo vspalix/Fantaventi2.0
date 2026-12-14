@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { RosterBuilder } from "@/components/roster/RosterBuilder";
@@ -12,6 +13,8 @@ import { getSessionUser } from "@/lib/server/session";
 import { meter } from "@/lib/server/telemetry";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Squadra" };
 
 export default async function RosterPage({ searchParams }: { searchParams: Promise<{ componi?: string }> }) {
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) {

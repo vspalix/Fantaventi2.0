@@ -48,12 +48,12 @@ export function PublicName({ current }: { current: string }) {
           autoComplete="username"
           minLength={3}
           maxLength={20}
-          pattern="[A-Za-z0-9_.-]{3,20}"
+          pattern="[A-Za-z0-9_.\-]{3,20}"
           required
         />
         <button className="primary" type="submit" disabled={pending || !isPublicHandle(username.trim())}>Salva</button>
       </div>
-      <p className="small muted">È il nome che gli altri vedono accanto alla tua squadra.</p>
+      <p className="small muted">È il nome che gli altri vedono nelle classifiche e nelle liste dei giochi.</p>
       {error ? <p className="banner">{error}</p> : null}
       {notice ? <p className="banner ok">{notice}</p> : null}
     </form>

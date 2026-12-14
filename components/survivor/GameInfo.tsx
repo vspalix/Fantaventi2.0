@@ -44,10 +44,10 @@ function GameInfo({ competition }: { competition: Competition }) {
           <li>Il rientro si paga: tocca «Rientra in gioco», poi «Ho pagato», e sei subito di nuovo dentro. L&apos;organizzatore controlla dopo il pagamento.</li>
         </ul>
       </Fold>
-      <Fold title="Regolamento full">
+      <Fold title="Regolamento completo">
         <div className="sv-doc"><RegulationReader markdown={gameRegulationMarkdown(competition)} /></div>
       </Fold>
-      <Fold title="FAQ per rispondere alle vostre domande">
+      <Fold title="Domande frequenti">
         <div className="sv-doc"><RegulationReader markdown={gameFaqMarkdown(competition)} searchLabel="Cerca una domanda…" /></div>
       </Fold>
     </>

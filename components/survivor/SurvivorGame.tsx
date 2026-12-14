@@ -249,7 +249,8 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
         ) : null}
       </section>
 
-      {turn ? <Countdown deadline={turn.deadlineAt} serverNow={view.now} closed={turn.closed} finished={tournament.finished} /> : null}
+      {/* Il conto alla rovescia serve a chi gioca o può ancora entrare, non a chi guarda soltanto. */}
+      {turn && (view.entered || view.canEnter) ? <Countdown deadline={turn.deadlineAt} serverNow={view.now} closed={turn.closed} finished={tournament.finished} /> : null}
 
       <SurvivorTotals board={latest} />
 
@@ -257,7 +258,7 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
         <div className="sv-mine">
           <div className="sv-lives-head">
             <h2>{view.paths.length > 1 ? "Le tue vite" : "La tua vita"}</h2>
-            {view.paths.length > 1 ? <span>{view.paths.filter((item) => item.alive && !item.excluded && !item.unclaimed).length} su {view.paths.length} in gioco</span> : null}
+            {view.paths.length > 1 ? <span>{view.paths.filter((item) => standingOf(item).alive).length} su {view.paths.length} in gioco</span> : null}
           </div>
           <div className="sv-tabs" data-count={view.paths.length + (view.canAddPath ? 1 : 0)}>
             <div className="sv-tablist" role="tablist" aria-label="I tuoi percorsi">
@@ -355,7 +356,7 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
           <p>
             {view.canEnter
               ? `A ogni turno scegli una squadra di ${game.league} che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori. Per partecipare premi «Ho pagato» prima dell'inizio.`
-              : "Il torneo è già iniziato. Puoi seguire chi è ancora in gioco."}
+              : "Il torneo è già iniziato: puoi seguire chi è ancora in gioco. Quando apre il prossimo lo annunciamo nel gruppo Telegram."}
           </p>
           {view.canEnter ? (
             <>
@@ -426,7 +427,7 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
                 <ul className="sv-history" aria-label="Squadre già usate">
                   {path.history.map((item) => (
                     <li key={item.turn} data-outcome={item.outcome}>
-                      <small>T{item.turn}</small> {item.club.short} <small>{OUTCOME[item.outcome]}</small>
+                      <small>Turno {item.turn}</small> {item.club.name} <small>{OUTCOME[item.outcome]}</small>
                     </li>
                   ))}
                 </ul>

@@ -8,6 +8,7 @@ import { TelegramGroupCard } from "@/components/TelegramGroupCard";
 import { ToastHost } from "@/components/ToastHost";
 import { SiteHeader, type HeaderSeason, type HeaderSquad } from "@/components/SiteHeader";
 import { MyLeaguesProvider } from "@/components/leagues/MyLeagues";
+import { GameMemory } from "@/components/games/GameMemory";
 import { HomeCacheProvider, SwitchStage } from "@/components/home/HomeCache";
 import { AnnounceModal } from "@/components/AnnounceModal";
 import { NativeBridge } from "@/components/NativeBridge";
@@ -45,7 +46,8 @@ const sans = Jost({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "FantaVenti",
+  // Ogni pagina mette il suo nome davanti: «Survivor · FantaVenti».
+  title: { default: "FantaVenti", template: "%s · FantaVenti" },
   description: "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League.",
   openGraph: socialPreview("FantaVenti", "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League."),
   twitter: { card: "summary_large_image" },
@@ -199,6 +201,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <SwitchStage>{children}</SwitchStage>
         </main>
         {user ? <AnnounceModal key={user.id} items={unseenAnnouncements(announcements, user.app_metadata)} /> : null}
+        {user ? <GameMemory /> : null}
         <NativeBridge />
         <ToastHost />
         </HomeCacheProvider>

@@ -12,7 +12,7 @@ import {
   type Path,
   type Snapshot,
 } from "./engine";
-import { boardView, matchViews } from "./board";
+import { boardView, matchViews, shownMatch } from "./board";
 import { isReadableCode } from "./invite";
 import { inviteOf, pathLabel } from "./labels";
 import { broughtBy, inviteRanking } from "./referrals";
@@ -229,9 +229,13 @@ export function adminView(snapshot: Snapshot, now: number) {
     .filter((player) => player.paths.length > 0)
     .sort((left, right) => left.name.localeCompare(right.name, "it"));
 
+  // Gli stessi conti che vedono i giocatori: nel turno in corso chi ha già perso è tra gli eliminati.
+  const board = boardView(snapshot, null, now);
   return {
     tournament: snapshot.tournament,
     started: started(snapshot, now),
+    /** Percorsi in gioco ed eliminati come li vedono i giocatori; `live`: il turno non è ancora chiuso. */
+    standing: { alive: board.alive, out: board.out, live: board.rounds[0]?.live ?? false },
     /** Iscritti veri ancora senza un percorso collegato: l'elenco di «Grazie a chi si è iscritto?», uno per tutti. */
     invitable: snapshot.players.flatMap((player) => (player.userId && !linked.has(player.userId) && snapshot.paths.some((path) => path.playerId === player.id)
       ? [{ userId: player.userId, playerId: player.id, name: player.name, inviterPlayerId: invites.find((invite) => invite.inviteeUserId === player.userId)?.inviterPlayerId ?? null }]
@@ -243,7 +247,8 @@ export function adminView(snapshot: Snapshot, now: number) {
       matchday: turn.matchday,
       deadlineAt: turn.matchday === null ? null : turn.lockedAt ?? turn.deadlineAt,
       closed,
-      matches: turn.matches.map((match) => ({
+      // Come per i giocatori: a partita finita si vede il risultato provvisorio, in attesa del verdetto.
+      matches: turn.matches.map(shownMatch).map((match) => ({
         id: match.id,
         homeClubId: match.homeClubId,
         awayClubId: match.awayClubId,

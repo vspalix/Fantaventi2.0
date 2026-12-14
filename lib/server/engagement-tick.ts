@@ -50,7 +50,10 @@ export async function runEngagementTick(now = new Date()) {
   const texts = await templates();
   // L'ultimo avviso a 30 minuti fa da riserva al promemoria formazioni e segue il suo interruttore
   // (Admin › Notifiche). Senza le colonne del promemoria vale il vecchio interruttore del testo.
-  const reminder = await readReminderSettings().catch(() => null);
+  const reminder = await readReminderSettings().catch(async (error: unknown) => {
+    await reportError("Avvisi: impostazioni del promemoria formazioni", error);
+    return null;
+  });
   const deadlineText = reminder?.ready ? { ...texts.deadline, enabled: reminder.enabled } : texts.deadline;
   const deadline = await warnDeadlines(now, deadlineText);
   const badges = await awardLatestBadges();

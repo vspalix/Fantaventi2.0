@@ -603,8 +603,12 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     });
   }
   const [pay, ambassador] = await Promise.all([
-    // Se le impostazioni non si leggono, il pagamento semplicemente non si mostra.
-    readGamePay(competition).catch(() => null),
+    // Se le impostazioni non si leggono il pagamento non si mostra: il guasto si segnala, perché senza
+    // queste istruzioni nessuno riesce a pagare.
+    readGamePay(competition).catch(async (error: unknown) => {
+      await reportError("Survivor: dati per il pagamento", error);
+      return null;
+    }),
     snapshot
       ? ambassadorScreen(snapshot, userId, now).catch(async (error: unknown) => {
         await reportError("Survivor: Ambassador", error);

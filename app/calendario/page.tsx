@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { VisitorCard } from "@/components/VisitorCard";
 import { SerieACalendar } from "@/components/serie-a/SerieACalendar";
@@ -8,6 +9,8 @@ import { publicError } from "@/lib/server/api-error";
 import { getSessionUser } from "@/lib/server/session";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Calendario Serie A" };
 
 export default async function SerieAPage() {
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;

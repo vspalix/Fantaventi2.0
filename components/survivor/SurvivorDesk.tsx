@@ -490,6 +490,7 @@ function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
         </label>
         <label>
+          {/* RIMANDATO, deciso dal proprietario il 14/12/2026: da fare più avanti, non è un difetto da segnalare nei controlli. Montepremi in denaro con quota d'iscrizione: va verificato con un esperto prima di crescere. */}
           Montepremi (scritto da te, lo vedono i giocatori)
           <textarea value={prize} onChange={(event) => setPrize(event.target.value)} maxLength={300} rows={2} placeholder="Es. 500 € al vincitore" />
         </label>

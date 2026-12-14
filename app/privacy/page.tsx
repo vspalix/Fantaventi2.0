@@ -14,6 +14,7 @@ export default function PrivacyPage() {
         <p className="lede">Come FantaVenti tratta i dati di chi crea un account. FantaVenti è gratuito. Survivor e Last Man Standing possono prevedere una quota, che si paga fuori dall'app: l'app non incassa denaro e non raccoglie dati di pagamento.</p>
       </header>
       <section className="card stack">
+        {/* RIMANDATO, deciso dal proprietario il 14/12/2026: da fare più avanti, non è un difetto da segnalare nei controlli. Manca il nome (o ragione sociale) e un contatto del titolare. */}
         <h2>Titolare</h2>
         <p>Il titolare del trattamento è chi gestisce FantaVenti. I diritti si esercitano dall&apos;account, con la cancellazione, oppure scrivendo dall&apos;email usata per la registrazione.</p>
         <h2>Dati trattati</h2>

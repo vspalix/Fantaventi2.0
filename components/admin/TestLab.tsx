@@ -355,6 +355,8 @@ export function TestLab({ initial }: { initial: TestLabSnapshot }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [teams, setTeams] = useState<GeneratedTestTeam[] | null>(null);
+  /** La password nuova delle utenze di prova: si vede una volta sola, finché si resta sulla pagina. */
+  const [renewed, setRenewed] = useState<{ password: string; changed: number } | null>(null);
   const [sim, setSim] = useState<SimResult | null>(null);
   const [late, setLate] = useState<LateJoinReport | null>(null);
   const [matches, setMatches] = useState<CalendarMatch[]>([]);
@@ -692,6 +694,34 @@ export function TestLab({ initial }: { initial: TestLabSnapshot }) {
               </li>
             ))}
           </ul>
+        ) : null}
+        <h3>Password delle utenze di prova</h3>
+        <p className="small muted">
+          Mette una password nuova, uguale per tutte, a ogni utenza <span className="code-inline">…@fantaventi.test</span>.
+          Le utenze vere non si toccano. La password si vede una volta sola: copiala, e se vuoi mettila in
+          {" "}<span className="code-inline">TEST_TEAM_PASSWORD</span> su Vercel così anche le squadre nuove avranno questa.
+        </p>
+        <div className="row">
+          <button
+            className="ghost"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (!window.confirm("Mettere una password nuova a tutte le utenze di prova? Quella di prima smette di funzionare.")) return;
+              void run("Cambio le password…", async () => {
+                const response = await fetch("/api/admin/test-password", { method: "POST" });
+                setRenewed(await readJson<{ password: string; changed: number }>(response));
+              });
+            }}
+          >
+            Nuova password per le utenze di prova
+          </button>
+          {pending === "Cambio le password…" ? <span className="muted">Cambio le password…</span> : null}
+        </div>
+        {renewed ? (
+          <p className="banner ok" role="status">
+            Fatto su {renewed.changed} utenze. Nuova password: <span className="code-inline">{renewed.password}</span>
+          </p>
         ) : null}
       </article>
       ) : null}

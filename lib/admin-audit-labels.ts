@@ -31,6 +31,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "sandbox.seed": "Generazione lega sandbox",
   "sandbox.simulate": "Simulazione giornate sandbox",
   "sandbox.reset": "Svuotamento sandbox",
+  "sandbox.password": "Nuova password per le utenze di prova",
 };
 
 // Survivor e Last Man Standing salvano le loro azioni a parte: nel registro arrivano come «survivor.<tipo>».

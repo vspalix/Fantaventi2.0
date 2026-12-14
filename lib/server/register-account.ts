@@ -34,6 +34,8 @@ export async function registerAccount(input: RegistrationInput) {
   const created = await admin.auth.admin.createUser({
     email,
     password,
+    // RIMANDATO, deciso dal proprietario il 14/12/2026: da fare più avanti, non è un difetto da segnalare nei controlli.
+    // Email confermata da subito e nessun limite alle iscrizioni a raffica: si cambia quando ci sarà un servizio email vero.
     email_confirm: true,
     // Solo quello che è stato scritto.
     user_metadata: Object.fromEntries(

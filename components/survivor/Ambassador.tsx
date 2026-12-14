@@ -20,7 +20,7 @@ export function AmbassadorOffer({ ambassador, busy, onSend }: { ambassador: Amba
     <section className="card stack">
       <h2>Porti tanta gente?</h2>
       {ambassador.status === "rejected" ? <p className="muted">La richiesta precedente non è stata accettata: puoi inviarne un&apos;altra.</p> : null}
-      <p>Diventa Ambassador: {AMBASSADOR_FEE_EUR} € per ogni iscritto che porti e che paga la quota.</p>
+      <p>Diventa Ambassador: {AMBASSADOR_FEE_EUR} € per ogni iscritto che porti e che paga la quota. Per diventarlo non devi iscriverti né pagare.</p>
       <button type="button" className="ghost sv-big" onClick={() => setOpen(true)}>Diventa Ambassador</button>
     </section>
       {open ? (

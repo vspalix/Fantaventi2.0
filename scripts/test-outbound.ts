@@ -101,7 +101,8 @@ export async function runOutboundChecks() {
     add("PC Windows: finto anche con le variabili di Vercel in .env.local", !onVercel(pulled, "win32") && !realNotificationsAllowed(pulled, "win32"));
     add("Mac: finto", !onVercel(pulled, "darwin"));
     add("Sito su Vercel: vero", onVercel({ VERCEL: "1", VERCEL_ENV: "production", NODE_ENV: "production" }, "linux"));
-    add("Anteprima su Vercel: vero come prima", realNotificationsAllowed({ VERCEL: "1", VERCEL_ENV: "preview" }, "linux"));
+    const preview = { VERCEL: "1", VERCEL_ENV: "preview", NODE_ENV: "production", AWS_LAMBDA_FUNCTION_NAME: "funzione" };
+    add("Anteprima su Vercel: finta", !onVercel(preview, "linux") && !realNotificationsAllowed(preview, "linux") && !realExternalCallsAllowed(preview, "linux"));
     add("Sito che non espone le variabili di Vercel: vero lo stesso", realNotificationsAllowed({ NODE_ENV: "production", AWS_LAMBDA_FUNCTION_NAME: "funzione" }, "linux"));
     add("npm run dev su Linux: finto", !onVercel({ VERCEL: "1", NODE_ENV: "development" }, "linux"));
     add("vercel dev: finto", !onVercel({ VERCEL: "1", VERCEL_ENV: "development" }, "linux"));

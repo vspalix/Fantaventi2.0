@@ -1,5 +1,5 @@
-// Tutto ciò che esce dall'app (notifiche, email, fonti esterne) parte davvero solo sul sito in Vercel.
-// Sul PC, nelle verifiche e negli script è finto: si scrive nel registro e basta.
+// Tutto ciò che esce dall'app (notifiche, email, fonti esterne) parte davvero solo sul sito vero in Vercel.
+// Sul PC, nelle anteprime, nelle verifiche e negli script è finto: si scrive nel registro e basta.
 // Il database (Supabase) non passa di qui: senza, l'app in locale non si apre.
 
 /** Apre le notifiche vere (Telegram, notifiche ai telefoni, email) fuori dal sito. */
@@ -11,15 +11,15 @@ export const FAKE_NOTICE = "In locale l'invio è finto: non è partito niente. I
 
 type Env = Record<string, string | undefined>;
 
-/** Vero solo per l'app in esecuzione su Vercel (sito e anteprime). */
+/** Vero solo per il sito vero su Vercel. Le anteprime dei rami usano il database vero: non devono inviare niente. */
 export function onVercel(env: Env = process.env, platform: string = process.platform) {
   // Un .env.local scaricato da Vercel può contenere le sue variabili: da sole non bastano.
   // Vercel gira su Linux, il PC di lavoro su Windows.
   if (platform !== "linux") return false;
+  if (env.VERCEL_ENV === "preview") return false;
   if (env.NODE_ENV === "development" || env.VERCEL_ENV === "development") return false;
   return env.VERCEL === "1"
     || env.VERCEL_ENV === "production"
-    || env.VERCEL_ENV === "preview"
     // Presente nelle funzioni del sito anche se il progetto non espone le variabili di Vercel.
     || Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
 }

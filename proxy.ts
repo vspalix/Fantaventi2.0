@@ -4,7 +4,7 @@ import { GAME_COOKIE } from "@/lib/game-choice";
 import { INVITE_COOKIE, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
 import { cleanVenueCode, VENUE_COOKIE, VENUE_MAX_AGE } from "@/lib/survivor/venue";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
   let response = NextResponse.next({ request: { headers: requestHeaders } });

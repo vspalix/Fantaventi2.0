@@ -4,7 +4,7 @@ App fantasy football gratuita. Testi UI in italiano. Tema scuro in `app/globals.
 
 ## Stack
 
-- Next.js 15 App Router, React 19, TypeScript.
+- Next.js 16 App Router, React 19, TypeScript.
 - CSS custom properties, mobile-first.
 - Supabase: il client browser fa solo auth. Letture e scritture dati passano da `createAdminSupabase()` (service role, bypassa RLS). Le policy restano nel SQL che l'utente esegue a mano nell'editor Supabase.
 - GitHub Actions per i cron. Vercel Hobby solo per il deploy web.

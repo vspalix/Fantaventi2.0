@@ -41,7 +41,8 @@ export function shared<A extends string[], T>(tag: SharedTag, seconds: number, l
 /** Da chiamare subito dopo un salvataggio, da una route API. */
 export function forgetShared(tag: SharedTag) {
   try {
-    revalidateTag(tag);
+    // `expire: 0`: la copia vecchia scade subito, la prossima visita legge il dato nuovo.
+    revalidateTag(tag, { expire: 0 });
   } catch (error) {
     // Il dato è già salvato: al massimo si aggiorna alla scadenza.
     void reportError(`Memoria condivisa non svuotata (${tag})`, error);

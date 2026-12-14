@@ -8,7 +8,13 @@
     "start": "next start",
     "test:engine": "tsx scripts/ci-engine-suite.ts",
     "test:matchday": "tsx scripts/test-matchday-lifecycle.ts",
-    "test:subs": "tsx scripts/test-substitutions.ts"
+    "test:subs": "tsx scripts/test-substitutions.ts",
+    "controlla": "npm run test:engine && tsc --noEmit",
+    "stato": "node scripts/lavoro.mjs stato",
+    "inizia": "node scripts/lavoro.mjs inizia",
+    "salva": "node scripts/lavoro.mjs salva",
+    "riprendi": "node scripts/lavoro.mjs riprendi",
+    "sito": "node scripts/check-site.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

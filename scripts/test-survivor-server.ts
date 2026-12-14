@@ -331,6 +331,34 @@ async function main() {
   await refused("Anche dal turno 2 «Ho pagato» è rifiutato", () => service.claimPayment("anna", linkId, annaPath, NOW + 8 * DAY));
   check("Il giocatore lo vede come fuori", (await service.playerScreen("anna", linkId, NOW + 8 * DAY)).view?.paths[0].missed, true);
 
+  // La classifica inviti: oltre i due regali si continua a contare, ma solo le quote confermate.
+  const prize = await service.createTournament("admin", { name: "Inviti", isTest: false, seasonId: SEASON, startMatchday: 20 }, NOW);
+  await service.openTournament("admin", prize, NOW);
+  await service.enterTournament("anna", prize, NOW);
+  const prizeCode = (await service.playerScreen("anna", prize, NOW)).view?.inviteCode ?? "";
+  for (const friend of ["bruno", "carla", "dario"]) await service.enterTournament(friend, prize, NOW, prizeCode);
+  const pathsOf = async (user: string) => {
+    const data = await loadSnapshot(prize);
+    const id = data.players.find((player) => player.userId === user)?.id;
+    return data.paths.filter((path) => path.playerId === id);
+  };
+  const mineNow = async () => (await service.playerScreen("anna", prize, NOW)).view!;
+  const rankNow = async () => adminView(await loadSnapshot(prize), NOW).ranking.map((row) => [row.position, row.name, row.confirmed, row.waiting.length]);
+  await service.claimPayment("bruno", prize, (await pathsOf("bruno"))[0].id, NOW);
+  check("«Ho pagato» da solo non conta in classifica", await rankNow(), [[1, "anna", [], 3]]);
+  for (const friend of ["bruno", "carla", "dario"]) await service.setPaid("admin", prize, (await pathsOf(friend))[0].id, true, NOW);
+  check("Tre portati e confermati, con due soli regali", [await rankNow(), (await pathsOf("anna")).length], [[[1, "anna", ["bruno", "carla", "Giocatore"], 0]], 3]);
+  const afterGifts = await mineNow();
+  check("A regali finiti il codice resta e il conto si vede", [afterGifts.inviteCode, afterGifts.giftsDone, afterGifts.invites], [prizeCode, true, { confirmed: 3, waiting: 0 }]);
+  await service.addSecondPath("bruno", prize, NOW);
+  await service.setPaid("admin", prize, (await pathsOf("bruno")).find((path) => path.slot === 2)!.id, true, NOW);
+  check("Chi compra due percorsi vale una persona", (await mineNow()).invites.confirmed, 3);
+  await service.setExcluded("admin", prize, (await pathsOf("dario"))[0].id, true);
+  check("Un percorso escluso non conta", (await mineNow()).invites, { confirmed: 2, waiting: 0 });
+  const brunoCode = (await service.playerScreen("bruno", prize, NOW)).view?.inviteCode ?? "";
+  await service.enterTournament("carla", prize, NOW, brunoCode);
+  check("Chi partecipa già non conta per un secondo codice", (await rankNow()).map((row) => row[1]), ["anna"]);
+
   // La copia per le schermate: letta una volta, buttata a ogni salvataggio.
   const readsOf = async (run: () => Promise<unknown>) => {
     const before = fake.calls.length;

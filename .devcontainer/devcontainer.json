@@ -1,0 +1,6 @@
+{
+  "name": "FantaVenti",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "postCreateCommand": "npm ci",
+  "forwardPorts": [3000]
+}

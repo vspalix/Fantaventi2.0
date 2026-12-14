@@ -5,7 +5,7 @@ import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
 import { inParallel, readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { NO_DEADLINE, type Club, type Snapshot, type Tournament, type Turn, type TurnMatch } from "@/lib/survivor/engine";
-import type { PickOutcome } from "@/lib/survivor/rules";
+import { movedKickoffs, type PickOutcome } from "@/lib/survivor/rules";
 import { competitionOf, type Competition } from "@/lib/survivor/competition";
 
 export const DB_NOT_READY = "Il database di Survivor non è ancora pronto.";
@@ -111,9 +111,26 @@ export async function loadRealMatches(gameweekIds: string[]) {
   return must(result);
 }
 
+/** L'ultima annotazione delle partite rinviate vista a scelte aperte, per turno. */
+async function loadHeldSeen(tournamentId: string) {
+  const db = createAdminSupabase();
+  const rows = must(await db.from("survivor_events").select("id, detail").eq("tournament_id", tournamentId).eq("kind", "turn.held").order("id")) as { detail: { turnId?: string; clubIds?: string[] } | null }[];
+  return new Map(rows.flatMap((row) => (row.detail?.turnId ? [[row.detail.turnId, row.detail.clubIds ?? []] as const] : [])));
+}
+
 type TurnRow = { id: string; number: number; gameweek_id: string | null; matchday?: number | null; deadline_at: string; locked_at: string | null; settled_at: string | null };
 
 const time = (value: string | null) => (value ? new Date(value).getTime() : null);
+
+/** Le partite di Serie A spostate lontano dalla loro giornata, anche se nessuno le ha segnate rinviate. */
+export function movedMatches(rows: readonly RealMatchRow[]) {
+  const weeks = new Map<string, RealMatchRow[]>();
+  for (const row of rows) weeks.set(row.gameweek_id, [...(weeks.get(row.gameweek_id) ?? []), row]);
+  return new Set([...weeks.values()].flatMap((week) => {
+    const moved = movedKickoffs(week.map((row) => Date.parse(row.kickoff_at)));
+    return week.filter((_, index) => moved[index]).map((row) => row.id);
+  }));
+}
 
 async function loadTurns(tournament: Tournament): Promise<Turn[]> {
   const db = createAdminSupabase();
@@ -169,6 +186,7 @@ async function loadTurns(tournament: Tournament): Promise<Turn[]> {
     const live = new Map((must(readings) as { source_note: string }[]).flatMap((row) => Object.entries(readScores(row.source_note))));
     for (const week of must(weeks) as { id: string; number: number }[]) numbers.set(week.id, week.number);
     const turnOf = new Map(rows.map((row) => [row.gameweek_id, row.id]));
+    const moved = movedMatches(real);
     for (const match of [...real].sort((a, b) => a.kickoff_at.localeCompare(b.kickoff_at))) {
       matches.get(turnOf.get(match.gameweek_id) ?? "")?.push({
         id: match.id,
@@ -177,7 +195,7 @@ async function loadTurns(tournament: Tournament): Promise<Turn[]> {
         homeGoals: match.home_goals,
         awayGoals: match.away_goals,
         finished: match.status === "finished",
-        held: heldRow(match),
+        held: heldRow(match) || moved.has(match.id),
         kickoffAt: new Date(match.kickoff_at).getTime(),
         live: match.status === "finished" ? null : live.get(match.id) ?? null,
       });
@@ -208,13 +226,14 @@ export async function loadSnapshot(tournamentId: string): Promise<Snapshot> {
   const row = must(await db.from("survivor_tournaments").select("*").eq("id", tournamentId).maybeSingle()) as TournamentRow | null;
   if (!row) throw fail("Torneo non trovato.", 404);
   const tournament = tournamentOf(row);
-  const [clubs, turns, playerRows, inviteRows] = await Promise.all([
+  const [clubs, turns, playerRows, inviteRows, heldSeen] = await Promise.all([
     loadClubs(tournament.seasonId, tournament.competition),
     loadTurns(tournament),
     readAllRows<{ id: string; user_id: string | null; nickname: string | null; invite_code: string; entered_at: string }>((from, to) => db
       .from("survivor_players").select("id, user_id, nickname, invite_code, entered_at").eq("tournament_id", tournamentId).order("id").range(from, to)),
     readAllRows<{ id: string; inviter_player_id: string; invitee_user_id: string; qualified_at: string | null }>((from, to) => db
       .from("survivor_invites").select("id, inviter_player_id, invitee_user_id, qualified_at").eq("tournament_id", tournamentId).order("id").range(from, to)),
+    loadHeldSeen(tournamentId),
   ]);
   const players = must(playerRows);
   const invites = must(inviteRows);
@@ -240,7 +259,7 @@ export async function loadSnapshot(tournamentId: string): Promise<Snapshot> {
   return {
     tournament,
     clubs,
-    turns,
+    turns: turns.map((turn) => ({ ...turn, heldSeen: heldSeen.get(turn.id) ?? [] })),
     players: players.map((player) => ({
       id: player.id,
       userId: player.user_id,

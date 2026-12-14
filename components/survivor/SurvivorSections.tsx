@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
-import { Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
+import { ClubChips, Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, PathHistory, RowState } from "@/lib/survivor/board";
 import type { PlayerView } from "@/lib/survivor/views";
@@ -50,7 +51,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
     fetchBoard(tournamentId, wanted)
       .then((board) => { if (!gone) setOlder(board); })
       .catch((error: unknown) => {
-        if (!gone) pushToast("err", error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Connessione assente. Riprova.");
+        if (!gone) pushToast("err", requestErrorText(error));
       });
     return () => { gone = true; };
   }, [tournamentId, wanted, current]);
@@ -80,7 +81,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
         <>
           <RoundTitle round={round} />
           <TurnBar round={round} />
-          <div className="sv-strip">
+          <div className="sv-strip sv-states">
             <button type="button" className="chip" data-active={state === "all"} onClick={() => { setState("all"); setLimit(PAGE); }}>Tutti {round.entries.length}</button>
             {STATES.filter((item) => item.id !== "waiting" || round.waiting > 0).map((item) => (
               <button key={item.id} type="button" className="chip" data-active={state === item.id} onClick={() => { setState(item.id); setLimit(PAGE); }}>
@@ -91,6 +92,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
           <div className="sv-filters">
             <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} placeholder="Cerca un nome" aria-label="Cerca un nome" />
           </div>
+          {round.teams.length > 0 ? <ClubChips teams={round.teams} active={openTeam} onTeam={(id) => { setOpenTeam(openTeam === id ? "" : id); onTeam(openTeam === id ? "" : id); setLimit(PAGE); }} /> : null}
           {shown.length === 0 ? <p className="muted">Nessuno con questi filtri.</p> : searching ? (
             <>
               <Rows entries={shown.slice(0, limit)} teams={round.teams} tournamentId={tournamentId} />
@@ -106,7 +108,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
 }
 
 /** Un percorso: le scelte fatte turno dopo turno, lette al momento del tocco. */
-function PathSteps({ tournamentId, pathId }: { tournamentId: string; pathId: string }) {
+export function PathSteps({ tournamentId, pathId }: { tournamentId: string; pathId: string }) {
   const [history, setHistory] = useState<PathHistory | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -221,29 +223,6 @@ function TeamGroups({ entries, teams, tournamentId, open, onOpen }: {
         </li>
       ) : null}
     </ul>
-  );
-}
-
-const TOP_TEAMS = 5;
-
-/** In Home: le 5 squadre più scelte nel turno, accese se sono ancora in gioco e spente se hanno già fatto cadere chi le ha scelte. */
-export function TopPicks({ board }: { board: Board }) {
-  const { round } = board;
-  if (!round || round.teams.length === 0) return null;
-  const top = [...round.teams].sort((a, b) => b.people - a.people).slice(0, TOP_TEAMS);
-  return (
-    <section className="card sv-top" aria-label="Le squadre più scelte">
-      <h2>Le più scelte</h2>
-      <ul>
-        {top.map((team) => (
-          <li key={team.id} data-alive={teamMood(team) !== "skull"} title={teamNote(team)}>
-            <SurvivorBadge teamName={team.name} size={44} />
-            <b>{team.people}</b>
-            <small>{team.short || team.name}</small>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

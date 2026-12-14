@@ -8,13 +8,15 @@ import { pushToast } from "@/lib/toast";
  * Come pagare: PayPal oppure bonifico. Link e coordinate le decide l'admin.
  * PayPal non permette di scegliere «Amici e familiari» da un link: lo si dice a parole.
  */
-export function PayCard({ pay, title, reason, onPaid, paying = false }: {
+export function PayCard({ pay, title, reason, onPaid, paying = false, rebuy = false }: {
   pay: PayInfo;
   title: string;
   reason: string;
   /** Con il tasto «Ho pagato»: da quel momento si gioca, poi l'organizzatore controlla. */
   onPaid?: () => void;
   paying?: boolean;
+  /** Il pagamento per rientrare: il torneo è già iniziato. */
+  rebuy?: boolean;
 }) {
   const [way, setWay] = useState<"paypal" | "bank" | null>(null);
   const [copied, setCopied] = useState(false);
@@ -51,7 +53,10 @@ export function PayCard({ pay, title, reason, onPaid, paying = false }: {
       {onPaid ? (
         <>
           <button type="button" className="primary sv-big" disabled={paying} onClick={onPaid}>{paying ? "Un attimo…" : "Ho pagato"}</button>
-          <small className="muted">Premilo dopo aver pagato, prima dell&apos;inizio del torneo: dopo non si entra più. Poi scegli la squadra. L&apos;organizzatore controlla il pagamento e, se non c&apos;è, toglie il percorso.</small>
+          <small className="muted">
+            {rebuy ? "Premilo dopo aver pagato, prima della chiusura del prossimo turno. " : "Premilo dopo aver pagato, prima dell'inizio del torneo: dopo non si entra più. "}
+            Poi scegli la squadra. L&apos;organizzatore controlla il pagamento e, se non c&apos;è, toglie il percorso.
+          </small>
         </>
       ) : (
         <small className="muted">Dopo la registrazione entra nella competizione, premi «Ho pagato» prima dell&apos;inizio del torneo e scegli la squadra.</small>

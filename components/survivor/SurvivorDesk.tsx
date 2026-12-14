@@ -21,11 +21,16 @@ function unpaid(path: PlayerPath) {
   return (!path.referral && !path.paid) || path.rebuys.some((rebuy) => !rebuy.paid);
 }
 
+/** Come per i giocatori: senza «Ho pagato» un percorso non è in gioco. */
+function playing(path: PlayerPath) {
+  return path.alive && !path.excluded && !path.unclaimed;
+}
+
 const FILTERS = [
   { id: "all", label: "Tutti", match: () => true },
   { id: "unpaid", label: "Da pagare", match: (player: Player) => player.paths.some(unpaid) },
-  { id: "alive", label: "In gioco", match: (player: Player) => player.paths.some((path) => path.alive && !path.excluded) },
-  { id: "out", label: "Fuori", match: (player: Player) => player.paths.every((path) => !path.alive || path.excluded) },
+  { id: "alive", label: "In gioco", match: (player: Player) => player.paths.some(playing) },
+  { id: "out", label: "Fuori", match: (player: Player) => player.paths.every((path) => !playing(path) && (!path.unclaimed || path.missed)) },
   { id: "rebuy", label: "Possono rientrare", match: (player: Player) => player.paths.some((path) => path.canRebuy) },
   { id: "nopick", label: "Senza scelta", match: (player: Player) => player.paths.some((path) => path.options.length > 0 && !path.pickClubId) },
 ] as const;
@@ -94,7 +99,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(20);
   const all = view.players.flatMap((player) => player.paths.map((path) => ({ player, path })));
-  const counted = all.filter((item) => !item.path.excluded);
+  const counted = all.filter((item) => !item.path.excluded && !item.path.unclaimed);
   const alive = counted.filter((item) => item.path.alive).length;
 
   // Una riga per ogni cifra da incassare: la quota e ogni rientro.
@@ -138,6 +143,8 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 20)}>Mostra altri ({shown.length - limit})</button> : null}
       </section>
 
+      {view.ranking.length > 0 ? <InviteRanking rows={view.ranking} /> : null}
+
       {rebuys.length > 0 ? (
         <section className="card stack">
           <h2>Possono rientrare ({rebuys.length})</h2>
@@ -160,6 +167,33 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         </section>
       ) : null}
     </>
+  );
+}
+
+/** Chi ha portato più persone: contano solo le quote segnate «Pagato». */
+function InviteRanking({ rows }: { rows: AdminView["ranking"] }) {
+  const [limit, setLimit] = useState(10);
+  return (
+    <section className="card stack">
+      <h2>Classifica inviti</h2>
+      <p className="muted">Conta ogni persona nuova di cui hai segnato «Pagato», una volta sola.</p>
+      <ul className="sv-ranking">
+        {rows.slice(0, limit).map((row) => (
+          <li key={row.playerId}>
+            <details>
+              <summary>
+                <b>{row.position}°</b>
+                <span><strong>{row.name}</strong>{row.email ? <small>{row.email}</small> : null}</span>
+                <em>{row.confirmed.length}{row.waiting.length > 0 ? <small>+{row.waiting.length} da confermare</small> : null}</em>
+              </summary>
+              {row.confirmed.length > 0 ? <p>Confermati: {row.confirmed.join(", ")}</p> : null}
+              {row.waiting.length > 0 ? <p className="muted">Da confermare: {row.waiting.join(", ")}</p> : null}
+            </details>
+          </li>
+        ))}
+      </ul>
+      {rows.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 20)}>Mostra altri ({rows.length - limit})</button> : null}
+    </section>
   );
 }
 
@@ -195,7 +229,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
               <span className="user-name">
                 <strong>{player.name}</strong>
                 <span className="sv-dots">
-                  {player.paths.map((path) => <i key={path.id} data-state={path.excluded ? "excluded" : path.alive ? "alive" : "out"} />)}
+                  {player.paths.map((path) => <i key={path.id} data-state={path.excluded || path.unclaimed ? "excluded" : path.alive ? "alive" : "out"} />)}
                 </span>
                 {player.paths.some(unpaid) ? <span className="user-tag">Da pagare</span> : null}
               </span>
@@ -230,8 +264,8 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                   <div key={path.id} className="sv-path">
                     <p>
                       <strong>{path.label}</strong>{" "}
-                      <span className={path.alive && !path.excluded ? "sv-alive" : "sv-dead"}>
-                        {path.excluded ? "escluso" : path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`}
+                      <span className={playing(path) ? "sv-alive" : "sv-dead"}>
+                        {path.excluded ? "escluso" : path.missed ? "non partecipa" : path.unclaimed ? "in attesa di «Ho pagato»" : path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`}
                       </span>
                     </p>
 
@@ -373,7 +407,7 @@ function TurnPanel({ view, busy, act }: { view: AdminView; busy: boolean; act: A
             {turn.closed ? "Scelte chiuse. " : turn.deadlineAt ? `Le scelte si chiudono ${WHEN.format(turn.deadlineAt)}. ` : ""}
             {premier
               ? "Chiusura e verdetti sono automatici, con orari e risultati di Sky. Se qualcosa non torna, correggi la partita qui sotto."
-              : "Chiusura e verdetti sono automatici, con i risultati di FantaVenti. Rinvii e risultati si correggono in Giornata."}
+              : "Chiusura e verdetti sono automatici, con i risultati di FantaVenti. Rinvii e risultati si correggono in Giornata, toccando la partita."}
           </p>
           {open ? <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "advance" }, "Aggiornato")}>Aggiorna adesso</button> : null}
         </div>

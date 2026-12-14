@@ -2,6 +2,7 @@
 import {
   choiceChecker,
   currentTurn,
+  heldClubs,
   rebuyCheck,
   startsAt,
   started,
@@ -14,6 +15,7 @@ import {
 import { boardView, matchViews } from "./board";
 import { isReadableCode } from "./invite";
 import { inviteOf, pathLabel } from "./labels";
+import { broughtBy, inviteRanking } from "./referrals";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, type PickOutcome } from "./rules";
 
 function clubLookup(snapshot: Snapshot) {
@@ -47,6 +49,8 @@ export type PathView = {
   thanksTo: string | null;
   /** La squadra scelta nel turno in corso. */
   pick: ClubView | null;
+  /** La partita della squadra scelta è rinviata e c'è ancora tempo per cambiare. */
+  pickHeld: boolean;
   choices: ChoiceView[];
   history: HistoryView[];
   rebuyOpen: boolean;
@@ -91,6 +95,7 @@ function pathView(snapshot: Snapshot, path: Path, now: number): PathView {
     referral: isReferralSlot(path.slot),
     thanksTo: inviteOf(path, snapshot.invites)?.inviteeName ?? null,
     pick: current ? plainClub(clubs, current.clubId) : null,
+    pickHeld: Boolean(open && current && path.status === "alive" && !path.excluded && heldClubs(turn!).includes(current.clubId)),
     choices,
     history: picks
       .filter((pick) => pick.turnId !== turn?.id || pick.outcome !== "pending")
@@ -117,6 +122,8 @@ export function playerView(raw: Snapshot, userId: string, now: number) {
     return { name: player?.name ?? "Giocatore", label: path ? pathLabel(path, snapshot.paths) : "" };
   });
 
+  const brought = me ? broughtBy(snapshot, started(snapshot, now)).get(me.id) : undefined;
+
   return {
     /** L'ora del server: il conto alla rovescia parte da qui, non dall'orologio del telefono. */
     now,
@@ -134,7 +141,12 @@ export function playerView(raw: Snapshot, userId: string, now: number) {
     started: started(snapshot, now),
     canEnter: me === null && notStarted,
     canAddPath: me !== null && notStarted && nextPaidSlot(mine.map((path) => path.slot)) !== null,
-    inviteCode: me && notStarted && nextReferralSlot(mine.map((path) => path.slot)) !== null ? me.inviteCode : null,
+    /** Si mostra finché ci si può iscrivere, anche a regali finiti: ogni persona portata conta. */
+    inviteCode: me && notStarted ? me.inviteCode : null,
+    /** I percorsi in regalo sono finiti. */
+    giftsDone: nextReferralSlot(mine.map((path) => path.slot)) === null,
+    /** Quante persone ho portato: solo i numeri. */
+    invites: { confirmed: brought?.confirmed.length ?? 0, waiting: brought?.waiting.length ?? 0 },
     turn: turn ? {
       number: turn.number,
       matchday: turn.matchday,
@@ -240,5 +252,7 @@ export function adminView(snapshot: Snapshot, now: number) {
     lastSettled: last?.number ?? null,
     verdict: judged.state,
     players,
+    /** Chi ha portato più persone, per il premio. */
+    ranking: inviteRanking(snapshot, started(snapshot, now)),
   };
 }

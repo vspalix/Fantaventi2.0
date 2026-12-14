@@ -106,7 +106,7 @@ Nello stesso percorso no, finché non le hai usate tutte e 20. In percorsi diver
 
 ## Cosa succede se la partita viene rinviata?
 
-Se è già rinviata, quella squadra non si può scegliere. Se viene rinviata o sospesa dopo la chiusura, **passi il turno** e la squadra risulta usata.
+Se è già rinviata, quella squadra non si può scegliere. Se l'avevi già scelta e viene rinviata prima della chiusura, devi cambiarla: altrimenti ne ricevi una d'ufficio. Se viene rinviata o sospesa dopo la chiusura, **passi il turno** e la squadra risulta usata.
 
 ## Se vengo eliminato posso rientrare?
 
@@ -123,6 +123,8 @@ No. Devi entrare e premere «Ho pagato» prima del calcio d'inizio del primo tur
 ## Come ottengo un percorso in regalo?
 
 Dai il tuo codice invito a un amico nuovo. Se entra scrivendo il codice e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (fino a ${gifts} in tutto).
+
+Il codice si può usare con quante persone vuoi: teniamo il conto di tutte quelle che porti, anche dopo i percorsi in regalo. Conta solo chi è nuovo nel torneo, una volta a persona, quando il suo pagamento è confermato.
 
 ## Come si paga?
 

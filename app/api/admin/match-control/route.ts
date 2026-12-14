@@ -5,6 +5,7 @@ import { assertServiceEnv } from "@/lib/server/catalog";
 import { recalculateExtraordinary, recalculatePartial, setMatchHold, setMatchPostponed } from "@/lib/server/match-control";
 import type { MatchHold } from "@/lib/server/held-lineup";
 import { requireSuperAdmin } from "@/lib/server/platform-role";
+import { noteHeldMatchesSafely } from "@/lib/server/survivor/jobs";
 
 export async function POST(request: Request) {
   try {
@@ -23,6 +24,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Servono la partita e lo stato." }, { status: 400 });
       }
       const result = await setMatchHold(body.matchId, body.hold);
+      await noteHeldMatchesSafely();
       await writeAdminAudit(admin.id, {
         action: "match.hold",
         targetType: "match",

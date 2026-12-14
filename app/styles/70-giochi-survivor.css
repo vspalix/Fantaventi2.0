@@ -85,6 +85,7 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-chosen b { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; overflow-wrap: anywhere; }
 .sv-chosen em { color: var(--muted); font-style: normal; }
 .sv-chosen > small { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.sv-chosen > small.sv-held { color: var(--danger); }
 .sv-alive { color: var(--ok); }
 .card p.sv-alive, .sv p.sv-alive { color: var(--ok); }
 .card p.sv-dead, .sv p.sv-dead, .sv-dead { color: var(--danger); }
@@ -115,7 +116,10 @@ img.league-logo { border-radius: 0; object-fit: contain; }
   .sv-pick button.cs-team[data-side="away"] small { left: auto; right: 29px; }
 }
 .sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
-.sv-pick button.cs-team[data-blocked="true"] { opacity: 0.35; cursor: not-allowed; }
+.sv-pick button.cs-team[data-blocked="true"] { cursor: not-allowed; }
+/* Si sbiadisce la squadra, non la scritta «usata», che deve restare leggibile. */
+.sv-pick button.cs-team[data-blocked="true"] > :not(small) { opacity: 0.35; }
+.sv-pick button.cs-team[data-blocked="true"] small { color: var(--text); }
 .sv-confirm { justify-items: center; text-align: center; }
 .sv-confirm h2 { text-wrap: balance; }
 .sv-confirm .team-badge { width: 56px; height: 56px; }
@@ -141,6 +145,25 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-split i[data-kind="out"] { background: var(--danger); }
 .sv-life .sv-split { background: var(--danger-soft); }
 .sv-turn { gap: 10px; }
+button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor: pointer; }
+.sv-turn-open .sv-board-title h2 { margin: 0; }
+.sv-turn-open .sv-turnbar p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.sv-turn-go { color: var(--accent); font-size: var(--fs-sm); text-align: center; }
+/* Una vita persa: il teschio prende il posto di cuore e scudetto. */
+.sv-tabs .sv-grave { width: 38px; height: 38px; color: var(--muted); }
+.sv-tabs button[data-rebuy="true"] { opacity: 1; border-color: var(--danger-line); }
+.sv-tabs button[data-rebuy="true"] small { color: var(--accent); }
+.sv-rebuy { max-height: 90vh; overflow-y: auto; }
+.sv-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sv-people li { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
+.sv-people li[data-mine="true"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.sv-people li > button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 12px; border: 0; background: none; color: var(--text); text-align: left; }
+.sv-people li > button strong { min-width: 0; overflow-wrap: anywhere; }
+.sv-people li > button span { display: flex; flex: none; gap: 3px; }
+.sv-people li > button .sv-skull { width: 16px; height: 16px; margin: 0; color: var(--danger); }
+.sv-people li[data-out="true"] > button strong { color: var(--muted); }
+.sv-people .sv-pathbox { display: grid; gap: 8px; padding: 0 10px 10px; }
+.sv-people h3 { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
 .sv-turnbar { display: grid; gap: 6px; }
 .sv .sv-turnbar p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; color: var(--muted); font-size: var(--fs-sm); }
 .sv-turnbar b { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -155,38 +178,60 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-teams button[data-outcome="lost"] { border-color: var(--danger-line); }
 .sv-teams button[data-outcome="lost"] > i { background: color-mix(in srgb, var(--danger) 22%, transparent); }
 .sv-teams span { display: grid; min-width: 0; }
-.sv-teams strong, .sv-teams span small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-teams strong, .sv-teams span small { overflow-wrap: break-word; }
 .sv-teams small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .sv-teams button[data-outcome="won"] span small { color: var(--ok); }
 .sv-teams button[data-outcome="lost"] span small, .sv-teams button[data-standing="behind"] span small { color: var(--danger); }
 .sv-teams button[data-standing="ahead"] span small { color: var(--ok); }
 .sv-teams b { display: grid; justify-items: end; font-size: 18px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .sv-board-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.sv-board-title h2 { margin: 0; }
-.sv-live { padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.sv-board-title h2 { margin: 0; min-width: 0; text-wrap: balance; }
+.sv-live { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
 .cs-middle small[data-live] { color: var(--accent); }
-.sv-tabbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sv-tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .sv-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .sv-strip .chip { flex: none; min-height: 34px; display: inline-flex; align-items: center; color: var(--text); border: 1px solid var(--line); }
 .sv-strip .chip[data-active="true"] { color: var(--accent-ink); }
+/* I filtri sono pochi: vanno a capo invece di uscire dallo schermo. */
+.sv-states { flex-wrap: wrap; }
 .sv-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .sv-filters input, .sv-filters select { min-width: 0; min-height: 44px; font-size: 16px; }
 /* Sul telefono, affiancati, i due testi restavano tagliati. */
 @media (max-width: 460px) { .sv-filters { grid-template-columns: minmax(0, 1fr); } }
-.sv-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-deep); }
-.sv-switch button { min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-weight: 600; }
-.sv-switch button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
-.sv-stat-head, .sv-stat li { display: grid; grid-template-columns: 20px minmax(0, 84px) minmax(0, 1fr) 58px 48px; align-items: center; gap: 8px; }
-.sv-stat-head { color: var(--muted); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
-.sv-stat-head span:first-child { grid-column: 1 / span 3; }
-.sv-stat-head span:not(:first-child) { text-align: right; }
-.sv-stat { list-style: none; margin: 0; padding: 0; display: grid; }
-.sv-stat li { min-height: 32px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
-.sv-stat strong { min-width: 0; line-height: 1.15; overflow-wrap: break-word; font-weight: 600; }
-.sv-stat b, .sv-stat em { text-align: right; font-style: normal; font-variant-numeric: tabular-nums; }
-.sv-stat b[data-hot="true"] { color: var(--danger); }
-.sv-stat em { color: var(--muted); }
 .sv-meter { height: 8px; border-radius: 999px; background: var(--surface-deep); overflow: hidden; }
 .sv-meter i { display: block; height: 100%; background: var(--accent); }
 .sv-meter i[data-tone="danger"] { background: var(--danger); }
-.sv-stat em .sv-skull { color: var(--danger); }
+.sv-chronicle h2 { margin: 0; font-size: var(--fs-md, 1rem); }
+.sv-chronicle ul, .sv-holders, .sv-timeline, .sv-traitors { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sv-chronicle li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 42px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.sv-chronicle li > span, .sv-traitors li > span { display: grid; min-width: 0; line-height: 1.2; }
+.sv-chronicle li strong { font-size: var(--fs-sm); overflow-wrap: break-word; }
+.sv-chronicle li small, .sv-traitors small { color: var(--muted); font-size: var(--fs-xs); }
+.sv-chronicle li b { font-size: var(--fs-sm); white-space: nowrap; }
+.sv-chronicle .sv-skull { margin: 0; }
+.sv-chronicle li[data-tone="safe"] .sv-heart, .sv-chronicle li[data-tone="safe"] b { color: var(--ok); fill: var(--ok); stroke: var(--ok); stroke-width: 0; }
+.sv-chronicle li[data-tone="out"] { background: var(--danger-soft); }
+.sv-chronicle li[data-tone="out"] .sv-skull, .sv-chronicle li[data-tone="out"] b { color: var(--danger); }
+.sv-chronicle li[data-tone="risk"] .sv-heart { fill: none; stroke: var(--danger); }
+.sv-chronicle li[data-tone="risk"] b { color: var(--danger); }
+.sv-holders li { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.sv-holders li > span { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.sv-holders strong { font-size: var(--fs-sm); line-height: 1.2; overflow-wrap: break-word; }
+.sv-holders b { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.sv-holders li[data-none="true"] b { color: var(--danger); font-size: var(--fs-sm); }
+.sv-holders li[data-none="true"] strong { color: var(--muted); }
+.sv-holders em { flex: none; width: 58px; text-align: right; font-style: normal; font-size: var(--fs-xs); color: var(--muted); }
+.sv-holders em[data-own="true"] { color: var(--ok); }
+.sv-timeline li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sv-timeline li:first-child { border-top: 0; padding-top: 0; }
+.sv-timeline p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.sv-timeline [data-kind="alive"] { color: var(--ok); }
+.sv-timeline [data-kind="out"] { color: var(--danger); }
+.sv-traitors li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.sv-traitors b { display: flex; align-items: center; gap: 2px; color: var(--danger); font-size: 18px; }
+
+/* I tre numeri della Home: account, vivi, morti. */
+.sv-life-numbers { align-items: center; }
+.sv-life [data-kind="players"] strong { color: var(--text); }
+.sv-life [data-kind="players"] .sv-person { width: 22px; height: 22px; color: var(--muted); align-self: center; }
+.sv-life [data-kind="alive"] .sv-heart-big { width: 20px; height: 20px; color: var(--ok); align-self: center; }

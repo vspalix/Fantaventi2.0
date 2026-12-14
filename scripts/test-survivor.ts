@@ -3,15 +3,19 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
 import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
+import { requestErrorText } from "../lib/request-error";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews, pathHistory } from "../lib/survivor/board";
-import { autoClub, missingPicks, type Snapshot } from "../lib/survivor/engine";
+import { playersOf } from "../lib/survivor/players";
+import { chronicleOf } from "../lib/survivor/chronicle";
+import { autoClub, missingPicks, settlement, withAutoPicks, type Snapshot, type Turn } from "../lib/survivor/engine";
 import { parseSkyScores, skyTurns, withSkyScores } from "../lib/survivor/sky";
 import { finishedScores, readScores } from "../lib/server/provisional-votes";
 import {
   beforeStart,
   clubChoices,
   isReferralSlot,
+  movedKickoffs,
   nextPaidSlot,
   nextReferralSlot,
   pickOutcome,
@@ -59,6 +63,41 @@ export function runSurvivorChecks() {
     { kickoffAt: 100, held: true }, { kickoffAt: 300, held: false }, { kickoffAt: 200, held: false },
   ]), 200);
   same("Chiusura: nessuna partita", turnDeadline([]), null);
+
+  same("Senza rete (iPhone): messaggio in italiano", requestErrorText(new TypeError("Load failed")), "Connessione assente. Riprova.");
+  same("Risposta illeggibile: niente testo tecnico", requestErrorText(new SyntaxError("Unexpected token <")), "Qualcosa non ha funzionato. Riprova.");
+  same("Il messaggio del server resta", requestErrorText(new Error("Le scelte di questo turno sono chiuse.")), "Le scelte di questo turno sono chiuse.");
+
+  const day = 86_400_000;
+  same("Partita spostata di settimane: trovata", movedKickoffs([0, day, day, 2 * day, 30 * day]), [false, false, false, false, true]);
+  same("Turno normale su quattro giorni: niente spostate", movedKickoffs([0, day, 2 * day, 3 * day]), [false, false, false, false]);
+  same("Anticipo di settimane: trovato", movedKickoffs([0, 20 * day, 21 * day, 21 * day]), [true, false, false, false]);
+
+  {
+    const turnMatches = [
+      { id: "m1", ...match("c1", "c2", null, true), kickoffAt: 100 },
+      { id: "m2", ...match("c3", "c4", [1, 0]), kickoffAt: 100 },
+    ];
+    const snapshotWith = (heldSeen: string[]): Snapshot => {
+      const turn: Turn = { id: "t1", number: 1, matchday: 1, deadlineAt: 100, lockedAt: null, settledAt: null, matches: turnMatches, heldSeen };
+      return {
+        tournament: { id: "x", seasonId: "s", name: "T", startMatchday: 1, status: "open", prizeText: "", isTest: false, result: null },
+        clubs: ["c1", "c2", "c3", "c4"].map((id) => ({ id, code: id, name: id, short: id })),
+        turns: [turn],
+        players: [],
+        paths: [{ id: "p", playerId: "u", slot: 1, status: "alive", eliminatedTurn: null, paid: true, excluded: false, removed: false, unclaimed: false }],
+        picks: [{ id: "k", pathId: "p", turnId: "t1", clubId: "c1", cycle: 0, outcome: "pending" }],
+        rebuys: [],
+      };
+    };
+    const early = snapshotWith(["c1", "c2"]);
+    const late = snapshotWith([]);
+    same("Rinviata prima della chiusura: serve la scelta d'ufficio", missingPicks(early, early.turns[0]).map((row) => row.clubId), ["c3"]);
+    same("Rinviata prima della chiusura: a video la scelta è sostituita", withAutoPicks(early, 200).picks.map((pick) => pick.clubId), ["c3"]);
+    same("Rinviata prima della chiusura: non si passa gratis", settlement(early, early.turns[0], 200)?.eliminated, ["p"]);
+    same("Rinviata dopo la chiusura: la scelta resta", missingPicks(late, late.turns[0]), []);
+    same("Rinviata dopo la chiusura: si passa", settlement(late, late.turns[0], 200), { outcomes: [{ pickId: "k", outcome: "postponed" }], eliminated: [] });
+  }
 
   same("Squadre usate: non tornano", clubChoices(CLUBS, ["c1", "c2"]).available.length, 18);
   same("Dopo 20 squadre si ricomincia", clubChoices(CLUBS, CLUBS), { cycle: 1, available: CLUBS });
@@ -224,12 +263,16 @@ export function runSurvivorChecks() {
   same("Il parziale non tocca i risultati ufficiali", live.turns[0].matches.every((item) => !item.finished && item.homeGoals === null), true);
   same("Squadre usate: solo tra i percorsi accesi", [board.usage.paths, board.usage.teams.filter((team) => team.used > 0).map((team) => `${team.id} ${team.used}`)], [3, ["lazio 1", "milan 1", "roma 1"]]);
   same("Chi partecipa: percorsi vivi per persona, io per primo, caduti in fondo", board.entrants.map((item) => `${item.name} ${item.paths}`), ["bruno 1", "carla 1", "dario 1", "anna 0"]);
+  same("Elenco: in gioco (io per primo) e caduti con la partita che li ha eliminati", [
+    board.roster.alive.map((item) => item.name),
+    board.roster.out.map((item) => `${item.name} · turno ${item.turn} · ${item.club} · ${item.match}`),
+  ], [["bruno", "carla", "dario"], ["anna · turno 1 · inter · INT 0-2 MIL"]]);
   const digestOne = board.insights.turns[0];
-  same("Statistiche: un solo turno visibile, le scelte del turno aperto restano segrete", [board.insights.turns.length, JSON.stringify(board.insights).includes("como")], [1, false]);
+  same("Statistiche: un solo turno visibile, le scelte del turno aperto restano segrete", [board.insights.turns.length, JSON.stringify(board.insights.turns).includes("como"), board.insights.mine[0].freeIds.includes("como")], [1, false, true]);
   same("Statistiche: passati, in attesa e caduti del turno", [digestOne.passed, digestOne.waiting, digestOne.out], [1, 2, 1]);
   same("Statistiche: la squadra che ha fatto strage", [digestOne.killer?.id, digestOne.killer?.paths], ["inter", 1]);
   same("Statistiche: con poche scelte nessun «lupo solitario»", digestOne.rarest, null);
-  same("Statistiche: i miei percorsi e la media delle libere", [board.insights.mine, board.insights.avgFree, board.insights.clubCount], [[{ label: "Percorso 1", alive: true, free: 5 }], 5, 6]);
+  same("Statistiche: i miei percorsi e la media delle libere", [board.insights.mine, board.insights.avgFree, board.insights.clubCount], [[{ label: "Percorso 1", alive: true, free: 5, freeIds: ["inter", "milan", "como", "lazio", "lecce"] }], 5, 6]);
   same("Statistiche: nessun rientro", board.insights.rebought, 0);
   same("Statistiche: senza utente nessun percorso mio", boardView(live, null, 200).insights.mine, []);
   // Un turno già deciso: 5 su «inter» (passano), 3 su «milan» (cadono), uno solo su «roma» e uno su «como».
@@ -247,9 +290,19 @@ export function runSurvivorChecks() {
   const dTurn = dBoard.insights.turns[0];
   same("Statistiche: il gregge e chi ha fatto strage", [dTurn.crowd?.id, dTurn.crowd?.paths, dTurn.crowd?.outcome, dTurn.killer?.id, dTurn.killer?.paths], ["inter", 5, "won", "milan", 3]);
   same("Statistiche: il più coraggioso, a parità in ordine di nome", [dTurn.rarest?.id, dTurn.rarest?.who, dTurn.rarest?.outcome], ["como", ["Gioc g9"], "won"]);
+  same("Elenco: i caduti di un turno passato, anche senza la partita nota", dBoard.roster.out.map((item) => `${item.name} · turno ${item.turn} · ${item.club} · ${item.match}`), ["Gioc g5 · turno 1 · milan · null", "Gioc g6 · turno 1 · milan · null", "Gioc g7 · turno 1 · milan · null"]);
+  same("Elenco: gli altri sono in gioco", [dBoard.roster.alive.length, dBoard.roster.alive[0].name], [7, "Gioc g8"]);
   same("Statistiche: passati e caduti di un turno deciso", [dTurn.passed, dTurn.out, dTurn.live], [7, 3, false]);
-  same("Statistiche: i rientri e le squadre libere di chi guarda", [dBoard.insights.rebought, dBoard.insights.mine], [1, [{ label: "Percorso 1", alive: true, free: 5 }]]);
+  same("Statistiche: i rientri e le squadre libere di chi guarda", [dBoard.insights.rebought, dBoard.insights.mine], [1, [{ label: "Percorso 1", alive: true, free: 5, freeIds: ["inter", "milan", "como", "lazio", "lecce"] }]]);
   same("Statistiche: le scelte costate l'eliminazione e quelle ancora aperte", dBoard.favourites.map((team) => `${team.id} ${team.picks}/${team.out}/${team.pending}`), ["inter 5/0/0", "milan 3/3/0", "como 1/0/0", "roma 1/0/0"]);
+  same("Giocatori: io per primo, poi chi è in gioco, caduti in fondo", playersOf(board.roster).map((item) => `${item.name} ${item.alive}/${item.paths.length}`), ["bruno 1/1", "carla 1/1", "dario 1/1", "anna 0/1"]);
+  const two = playersOf({
+    alive: [{ id: "b", playerId: "x", name: "bobo", label: "P2", mine: false }],
+    out: [{ id: "a", playerId: "x", name: "bobo", label: "", mine: false, turn: 1, matchday: 14, club: "", match: null }],
+  });
+  same("Giocatori: due percorsi della stessa persona in una riga, in ordine", two.map((item) => [item.alive, item.paths.map((path) => `${path.label} ${path.alive}`)]), [[1, ["Percorso 1 false", "Percorso 2 true"]]]);
+  const story = chronicleOf(board.round!);
+  same("Cronaca: chi è caduto e chi è in bilico, con chi deve ancora giocare a parte", [story.lines.map((line) => `${line.id} ${line.what} · ${line.count}`), story.waiting], [["inter ha perso · 1 fuori", "lazio sta pareggiando · 1 in bilico", "roma sta vincendo · 1 in bilico", "milan ha vinto · 1 salvo"].sort((x, y) => x.localeCompare(y)), 0]);
   const walk = pathHistory(live, "p-bruno", 200);
   same("Cammino: solo i turni chiusi, la scelta aperta resta segreta", walk?.steps.map((step) => `${step.turn} ${step.clubId} ${step.state}`), ["1 roma waiting"]);
   same("Cammino: nome e percorso", [walk?.name, walk?.label, walk?.state], ["bruno", "Percorso 1", "alive"]);

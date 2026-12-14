@@ -79,13 +79,27 @@ export type BoardInsights = {
   /** Percorsi tornati in vita con un rebuy. */
   rebought: number;
   /** I percorsi di chi guarda: quante squadre gli restano libere. */
-  mine: { label: string; alive: boolean; free: number }[];
+  mine: { label: string; alive: boolean; free: number; /** Le squadre che può ancora scegliere. */ freeIds: string[] }[];
   /** Squadre libere in media tra i percorsi ancora in gioco. */
   avgFree: number | null;
   clubCount: number;
 };
 
+/** Un percorso nell'elenco «in gioco / eliminati» della Home. */
+export type RosterPerson = { id: string; playerId: string; name: string; /** Vuoto per il primo percorso. */ label: string; mine: boolean };
+/** Un percorso caduto: con quale squadra, in quale partita e in quale turno (anche passato). */
+export type RosterOut = RosterPerson & {
+  turn: number | null;
+  matchday: number | null;
+  /** Il nome della squadra scelta; vuoto se non aveva scelto. */
+  club: string;
+  /** «Inter 1-1 Milan»; null se la partita non si conosce. */
+  match: string | null;
+};
+
 export type Board = {
+  /** Account che partecipano (persone, non percorsi). */
+  players: number;
   /** Percorsi ancora in gioco e percorsi caduti, adesso. */
   alive: number;
   out: number;
@@ -97,6 +111,8 @@ export type Board = {
   usage: { paths: number; teams: { id: string; name: string; short: string; used: number }[] };
   /** Chi partecipa, con quanti percorsi ha ancora vivi (0 = eliminato). */
   entrants: { name: string; mine: boolean; paths: number }[];
+  /** Chi è ancora in gioco e chi è caduto, con la partita che l'ha eliminato. */
+  roster: { alive: RosterPerson[]; out: RosterOut[] };
   insights: BoardInsights;
 };
 
@@ -321,11 +337,12 @@ function insights(snapshot: Snapshot, index: ReturnType<typeof indexed>, shown: 
   const visible = new Set(shown.map((turn) => turn.id));
   const seen = { ...snapshot, picks: snapshot.picks.filter((pick) => visible.has(pick.turnId)) };
   const ids = snapshot.clubs.map((club) => club.id);
-  const free = (path: Path) => clubChoices(ids, usedClubs(seen, path.id)).available.length;
+  const freeIds = (path: Path) => clubChoices(ids, usedClubs(seen, path.id)).available;
+  const free = (path: Path) => freeIds(path).length;
   const alive = new Set(standing.map((path) => path.id));
   const mine = userId === null ? [] : snapshot.paths
     .filter((path) => !path.excluded && index.players.get(path.playerId)?.userId === userId)
-    .map((path) => ({ label: pathLabel(path, snapshot.paths), alive: alive.has(path.id), free: free(path) }));
+    .map((path) => ({ label: pathLabel(path, snapshot.paths), alive: alive.has(path.id), free: free(path), freeIds: freeIds(path) }));
   const total = standing.reduce((sum, path) => sum + free(path), 0);
   return {
     turns: [...shown].reverse().map((turn) => digest(snapshot, index, turn)),
@@ -351,6 +368,36 @@ function usage(snapshot: Snapshot, alive: Path[], shown: Turn[]) {
     teams: snapshot.clubs.map((club) => ({ id: club.id, name: club.name, short: club.short, used: totals.get(club.id)! }))
       .sort((left, right) => right.used - left.used || left.name.localeCompare(right.name, "it")),
   };
+}
+
+/** Chi è in gioco e chi è fuori (con la partita che l'ha fatto cadere), per l'elenco che si apre dalla Home. */
+function rosterOf(snapshot: Snapshot, index: ReturnType<typeof indexed>, counted: Path[], standing: Path[], fallen: Set<string>, live: Turn | null, userId: string | null) {
+  const clubs = new Map(snapshot.clubs.map((club) => [club.id, club]));
+  const still = new Set(standing.map((path) => path.id));
+  const person = (path: Path): RosterPerson => {
+    const player = index.players.get(path.playerId);
+    const label = pathLabel(path, snapshot.paths);
+    return { id: path.id, playerId: path.playerId, name: player?.name ?? "?", label: label === "Percorso 1" ? "" : label.replace("Percorso ", "P"), mine: userId !== null && player?.userId === userId };
+  };
+  const byName = (left: RosterPerson, right: RosterPerson) => Number(right.mine) - Number(left.mine) || left.name.localeCompare(right.name, "it") || left.label.localeCompare(right.label, "it");
+  const alive = counted.filter((path) => still.has(path.id)).map(person).sort(byName);
+  const out = counted.filter((path) => !still.has(path.id)).map((path): RosterOut & { order: number } => {
+    const turn = live && fallen.has(path.id) ? live : snapshot.turns.find((item) => item.number === path.eliminatedTurn) ?? null;
+    const pick = turn ? index.picks.get(`${path.id}:${turn.id}`) : undefined;
+    const club = pick ? clubs.get(pick.clubId) : undefined;
+    const match = turn && pick ? matchWith(turn.matches.map(shownMatch), pick.clubId) : undefined;
+    const score = match && match.homeGoals !== null && match.awayGoals !== null ? `${match.homeGoals}-${match.awayGoals}` : "–";
+    const short = (clubId: string) => clubs.get(clubId)?.short ?? "?";
+    return {
+      ...person(path),
+      turn: turn?.number ?? null,
+      matchday: turn?.matchday ?? null,
+      club: club?.name ?? "",
+      match: match ? `${short(match.homeClubId)} ${score} ${short(match.awayClubId)}` : null,
+      order: turn?.number ?? 0,
+    };
+  }).sort((left, right) => right.order - left.order || byName(left, right)).map(({ order: _order, ...rest }) => rest);
+  return { alive, out };
 }
 
 export function boardView(raw: Snapshot, userId: string | null, now: number, wantedTurn: number | null = null): Board {
@@ -379,6 +426,7 @@ export function boardView(raw: Snapshot, userId: string | null, now: number, wan
   }).sort((left, right) => Number(right.mine) - Number(left.mine) || right.paths - left.paths || left.name.localeCompare(right.name, "it"));
 
   return {
+    players: entrants.length,
     alive,
     out: counted.length - alive,
     rounds: shown.map((item) => ({ turn: item.number, live: item.settledAt === null })),
@@ -386,6 +434,7 @@ export function boardView(raw: Snapshot, userId: string | null, now: number, wan
     favourites: favourites(snapshot, shown),
     usage: usage(snapshot, standing, shown),
     entrants,
+    roster: rosterOf(snapshot, index, counted, standing, fallen, live, userId),
     insights: insights(snapshot, index, shown, standing, userId),
   };
 }

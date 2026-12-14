@@ -106,7 +106,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
 }
 
 /** Un percorso: le scelte fatte turno dopo turno, lette al momento del tocco. */
-function PathSteps({ tournamentId, pathId }: { tournamentId: string; pathId: string }) {
+export function PathSteps({ tournamentId, pathId }: { tournamentId: string; pathId: string }) {
   const [history, setHistory] = useState<PathHistory | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -221,80 +221,6 @@ function TeamGroups({ entries, teams, tournamentId, open, onOpen }: {
         </li>
       ) : null}
     </ul>
-  );
-}
-
-const TOP_TEAMS = 5;
-
-function PickTile({ team }: { team: { id: string; name: string; short: string; people: number; mood: "heart" | "skull" | null; note: string } }) {
-  return (
-    <li data-alive={team.mood !== "skull"} title={team.note}>
-      <SurvivorBadge teamName={team.name} size={44} />
-      <b>{team.people}</b>
-      <small>{team.short || team.name}</small>
-    </li>
-  );
-}
-
-/**
- * In Home: le 5 squadre più scelte nel turno, accese se sono ancora in gioco e spente se hanno già fatto cadere chi le ha scelte.
- * Sotto, le 5 meno scelte tra quelle che giocano nel turno: contano anche quelle che nessuno ha scelto.
- * In fondo, chiusa, la sezione con tutte le squadre del turno: al tocco di una squadra si vedono le sue scelte in «Giornate».
- */
-export function TopPicks({ board, onTeam }: { board: Board; onTeam: (clubId: string) => void }) {
-  const { round } = board;
-  if (!round || round.teams.length === 0) return null;
-  const picked = new Map(round.teams.map((team) => [team.id, team]));
-  const top = [...round.teams].sort((a, b) => b.people - a.people).slice(0, TOP_TEAMS);
-  const playing = round.matches.filter((match) => !match.held)
-    .flatMap((match) => [{ id: match.homeId, name: match.homeName, short: match.home }, { id: match.awayId, name: match.awayName, short: match.away }]);
-  const everyone = playing
-    .map((club) => {
-      const team = picked.get(club.id);
-      return { id: club.id, name: club.name, short: club.short, people: team?.people ?? 0, mood: team ? teamMood(team) : null, note: team ? teamNote(team) : "Nessuno l'ha scelta", outcome: team?.outcome ?? "pending", standing: team?.playing?.standing };
-    });
-  // Una squadra scelta che non risulta tra quelle in campo (per esempio dopo un cambio di calendario) non deve sparire.
-  for (const team of round.teams) {
-    if (!everyone.some((item) => item.id === team.id)) everyone.push({ id: team.id, name: team.name, short: team.short, people: team.people, mood: teamMood(team), note: teamNote(team), outcome: team.outcome, standing: team.playing?.standing });
-  }
-  const least = [...everyone].sort((a, b) => a.people - b.people || a.name.localeCompare(b.name, "it")).slice(0, TOP_TEAMS);
-  const all = [...everyone].sort((a, b) => b.people - a.people || a.name.localeCompare(b.name, "it"));
-  const most = Math.max(1, ...all.map((team) => team.people));
-  return (
-    <section className="card stack sv-picks" aria-label="Le scelte del turno">
-      <div className="sv-top" aria-label="Le squadre più scelte">
-        <h2>Le più scelte</h2>
-        <ul>
-          {top.map((team) => <PickTile key={team.id} team={{ ...team, mood: teamMood(team), note: teamNote(team) }} />)}
-        </ul>
-      </div>
-      {least.length > 0 ? (
-        <div className="sv-top sv-top-least" aria-label="Le squadre meno scelte">
-          <h2>Le meno scelte</h2>
-          <ul>
-            {least.map((team) => <PickTile key={team.id} team={team} />)}
-          </ul>
-        </div>
-      ) : null}
-      <details className="sv-all">
-        <summary><span>Tutte le scelte ({all.length})</span><i aria-hidden="true" /></summary>
-        <ul className="sv-teams" aria-label="Tutte le squadre e quante persone le hanno scelte">
-          {all.map((team) => (
-            <li key={team.id}>
-              <button type="button" data-outcome={team.outcome} data-standing={team.standing} onClick={() => onTeam(team.id)}>
-                <i style={{ width: `${(team.people / most) * 100}%` }} aria-hidden="true" />
-                <SurvivorBadge teamName={team.name} size={22} />
-                <span>
-                  <strong>{team.name}</strong>
-                  <small>{team.mood === "skull" ? <Skull className="sv-skull" /> : null}{team.note}</small>
-                </span>
-                <b>{team.people}<small>{team.people === 1 ? "persona" : "persone"}</small></b>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </details>
-    </section>
   );
 }
 

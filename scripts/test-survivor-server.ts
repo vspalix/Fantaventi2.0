@@ -1,6 +1,7 @@
 // Survivor dall'inizio alla fine su un finto database: iscrizioni, referral, scelte,
 // turni, rientri e vincitore. Non tocca il database vero.
 import { FakeSupabase, type Tables } from "./fake-supabase";
+import { runVenueChecks } from "./venue-checks";
 
 const SEASON = "season-1";
 const NOW = Date.UTC(2026, 11, 10);
@@ -39,6 +40,9 @@ function tables(): Tables {
     survivor_picks: [],
     survivor_events: [],
     survivor_ambassadors: [],
+    survivor_venues: [],
+    survivor_venue_invites: [],
+    survivor_venue_payouts: [],
     vote_imports: [],
   };
 }
@@ -445,6 +449,9 @@ async function main() {
   const without = await service.playerScreen("anna", amb, NOW);
   check("Senza la tabella Ambassador si gioca lo stesso", [Boolean(without.view), without.ambassador, await ambassadors.ambassadorCounts()], [true, null, null]);
   fake.tables.survivor_ambassadors = kept;
+
+  // ---------- Locali col QR ----------
+  await runVenueChecks(check, SEASON, NOW);
 
   // Sito pubblicato ma file del database non ancora eseguito.
   delete fake.tables.survivor_tournaments;

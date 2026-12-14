@@ -185,6 +185,9 @@
 .amb-games .sa-btn { min-height: 44px; padding: 0 8px; font-size: 14px; }
 .amb-card { display: grid; gap: 8px; }
 .amb-row { display: flex; align-items: center; gap: 8px; }
+.amb-end { margin-left: auto; }
+.amb-qr { width: 100%; max-width: 280px; justify-self: center; border-radius: 12px; }
+.amb-actions a.sa-btn { display: grid; place-items: center; text-decoration: none; }
 .amb-name { display: grid; align-content: center; gap: 2px; min-width: 0; text-align: left; }
 button.amb-name, button.amb-count { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .amb-name strong { font-weight: 500; overflow-wrap: anywhere; }

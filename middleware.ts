@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { GAME_COOKIE } from "@/lib/game-choice";
 import { INVITE_COOKIE, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
+import { cleanVenueCode, VENUE_COOKIE, VENUE_MAX_AGE } from "@/lib/survivor/venue";
 
 export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
@@ -44,6 +45,9 @@ export async function middleware(request: NextRequest) {
 }
 
 function rememberInvite(request: NextRequest, response: NextResponse) {
+  // Chi inquadra il QR di un locale: il codice resta per quando entra in un gioco.
+  const venue = request.nextUrl.pathname.startsWith("/qr/") ? cleanVenueCode(request.nextUrl.pathname.slice(4)) : null;
+  if (venue) response.cookies.set(VENUE_COOKIE, venue, { path: "/", maxAge: VENUE_MAX_AGE, sameSite: "lax", httpOnly: true });
   const fromJoin = request.nextUrl.pathname === "/join" ? request.nextUrl.searchParams.get("code") : null;
   const nextPath = safeJoinPath(request.nextUrl.searchParams.get("next"));
   const fromNext = nextPath ? new URLSearchParams(nextPath.slice(nextPath.indexOf("?") + 1)).get("code") : null;

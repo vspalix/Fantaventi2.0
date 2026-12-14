@@ -59,12 +59,13 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]["id"];
 
-export function SurvivorGame({ initial, pronostico }: { initial: Screen; pronostico: PronosticoScreen | null }) {
+export function SurvivorGame({ initial, pronostico, venue = null }: { initial: Screen; pronostico: PronosticoScreen | null; venue?: { name: string; code: string } | null }) {
   const [screen, setScreen] = useState(initial);
   const [guess, setGuess] = useState(pronostico);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [code, setCode] = useState("");
+  // Chi arriva dal QR di un locale trova il codice già scritto, e può cambiarlo.
+  const [code, setCode] = useState(venue?.code ?? "");
   /** La scelta appena toccata si vede subito, mentre si salva. */
   const [pending, setPending] = useState<Record<string, string>>({});
   const turnOfRequest = useRef(0);
@@ -362,6 +363,7 @@ export function SurvivorGame({ initial, pronostico }: { initial: Screen; pronost
                 Codice invito (se ce l&apos;hai)
                 <input type="text" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="MARIOROSSI-1" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={40} />
               </label>
+              {venue && code === venue.code ? <p className="muted small">È il codice di {venue.name}, preso dal QR.</p> : null}
               <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void send({ action: "enter", code }, "enter")}>
                 <BusyLabel pending={busy === "enter"} idle="Entra nella competizione" busy="Entro…" />
               </button>

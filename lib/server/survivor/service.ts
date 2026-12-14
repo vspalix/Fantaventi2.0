@@ -34,6 +34,7 @@ import { playerView } from "@/lib/survivor/views";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { remembered } from "./screen-cache";
 import { ambassadorScreen, ambassadorStatusOf } from "./ambassador";
+import { recordVenueInvite, venueByCode } from "./venues";
 import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, movedMatches, must } from "./store";
 
 const SEASON_LAST_MATCHDAY = 38;
@@ -413,8 +414,11 @@ export async function enterTournament(userId: string, tournamentId: string, now 
   // Chi partecipa già non diventa «invitato» dopo. Un codice sbagliato ferma tutto, così si può correggere.
   const typed = known && snapshot.paths.some((path) => path.playerId === known.id) ? "" : codeKey(code);
   const inviter = typed ? snapshot.players.find((player) => player.userId !== null && player.userId !== userId && codeKey(player.inviteCode) === typed) : undefined;
-  if (typed && !inviter) throw fail("Codice invito non trovato. Controllalo, oppure lascia il campo vuoto.", 400);
+  // Se non è di un giocatore può essere il codice di un locale col QR.
+  const venue = typed && !inviter ? await venueByCode(typed) : null;
+  if (typed && !inviter && !venue) throw fail("Codice invito non trovato. Controllalo, oppure lascia il campo vuoto.", 400);
   if (inviter) await recordInvite(tournamentId, inviter.id, userId, now);
+  if (venue) await recordVenueInvite(tournamentId, venue.id, userId, now);
   const playerId = known?.id ?? await addPlayer(tournamentId, userId, null, now);
   const mine = snapshot.paths.filter((path) => path.playerId === playerId);
   if (mine.every((path) => isReferralSlot(path.slot))) await addPath(playerId, 1, now, snapshot.tournament.isTest);

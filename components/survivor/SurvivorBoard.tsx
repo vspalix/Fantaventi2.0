@@ -1,7 +1,8 @@
 "use client";
 
-import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import type { Board, BoardTeam, RoundBoard } from "@/lib/survivor/board";
+import { chronicleOf } from "@/lib/survivor/chronicle";
+import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 
 // I pezzi della Home: quanti sono ancora vivi e le scelte del turno, in poco spazio.
 
@@ -34,62 +35,25 @@ export function Heart({ className }: { className?: string }) {
   );
 }
 
-function Who({ person }: { person: { name: string; label: string; mine: boolean } }) {
-  return <strong>{person.name}{person.mine ? " (tu)" : ""}{person.label ? <small> {person.label}</small> : null}</strong>;
-}
-
-/**
- * Quanti percorsi sono ancora vivi e quanti caduti, con la barra che si svuota.
- * Si apre: da una parte chi è in gioco, dall'altra chi è fuori con la partita che l'ha eliminato.
- */
+/** Quanti percorsi sono ancora vivi e quanti caduti, con la barra che si svuota. I nomi stanno in «Giocatori». */
 export function SurvivorTotals({ board }: { board: Board }) {
   const total = board.alive + board.out;
-  const { alive, out } = board.roster;
   return (
-    <details className="card sv-life sv-roster">
-      <summary>
-        <div className="sv-life-numbers">
-          <p data-kind="players" aria-label="Account che partecipano"><Person className="sv-person" /><strong>{board.players}</strong> <small>{board.players === 1 ? "account" : "account"}</small></p>
-          <p data-kind="alive"><Heart className="sv-heart-big" /><strong>{board.alive}</strong> <small>vivi</small></p>
-          <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "morto" : "morti"}</small></p>
-        </div>
-        {total > 0 ? (
-          <>
-            <div className="sv-split" aria-hidden="true">
-              <i data-kind="alive" style={{ width: `${(board.alive / total) * 100}%` }} />
-            </div>
-            <small className="sv-life-note">{board.out === 0 ? "Tutti ancora vivi" : `Resiste il ${share(board.alive, total)}%`}</small>
-          </>
-        ) : null}
-        <span className="sv-roster-hint">Tocca per vedere chi è dentro e chi è fuori <i aria-hidden="true" /></span>
-      </summary>
-      <div className="sv-roster-cols">
-        <section aria-label="In gioco">
-          <h3 data-kind="alive">In gioco ({alive.length})</h3>
-          {alive.length === 0 ? <p className="muted">Nessuno.</p> : (
-            <ul className="sv-chips">
-              {alive.map((person) => <li key={person.id} data-mine={person.mine}><Who person={person} /></li>)}
-            </ul>
-          )}
-        </section>
-        <section aria-label="Eliminati">
-          <h3 data-kind="out">Eliminati ({out.length})</h3>
-          {out.length === 0 ? <p className="muted">Nessuno.</p> : (
-            <ul>
-              {out.map((person) => (
-                <li key={person.id} data-mine={person.mine}>
-                  <Who person={person} />
-                  <small>
-                    {person.turn ? `Turno ${person.turn}${person.matchday ? ` · G${person.matchday}` : ""} · ` : ""}
-                    {person.club ? `${person.club}${person.match ? ` (${person.match})` : ""}` : "non ha scelto"}
-                  </small>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+    <section className="card sv-life">
+      <div className="sv-life-numbers">
+        <p data-kind="players" aria-label="Account che partecipano"><Person className="sv-person" /><strong>{board.players}</strong> <small>account</small></p>
+        <p data-kind="alive"><Heart className="sv-heart-big" /><strong>{board.alive}</strong> <small>vivi</small></p>
+        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "morto" : "morti"}</small></p>
       </div>
-    </details>
+      {total > 0 ? (
+        <>
+          <div className="sv-split" aria-hidden="true">
+            <i data-kind="alive" style={{ width: `${(board.alive / total) * 100}%` }} />
+          </div>
+          <small className="sv-life-note">{board.out === 0 ? "Tutti ancora vivi" : `Resiste il ${share(board.alive, total)}%`}</small>
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -136,26 +100,51 @@ export function teamNote(team: BoardTeam) {
   return `${TEAM_STATE[team.outcome]}${team.match ? ` · ${team.match}` : ""}`;
 }
 
-/** Lo stato del turno in alto: titolo, barra di chi passa e chi cade. L'elenco delle squadre sta in «Tutte le squadre» (TopPicks). */
-export function TurnPicks({ round, onTeam }: { round: RoundBoard; onTeam?: (clubId: string) => void }) {
+/** Lo stato del turno: al tocco si aprono in «Giornate» le scelte, squadra per squadra. */
+export function TurnPicks({ round, onOpen }: { round: RoundBoard; onOpen: () => void }) {
   return (
-    <section className="card stack sv-turn">
+    <button type="button" className="card stack sv-turn sv-turn-open" onClick={onOpen}>
       <RoundTitle round={round} />
       <TurnBar round={round} />
-      {round.teams.length > 0 ? (
-        <details className="sv-all sv-concentration">
-          <summary><span>Dove sono le scelte ({round.teams.length} squadre)</span><i aria-hidden="true" /></summary>
-          <ClubChips teams={round.teams} onTeam={onTeam} />
-        </details>
-      ) : null}
-      {round.teams.length === 0 ? <p className="muted">Nessuno ha scelto in questo turno.</p> : null}
-      {round.noPick > 0 ? <p className="sv-dead">{round.noPick === 1 ? "1 percorso non ha scelto e non aveva squadre libere: eliminato." : `${round.noPick} percorsi non hanno scelto e non avevano squadre libere: eliminati.`}</p> : null}
+      {round.teams.length === 0 ? <span className="muted">Nessuno ha scelto in questo turno.</span> : null}
+      {round.noPick > 0 ? <span className="sv-dead">{round.noPick === 1 ? "1 percorso non ha scelto e non aveva squadre libere: eliminato." : `${round.noPick} percorsi non hanno scelto e non avevano squadre libere: eliminati.`}</span> : null}
+      <span className="sv-turn-go">Vedi le scelte squadra per squadra ›</span>
+    </button>
+  );
+}
+
+const CHRONICLE_LINES = 6;
+const TONE_WORD = { safe: "salvi", out: "fuori", risk: "a rischio" } as const;
+
+/** La cronaca del turno: in poche righe chi si è salvato, chi è caduto e chi è in bilico. */
+export function TurnChronicle({ round }: { round: RoundBoard }) {
+  const { lines, waiting } = chronicleOf(round);
+  const shown = lines.slice(0, CHRONICLE_LINES);
+  const rest = lines.length - shown.length;
+  if (round.teams.length === 0) return null;
+  return (
+    <section className="card stack sv-chronicle">
+      <h2>Cronaca del turno {round.turn}</h2>
+      {lines.length === 0 ? <p className="muted">Ancora nessuna partita iniziata: qui vedrai chi si salva e chi cade.</p> : (
+        <ul>
+          {shown.map((line) => (
+            <li key={line.id} data-tone={line.tone}>
+              {line.tone === "out" ? <Skull className="sv-skull" /> : <Heart className="sv-heart" />}
+              <SurvivorBadge teamName={line.name} size={22} />
+              <span><strong>{line.name} {line.what}</strong>{line.score ? <small>{line.score}</small> : null}</span>
+              <b aria-label={`${line.count}, ${TONE_WORD[line.tone]}`}>{line.count}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rest > 0 ? <p className="muted">E altre {rest} squadre: le trovi in «Giornate».</p> : null}
+      {lines.length > 0 && waiting > 0 ? <p className="muted">{waiting === 1 ? "1 percorso aspetta" : `${waiting} percorsi aspettano`} ancora la sua partita.</p> : null}
     </section>
   );
 }
 
 /**
- * La concentrazione delle scelte: una pillola per squadra con quante persone l'hanno scelta.
+ * La concentrazione delle scelte: una pillola per squadra con quanti percorsi l'hanno scelta.
  * Cuore o teschio seguono la partita: si aggiornano con il tabellone (stesso segno dei «tuoi percorsi»).
  */
 export function ClubChips({ teams, onTeam, active }: { teams: BoardTeam[]; onTeam?: (clubId: string) => void; active?: string }) {

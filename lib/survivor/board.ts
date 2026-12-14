@@ -79,14 +79,14 @@ export type BoardInsights = {
   /** Percorsi tornati in vita con un rebuy. */
   rebought: number;
   /** I percorsi di chi guarda: quante squadre gli restano libere. */
-  mine: { label: string; alive: boolean; free: number }[];
+  mine: { label: string; alive: boolean; free: number; /** Le squadre che può ancora scegliere. */ freeIds: string[] }[];
   /** Squadre libere in media tra i percorsi ancora in gioco. */
   avgFree: number | null;
   clubCount: number;
 };
 
 /** Un percorso nell'elenco «in gioco / eliminati» della Home. */
-export type RosterPerson = { id: string; name: string; /** Vuoto per il primo percorso. */ label: string; mine: boolean };
+export type RosterPerson = { id: string; playerId: string; name: string; /** Vuoto per il primo percorso. */ label: string; mine: boolean };
 /** Un percorso caduto: con quale squadra, in quale partita e in quale turno (anche passato). */
 export type RosterOut = RosterPerson & {
   turn: number | null;
@@ -337,11 +337,12 @@ function insights(snapshot: Snapshot, index: ReturnType<typeof indexed>, shown: 
   const visible = new Set(shown.map((turn) => turn.id));
   const seen = { ...snapshot, picks: snapshot.picks.filter((pick) => visible.has(pick.turnId)) };
   const ids = snapshot.clubs.map((club) => club.id);
-  const free = (path: Path) => clubChoices(ids, usedClubs(seen, path.id)).available.length;
+  const freeIds = (path: Path) => clubChoices(ids, usedClubs(seen, path.id)).available;
+  const free = (path: Path) => freeIds(path).length;
   const alive = new Set(standing.map((path) => path.id));
   const mine = userId === null ? [] : snapshot.paths
     .filter((path) => !path.excluded && index.players.get(path.playerId)?.userId === userId)
-    .map((path) => ({ label: pathLabel(path, snapshot.paths), alive: alive.has(path.id), free: free(path) }));
+    .map((path) => ({ label: pathLabel(path, snapshot.paths), alive: alive.has(path.id), free: free(path), freeIds: freeIds(path) }));
   const total = standing.reduce((sum, path) => sum + free(path), 0);
   return {
     turns: [...shown].reverse().map((turn) => digest(snapshot, index, turn)),
@@ -376,7 +377,7 @@ function rosterOf(snapshot: Snapshot, index: ReturnType<typeof indexed>, counted
   const person = (path: Path): RosterPerson => {
     const player = index.players.get(path.playerId);
     const label = pathLabel(path, snapshot.paths);
-    return { id: path.id, name: player?.name ?? "?", label: label === "Percorso 1" ? "" : label.replace("Percorso ", "P"), mine: userId !== null && player?.userId === userId };
+    return { id: path.id, playerId: path.playerId, name: player?.name ?? "?", label: label === "Percorso 1" ? "" : label.replace("Percorso ", "P"), mine: userId !== null && player?.userId === userId };
   };
   const byName = (left: RosterPerson, right: RosterPerson) => Number(right.mine) - Number(left.mine) || left.name.localeCompare(right.name, "it") || left.label.localeCompare(right.label, "it");
   const alive = counted.filter((path) => still.has(path.id)).map(person).sort(byName);

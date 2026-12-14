@@ -5,8 +5,9 @@ import { BusyLabel } from "@/components/BusyLabel";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { Countdown } from "@/components/survivor/Countdown";
 import { GameInfo } from "@/components/survivor/GameInfo";
-import { SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
-import { fetchBoard, SurvivorSerieA, TopPicks, SurvivorTurns } from "@/components/survivor/SurvivorSections";
+import { Skull, SurvivorTotals, TurnChronicle, TurnPicks } from "@/components/survivor/SurvivorBoard";
+import { fetchBoard, SurvivorSerieA, SurvivorTurns } from "@/components/survivor/SurvivorSections";
+import { SurvivorPlayers } from "@/components/survivor/SurvivorPlayers";
 import { SurvivorStats } from "@/components/survivor/SurvivorStats";
 import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
@@ -15,6 +16,7 @@ import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
 import type { Board } from "@/lib/survivor/board";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
+import { LAST_REBUY_TURN } from "@/lib/survivor/rules";
 import { untilText } from "@/lib/survivor/when";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
 
@@ -43,6 +45,7 @@ const REFRESH_MS = 60_000;
 const TABS = [
   { id: "home", label: "Home", icon: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" },
   { id: "turni", label: "Giornate", icon: "M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" },
+  { id: "giocatori", label: "Giocatori", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.5M18 14.5c1.8.8 3 2.8 3 5.5" },
   { id: "statistiche", label: "Statistiche", icon: "M5 20v-7M12 20V4M19 20v-11M3 20h18" },
   { id: "campionato", label: "Campionato", icon: "M4 6.5h16V20H4zM8 4v4M16 4v4M4 11h16" },
 ] as const;
@@ -170,6 +173,15 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       : entry.standing ? "per ora sarebbe fuori" : null;
     return { inGame, alive: inGame && entry?.state !== "out", text: going ?? pathState(item) };
   };
+  /** Tocco su una vita persa: se si può rientrare si apre subito il pagamento. */
+  function tapPath(item: PathView) {
+    setSelected(item.id);
+    const now = standingOf(item);
+    if (now.alive || item.excluded || item.unclaimed || tournament.finished) return;
+    if (item.rebuyOpen) setRebuyFor(item.id);
+    else if (item.alive && turn && turn.number <= LAST_REBUY_TURN) pushToast("ok", "Potrai rientrare appena il turno viene calcolato.");
+  }
+  const rebuying = view.paths.find((item) => item.id === rebuyFor && item.rebuyOpen && !item.excluded) ?? null;
   const open = (next: Tab) => {
     setTab(next);
     window.scrollTo(0, 0);
@@ -187,6 +199,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       </nav>
 
       {tab === "turni" ? <SurvivorTurns key={tournament.id} tournamentId={tournament.id} latest={latest} team={team} onTeam={setTeam} /> : null}
+      {tab === "giocatori" ? <SurvivorPlayers key={tournament.id} tournamentId={tournament.id} board={latest} /> : null}
       {tab === "statistiche" ? <SurvivorStats board={latest} /> : null}
       {tab === "campionato" ? <SurvivorSerieA key={tournament.id} calendar={view.calendar} current={turn?.number ?? null} latest={latest} /> : null}
 
@@ -233,6 +246,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
             <div className="sv-tablist" role="tablist" aria-label="I tuoi percorsi">
             {view.paths.map((item, index) => {
               const now = standingOf(item);
+              const waiting = item.unclaimed && !item.missed && !item.excluded;
+              const dead = !now.alive && !waiting;
               return (
                 <button
                   key={item.id}
@@ -240,19 +255,24 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                   role="tab"
                   aria-selected={item.id === path.id}
                   aria-label={`${item.label}: ${now.text}${item.pick ? `, ${item.pick.name}` : ""}`}
-                  data-out={!now.alive && !(item.unclaimed && !item.missed && !item.excluded)}
-                  data-wait={item.unclaimed && !item.missed && !item.excluded}
-                  onClick={() => setSelected(item.id)}
+                  data-out={dead}
+                  data-wait={waiting}
+                  data-rebuy={dead && item.rebuyOpen}
+                  onClick={() => tapPath(item)}
                 >
-                  <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
-                  {!now.inGame || !turn || tournament.finished ? (
-                    <em>{item.unclaimed && !item.missed && !item.excluded ? "paga" : now.alive ? "ok" : "fuori"}</em>
-                  ) : item.pick ? (
-                    <SurvivorBadge teamName={item.pick.name} size={34} />
-                  ) : (
-                    <em>{turn.closed ? "–" : "?"}</em>
+                  {dead ? <Skull className="sv-grave" /> : (
+                    <>
+                      <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
+                      {!now.inGame || !turn || tournament.finished ? (
+                        <em>{waiting ? "paga" : "ok"}</em>
+                      ) : item.pick ? (
+                        <SurvivorBadge teamName={item.pick.name} size={34} />
+                      ) : (
+                        <em>{turn.closed ? "–" : "?"}</em>
+                      )}
+                    </>
                   )}
-                  <small>{index + 1}</small>
+                  <small>{dead && item.rebuyOpen ? "rientra" : index + 1}</small>
                 </button>
               );
             })}
@@ -279,7 +299,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                   <span>{now.text}</span>
                 </p>
                 {!now.inGame || !turn || tournament.finished ? null : path.pick ? (
-                  <b><SurvivorBadge teamName={path.pick.name} size={24} />{path.pick.name}</b>
+                  <b>{now.alive ? <SurvivorBadge teamName={path.pick.name} size={24} /> : <Skull className="sv-skull" />}{path.pick.name}</b>
                 ) : (
                   <em>{turn.closed ? "scelta d'ufficio" : "da scegliere"}</em>
                 )}
@@ -337,14 +357,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 </p>
               )}
               {path.rebuyOpen && !path.excluded ? (
-                <>
-                  <button type="button" className="primary sv-big" aria-expanded={rebuyFor === path.id} onClick={() => setRebuyFor(rebuyFor === path.id ? null : path.id)}>Rientra in gioco</button>
-                  {rebuyFor === path.id ? (
-                    screen.pay
-                      ? <PayCard pay={screen.pay} title={`Rientro · ${path.label}`} reason={`Rientro ${path.label} ${tournament.name}`} paying={busy === "rebuy"} onPaid={() => void send({ action: "rebuy", pathId: path.id }, "rebuy")} />
-                      : <p className="muted">Il pagamento non è ancora attivo: chiedi all&apos;organizzatore come rientrare.</p>
-                  ) : null}
-                </>
+                <button type="button" className="primary sv-big" onClick={() => setRebuyFor(path.id)}>Rientra in gioco</button>
               ) : null}
 
               {picking && turn ? (
@@ -396,6 +409,18 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
             </section>
       ) : null}
 
+      {rebuying ? (
+        <div className="modal-backdrop" role="presentation" onClick={() => setRebuyFor(null)}>
+          <div className="modal stack sv-rebuy" role="dialog" aria-modal="true" aria-label={`Rientro · ${rebuying.label}`} onClick={(event) => event.stopPropagation()}>
+            <p className="sv-dead"><Skull className="sv-skull" />{rebuying.label}: eliminato al turno {rebuying.eliminatedTurn}.</p>
+            {screen.pay
+              ? <PayCard rebuy pay={screen.pay} title={`Rientro · ${rebuying.label}`} reason={`Rientro ${rebuying.label} ${tournament.name}`} paying={busy === "rebuy"} onPaid={() => void send({ action: "rebuy", pathId: rebuying.id }, "rebuy")} />
+              : <p className="muted">Il pagamento non è ancora attivo: chiedi all&apos;organizzatore come rientrare.</p>}
+            <button type="button" className="ghost sv-big" onClick={() => setRebuyFor(null)}>Annulla</button>
+          </div>
+        </div>
+      ) : null}
+
       {asking && turn ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setAsking(null)}>
           <div className="modal stack sv-confirm" role="dialog" aria-modal="true" aria-labelledby="sv-confirm-title" onClick={(event) => event.stopPropagation()}>
@@ -436,8 +461,8 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         </section>
       ) : null}
 
-      {latest.round && (latest.round.live || tournament.finished) ? <TurnPicks round={latest.round} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} /> : null}
-      <TopPicks board={latest} onTeam={(clubId) => { setTeam(clubId); open("turni"); }} />
+      {latest.round ? <TurnPicks round={latest.round} onOpen={() => { setTeam(""); open("turni"); }} /> : null}
+      {latest.round ? <TurnChronicle round={latest.round} /> : null}
       {latest.round && !latest.round.live && !tournament.finished ? <p className="muted">Le scelte degli altri compaiono alla chiusura. I turni passati sono in «Giornate».</p> : null}
 
       <GameInfo competition={competition} />

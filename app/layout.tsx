@@ -27,6 +27,7 @@ import { DEFAULT_HIDDEN, gameOfPath, telegramToShow, visibleGames, GAME_HOMES } 
 import { readMaintenanceBanner } from "@/lib/server/maintenance";
 import { readHiddenGames, readTelegramGroup } from "@/lib/server/platform-settings";
 import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
+import { early } from "@/lib/server/early";
 import { reportError } from "@/lib/server/error-report";
 import { getSessionUser, SESSION_UNAVAILABLE, sessionUnavailable } from "@/lib/server/session";
 import { hostAccess } from "@/lib/server/view-mode";
@@ -87,6 +88,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     void reportError(where, error);
     return fallback;
   });
+  // Leghe e profilo partono con il resto: servono poco sotto e non dipendono da queste letture.
+  const mine = user && service
+    ? early(Promise.all([
+      listLeaguesForUser(user.id),
+      Promise.resolve(createAdminSupabase().from("profiles").select("display_name").eq("id", user.id).maybeSingle()),
+    ]))
+    : null;
   const [access, path, needsReset, maintenance, playable, badges, announcements, brand, hiddenGames, telegram, jar] = await Promise.all([
     user && service
       ? hostAccess(user.id)
@@ -133,11 +141,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       const admin = createAdminSupabase();
       const season = await getCurrentSeason(admin);
       activeSeasonId = season.id;
-      if (user && activeSeasonId) {
-        const [leagues, profile] = await Promise.all([
-          listLeaguesForUser(user.id),
-          admin.from("profiles").select("display_name").eq("id", user.id).maybeSingle(),
-        ]);
+      if (mine && activeSeasonId) {
+        const [leagues, profile] = await mine;
         // Il codice invito arriva al telefono solo per le leghe che si amministrano.
         myLeagues = leagues.map((league) => (league.isManager ? league : { ...league, joinCode: "" }));
         squads = leagues.map((league) => ({

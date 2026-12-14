@@ -9,6 +9,7 @@ import { ensureFantasyTeam, ensureProfile, getCurrentSeason, teamInLeague } from
 import { ensureLeagueTeam, listLeaguesForUser } from "@/lib/server/leagues";
 import { leagueTeamIds } from "@/lib/server/league-members";
 import { readAllChunks } from "@/lib/server/read-all";
+import { seasonWeekIds } from "@/lib/server/season-weeks";
 import { leaguesOfTeams, markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import type { RosterMarket } from "@/lib/types";
 
@@ -47,12 +48,8 @@ function matchIsOver(match: MatchClock, now: number) {
 }
 
 async function matchClocks(admin: SupabaseClient, seasonId: string) {
-  const { data: weeks, error: weekError } = await admin
-    .from("gameweeks")
-    .select("id, number")
-    .eq("season_id", seasonId);
-  if (weekError) throw new Error(weekError.message);
-  const numberById = new Map((weeks ?? []).map((row) => [row.id as string, row.number as number]));
+  const weeks = await seasonWeekIds(admin, seasonId);
+  const numberById = new Map(weeks.map((row) => [row.id, row.number]));
   const weekIds = [...numberById.keys()];
   const matches: MatchClock[] = [];
   let source: "matches" | "fixtures" = "fixtures";
@@ -196,9 +193,11 @@ function covers(stint: StintRow, gameweek: number) {
 export async function loadRoster(userId: string, leagueId?: string) {
   const admin = createAdminSupabase();
   const season = await getCurrentSeason(admin);
-  const team = leagueId ? await teamInLeague(admin, userId, leagueId) : null;
-  const market = await loadRosterMarket(admin, season.id);
-  const appliesFrom = await rosterAppliesFrom(admin, season.id);
+  const [team, market, appliesFrom] = await Promise.all([
+    leagueId ? teamInLeague(admin, userId, leagueId) : null,
+    loadRosterMarket(admin, season.id),
+    rosterAppliesFrom(admin, season.id),
+  ]);
   if (!team) return { teamId: null, teamName: "", playerIds: [] as string[], appliesFrom, market };
 
   const { data, error } = await admin

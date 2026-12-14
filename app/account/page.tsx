@@ -19,33 +19,32 @@ export default async function AccountPage() {
   if (!hasPublicSupabaseEnv()) redirect("/accesso");
   const user = await getSessionUser();
   if (!user) redirect("/accesso");
+  const service = hasServiceSupabaseEnv();
+  // Profilo, gruppo e permessi non dipendono l'uno dall'altro: partono insieme.
+  const [profile, telegram, { canSwitch }] = await Promise.all([
+    service
+      ? createAdminSupabase().from("profiles").select("first_name, last_name, phone, display_name").eq("id", user.id).maybeSingle()
+      : null,
+    readTelegramGroup().catch((error: unknown) => {
+      void reportError("Schermata Account: gruppo Telegram", error);
+      return "";
+    }),
+    service ? hostAccess(user.id) : { canSwitch: false },
+  ]);
   let full = "";
   let phone = "";
   let username = "";
   let unreadable = false;
-  if (hasServiceSupabaseEnv()) {
-    const profile = await createAdminSupabase()
-      .from("profiles")
-      .select("first_name, last_name, phone, display_name")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (profile.error) {
-      unreadable = true;
-      void reportError("Schermata Account: dati del profilo", new Error(profile.error.message));
-    }
-    if (profile.data) {
-      full = [profile.data.first_name, profile.data.last_name].filter(Boolean).join(" ");
-      phone = (profile.data.phone as string | null) ?? "";
-      username = (profile.data.display_name as string | null) ?? "";
-    }
+  if (profile?.error) {
+    unreadable = true;
+    void reportError("Schermata Account: dati del profilo", new Error(profile.error.message));
   }
-
-  const telegram = await readTelegramGroup().catch((error: unknown) => {
-    void reportError("Schermata Account: gruppo Telegram", error);
-    return "";
-  });
+  if (profile?.data) {
+    full = [profile.data.first_name, profile.data.last_name].filter(Boolean).join(" ");
+    phone = (profile.data.phone as string | null) ?? "";
+    username = (profile.data.display_name as string | null) ?? "";
+  }
   const shown = username || user.email || "";
-  const { canSwitch } = hasServiceSupabaseEnv() ? await hostAccess(user.id) : { canSwitch: false };
   return (
     <section className="ac">
       <h1 className="section-title">Account</h1>

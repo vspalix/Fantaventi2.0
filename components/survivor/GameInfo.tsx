@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { RegulationReader } from "@/components/rules/RegulationReader";
 import { gameFaqMarkdown } from "@/lib/faq";
-import type { Competition } from "@/lib/survivor/competition";
+import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 import { gameRegulationMarkdown } from "@/lib/survivor/regulation";
 import { FREE_REBUY_UNTIL, LAST_REBUY_TURN } from "@/lib/survivor/rules";
 
@@ -16,8 +17,22 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Le tre sezioni che si aprono in fondo alla Home: regole in breve, regolamento e domande. */
-export function GameInfo({ competition }: { competition: Competition }) {
+/** Il tasto in fondo alla Home che porta alla pagina di regolamento e domande. */
+export function GameInfoLink({ competition }: { competition: Competition }) {
+  return <Link className="sv-info-link" href={`${COMPETITIONS[competition].path}/info`}>Regolamento e FAQ</Link>;
+}
+
+/** La pagina con le tre sezioni che si aprono: regole in breve, regolamento e domande. */
+export function GameInfoPage({ competition }: { competition: Competition }) {
+  return (
+    <div className="stack sv">
+      <Link className="sv-back" href={COMPETITIONS[competition].path}><span aria-hidden="true">‹</span> Indietro</Link>
+      <h1 className="section-title">Regolamento e FAQ</h1>
+      <GameInfo competition={competition} />
+    </div>
+  );
+}
+function GameInfo({ competition }: { competition: Competition }) {
   return (
     <>
       <Fold title="Regolamento in pillole">

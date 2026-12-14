@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { Countdown } from "@/components/survivor/Countdown";
-import { GameInfo } from "@/components/survivor/GameInfo";
-import { Skull, SurvivorTotals, TurnChronicle, TurnPicks } from "@/components/survivor/SurvivorBoard";
+import { GameInfoLink } from "@/components/survivor/GameInfo";
+import { Skull, SurvivorTotals, TurnPicks } from "@/components/survivor/SurvivorBoard";
 import { fetchBoard, SurvivorSerieA, SurvivorTurns } from "@/components/survivor/SurvivorSections";
 import { SurvivorPlayers } from "@/components/survivor/SurvivorPlayers";
 import { SurvivorStats } from "@/components/survivor/SurvivorStats";
@@ -71,8 +71,6 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
   const [tab, setTab] = useState<Tab>("home");
   /** Il percorso per cui si sta guardando il pagamento del rientro. */
   const [rebuyFor, setRebuyFor] = useState<string | null>(null);
-  /** La squadra su cui è filtrata la sezione Giornate. */
-  const [team, setTeam] = useState("");
 
   // Mentre si gioca il tabellone si rilegge da solo.
   const liveId = view?.board.round?.live ? view.tournament.id : null;
@@ -94,7 +92,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         <h1>{game.name}</h1>
         <p>Nessun torneo aperto in questo momento. Torna presto.</p>
       </section>
-      <GameInfo competition={competition} />
+      <GameInfoLink competition={competition} />
       </div>
     );
   }
@@ -174,7 +172,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       : entry.standing ? "per ora sarebbe fuori" : null;
     // «behind»: non è ancora fuori, ma per come sta andando lo sarebbe. Non va scritto in verde.
     const behind = going === "per ora sarebbe fuori";
-    return { inGame, alive: inGame && entry?.state !== "out", behind, text: going ?? pathState(item) };
+    // Il teschio grande arriva a turno calcolato: prima, chi sta cadendo ha un teschietto sopra la sua squadra.
+    const falling = behind || going === "eliminato";
+    return { inGame, alive: inGame && entry?.state !== "out", behind, falling, text: going ?? pathState(item) };
   };
   /** Tocco su una vita persa: se si può rientrare si apre subito il pagamento. */
   function tapPath(item: PathView) {
@@ -201,7 +201,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         ))}
       </nav>
 
-      {tab === "turni" ? <SurvivorTurns key={tournament.id} tournamentId={tournament.id} latest={latest} team={team} onTeam={setTeam} /> : null}
+      {tab === "turni" ? <SurvivorTurns key={tournament.id} tournamentId={tournament.id} latest={latest} onBack={() => open("home")} /> : null}
       {tab === "giocatori" ? <SurvivorPlayers key={tournament.id} tournamentId={tournament.id} board={latest} /> : null}
       {tab === "statistiche" ? <SurvivorStats board={latest} /> : null}
       {tab === "campionato" ? <SurvivorSerieA key={tournament.id} calendar={view.calendar} current={turn?.number ?? null} latest={latest} /> : null}
@@ -243,14 +243,14 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         <div className="sv-mine">
           <div className="sv-lives-head">
             <h2>{view.paths.length > 1 ? "Le tue vite" : "La tua vita"}</h2>
-            {view.paths.length > 1 ? <span>{view.paths.filter((item) => standingOf(item).alive).length} su {view.paths.length} in gioco</span> : null}
+            {view.paths.length > 1 ? <span>{view.paths.filter((item) => item.alive && !item.excluded && !item.unclaimed).length} su {view.paths.length} in gioco</span> : null}
           </div>
           <div className="sv-tabs" data-count={view.paths.length + (view.canAddPath ? 1 : 0)}>
             <div className="sv-tablist" role="tablist" aria-label="I tuoi percorsi">
             {view.paths.map((item, index) => {
               const now = standingOf(item);
               const waiting = item.unclaimed && !item.missed && !item.excluded;
-              const dead = !now.alive && !waiting;
+              const dead = !now.inGame && !waiting;
               return (
                 <button
                   key={item.id}
@@ -265,7 +265,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 >
                   {dead ? <Skull className="sv-grave" /> : (
                     <>
-                      <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
+                      {now.falling ? <Skull className="sv-falling" /> : (
+                        <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
+                      )}
                       {!now.inGame || !turn || tournament.finished ? (
                         <em>{waiting ? "paga" : "ok"}</em>
                       ) : item.pick ? (
@@ -296,13 +298,13 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           {(() => {
             const now = standingOf(path);
             return (
-              <div className="sv-chosen" data-out={!now.alive || now.behind}>
+              <div className="sv-chosen" data-out={!now.inGame || now.falling}>
                 <p>
                   <strong>{path.label}</strong>
                   <span>{now.text}</span>
                 </p>
                 {!now.inGame || !turn || tournament.finished ? null : path.pick ? (
-                  <b>{now.alive ? <SurvivorBadge teamName={path.pick.name} size={24} /> : <Skull className="sv-skull" />}{path.pick.name}</b>
+                  <b>{now.falling ? <Skull className="sv-skull" /> : null}<SurvivorBadge teamName={path.pick.name} size={24} />{path.pick.name}</b>
                 ) : (
                   <em>{turn.closed ? "scelta d'ufficio" : "da scegliere"}</em>
                 )}
@@ -467,11 +469,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
         </section>
       ) : null}
 
-      {latest.round ? <TurnPicks round={latest.round} onOpen={() => { setTeam(""); open("turni"); }} /> : null}
-      {latest.round ? <TurnChronicle round={latest.round} /> : null}
-      {latest.round && !latest.round.live && !tournament.finished ? <p className="muted">Le scelte degli altri compaiono alla chiusura. I turni passati sono in «Giornate».</p> : null}
+      {latest.round ? <TurnPicks round={latest.round} onOpen={() => open("turni")} /> : null}
 
-      <GameInfo competition={competition} />
+      <GameInfoLink competition={competition} />
       </>}
     </div>
   );

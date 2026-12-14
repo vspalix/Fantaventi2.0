@@ -51,6 +51,7 @@ const UNIQUE: Record<string, string[][]> = {
   ps_results: [["turn_id", "player_id"]],
   survivor_players: [["tournament_id", "user_id"]],
   survivor_invites: [["tournament_id", "invitee_user_id"]],
+  survivor_ambassadors: [["player_id"]],
   survivor_paths: [["player_id", "slot"]],
   survivor_rebuys: [["path_id", "eliminated_turn"]],
   survivor_picks: [["path_id", "turn_id"], ["path_id", "cycle", "club_id"]],

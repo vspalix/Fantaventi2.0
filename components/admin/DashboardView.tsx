@@ -195,9 +195,23 @@ function Leagues({ leagues, week }: { leagues: DashboardData["leagues"]; week: D
 }
 
 /** Prima quello che non va, poi le persone, la giornata e le leghe. */
-export function DashboardView({ data }: { data: DashboardData }) {
+/** In cima: un tocco porta al pannello degli Ambassador. */
+function Ambassadors({ counts }: { counts: { pending: number; approved: number } }) {
+  return (
+    <Link href="/admin/ambassador" className="sa-card db-panel amb-shortcut" data-pending={counts.pending > 0}>
+      <span className="sa-cap">Ambassador</span>
+      <span className="sa-muted">
+        {counts.pending > 0 ? <strong>{counts.pending} da approvare</strong> : `${counts.approved} attivi`}
+      </span>
+      <span className="sa-chevron" aria-hidden="true">›</span>
+    </Link>
+  );
+}
+
+export function DashboardView({ data, ambassadors }: { data: DashboardData; ambassadors?: { pending: number; approved: number } | null }) {
   return (
     <div className="db">
+      {ambassadors ? <Ambassadors counts={ambassadors} /> : null}
       <Status problems={data.problems} />
       <div className="db-grid">
         <People people={data.people} />

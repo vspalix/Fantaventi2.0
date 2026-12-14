@@ -35,7 +35,7 @@ function fail(message: string) {
   return error;
 }
 
-function cleanName(value: string | undefined, label: string) {
+export function cleanName(value: string | undefined, label: string) {
   const name = value?.trim().replace(/\s+/g, " ") ?? "";
   if (!name) return null;
   if (name.length < 2 || name.length > 40 || !/^[\p{L}][\p{L}'’ -]*$/u.test(name)) {
@@ -44,7 +44,7 @@ function cleanName(value: string | undefined, label: string) {
   return name;
 }
 
-function cleanPhone(value: string | undefined) {
+export function cleanPhone(value: string | undefined) {
   const raw = value?.trim() ?? "";
   if (!raw) return null;
   const digits = raw.replace(/[^\d+]/g, "");

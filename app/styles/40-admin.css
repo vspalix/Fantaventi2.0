@@ -131,7 +131,6 @@ body:has(.sa-root) main.page { width: 100%; max-width: none; padding: 0 !importa
 .sa-root .sa-tabbar a[data-active="true"] { color: #d8b66a; background: rgba(216, 182, 106, 0.14); }
 .sa-tabbar svg { width: 23px; height: 23px; }
 .sa-chevron { color: #d8b66a; font-size: 24px; line-height: 1; }
-.sa-switch-menu { width: 100%; max-width: 420px; }
 .sa-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px 16px; align-items: start; }
 .sa-menu-group { display: grid; gap: 8px; }
 .sa-menu-group h2 { padding-left: 4px; }

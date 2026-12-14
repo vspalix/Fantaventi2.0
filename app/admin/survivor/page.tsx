@@ -1,5 +1,5 @@
-import { AdminHome } from "@/components/survivor/AdminPages";
+import { AdminGame } from "@/components/survivor/AdminPages";
 
-export default function AdminSurvivorPage() {
-  return <AdminHome competition="serie-a" />;
+export default async function AdminSurvivorPage({ searchParams }: { searchParams: Promise<{ scheda?: string }> }) {
+  return <AdminGame competition="serie-a" tab={(await searchParams).scheda} />;
 }

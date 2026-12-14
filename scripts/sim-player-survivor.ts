@@ -640,7 +640,7 @@ async function simulate(seed: number, fake: FakeSupabase, mods: Mods) {
       const html = text(renderToStaticMarkup(React.createElement(Game, { initial: screen })));
       checkHtml(html, screen.view!, nameOfUser, done);
     }
-    const adminHtml = text(renderToStaticMarkup(React.createElement(Desk, { initial: await service.adminList(), initialDetail: await service.adminDetail(tid) })));
+    const adminHtml = text(renderToStaticMarkup(React.createElement(Desk, { initial: await service.adminList(), initialDetail: await service.adminDetail(tid), initialTab: "turno", settings: null })));
     check(!/undefined|NaN|\[object|Invalid Date/.test(adminHtml), `schermata admin con testo rotto: ${adminHtml.slice(0, 200)}`);
     stats.htmlChecks += 1;
 

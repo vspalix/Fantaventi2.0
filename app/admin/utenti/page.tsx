@@ -1,5 +1,7 @@
 import { checkAdminPage } from "@/components/admin/AdminGate";
+import { LinkRows } from "@/components/admin/GameNav";
 import { UserDesk } from "@/components/admin/UserDesk";
+import { ADMIN_LINKS } from "@/lib/admin-area";
 import { listPlatformUsers } from "@/lib/server/platform-users";
 import { publicError } from "@/lib/server/api-error";
 
@@ -12,6 +14,7 @@ export default async function AdminUsersPage() {
     return (
       <section className="stack">
         <h1 className="section-title">Utenti</h1>
+        <LinkRows rows={[ADMIN_LINKS.ambassador]} />
         <UserDesk initial={users} currentUserId={user.id} />
       </section>
     );

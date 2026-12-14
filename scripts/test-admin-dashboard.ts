@@ -1,6 +1,8 @@
 // La Dashboard admin: quali problemi segnala e come conta le persone. Solo calcoli, con dati inventati.
 import { pathToFileURL } from "node:url";
 import { activeAdminTab, ADMIN_GROUPS, ADMIN_TABS } from "../lib/admin-area";
+import { gamePeople, pathDue, playerSurvivorSummary, pronosticoTodo, survivorSummary, type SurvivorPath } from "../lib/admin-games";
+import { adminDestination, gameSection, gameSectionHref, playerDestination } from "../lib/admin-switch";
 import { auditArea, auditText } from "../lib/admin-audit-labels";
 import { findProblems, matchProgress, summarizePeople, type DashboardRead, type ProblemInput } from "../lib/admin-dashboard";
 import { matchBadge, matchState, nextStep, officialVotesFrom, overdueWeeks, pickCurrentWeek, voteState, weekStatusLabel, type MatchHold } from "../lib/admin-matchday";
@@ -83,7 +85,7 @@ export function runAdminDashboardChecks() {
   );
   add("Gli account di prova non sono persone", people.users === 3 && people.testUsers === 1, JSON.stringify(people));
   add("Nuovi della settimana e per settimana", people.newThisWeek === 1 && people.weekly.join() === "0,0,0,0,0,0,1,1", people.weekly.join());
-  add("Ogni persona conta una volta", people.playing === 1 && people.withPush === 2 && people.withoutLeague === 1, JSON.stringify(people));
+  add("Ogni persona conta una volta", people.playing === 1 && people.withPush === 2 && people.withoutGame === 1, JSON.stringify(people));
 
   const weeks = [{ number: 11, status: "final" }, { number: 12, status: "scored" }, { number: 13, status: "locked" }, { number: 14, status: "open" }];
   add("Giornata: si apre quella dopo l'ultima calcolata", pickCurrentWeek(weeks)?.number === 13 && pickCurrentWeek(weeks.slice(0, 2))?.number === 12 && pickCurrentWeek([]) === null);
@@ -140,13 +142,54 @@ export function runAdminDashboardChecks() {
     late(turn("locked", [rounds[0], { status: "postponed", kickoffAt: "2026-12-20T19:45:00.000Z" }]), "2026-11-28T12:00:00.000Z") === "13",
   );
 
-  add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giornata,Utenti,Messaggi,Menu");
+  add("Barra: cinque voci", ADMIN_TABS.map((tab) => tab.label).join() === "Dashboard,Giochi,Utenti,Messaggi,Altro");
   add(
     "Barra: ogni pagina accende la sua voce",
-    activeAdminTab("/admin") === "/admin" && activeAdminTab("/admin/import-voti") === "/admin/giornata" && activeAdminTab("/admin/notifiche") === "/admin/notifiche" && activeAdminTab("/admin/leghe") === "/admin/menu",
+    ["/admin", "/admin/import-voti", "/admin/notifiche", "/admin/leghe/abc", "/admin/last-man-standing/abc", "/admin/ambassador", "/admin/calciatori", "/admin/laboratorio/brand"].map(activeAdminTab).join() === "/admin,/admin/giochi,/admin/notifiche,/admin/giochi,/admin/giochi,/admin/utenti,/admin/menu,/admin/menu",
   );
   const sections = ADMIN_GROUPS.flatMap((group) => group.sections.map((section) => section.href));
   add("Menu: nessuna sezione ripetuta", new Set(sections).size === sections.length, sections.join());
+  const path = (patch: Partial<SurvivorPath>): SurvivorPath => ({ alive: true, excluded: false, unclaimed: false, missed: false, paid: true, referral: false, rebuys: [], options: ["a"], pickClubId: "a", ...patch });
+  const view = (paths: SurvivorPath[], closed = false) => ({ tournament: { status: "open" }, started: true, turn: { number: 2, closed, deadlineAt: NOW + 5 * HOUR }, verdict: "playing", players: paths.map((item) => ({ paths: [item] })) });
+  add("Quote: quota e rientri non pagati; gli esclusi e le vite da referral senza quota non contano", [path({ paid: false }), path({ rebuys: [{ paid: false }, { paid: true }] }), path({ paid: false, referral: true }), path({ paid: false, excluded: true })].map(pathDue).join() === "1,1,0,0");
+  const serie = survivorSummary("survivor", [view([path({ paid: false, pickClubId: null }), path({ alive: false, options: [], pickClubId: null })])], NOW);
+  add("Survivor: numeri e cose da fare", serie.tiles.map((tile) => tile.value).join() === "2,1,1,1" && serie.todos.map((todo) => todo.id).join() === "survivor-picks,survivor-due" && serie.status === "Turno 2", JSON.stringify(serie));
+  const premier = survivorSummary("lms", [view([path({})], true)], NOW);
+  add("Last Man Standing: conti separati e collegamenti suoi", premier.todos.length === 0 && premier.tiles[0].value === 1 && survivorSummary("lms", [], NOW).status === "Nessun torneo aperto", JSON.stringify(premier));
+  const toSettle = playerSurvivorSummary([{ turn: { number: 3, closed: true, deadline: NOW - HOUR }, entries: [{ alive: true, picked: 3 }] }], NOW);
+  add("Player Survivor: turno chiuso da calcolare", toSettle.todos.map((todo) => todo.id).join() === "ps-settle");
+  add(
+    "Pronostico: si ricorda solo se è già partito e c'è una partita da proporre",
+    pronosticoTodo("lms", [{ closesAt: NOW - HOUR }], 3, NOW)?.href === "/admin/pronostico?gioco=lms"
+      && pronosticoTodo("lms", [], 3, NOW) === null
+      && pronosticoTodo("lms", [{ closesAt: NOW + HOUR }], 3, NOW) === null
+      && pronosticoTodo("lms", [{ closesAt: NOW - HOUR }], 0, NOW) === null,
+  );
+  const joined = gamePeople("survivor", [{ user: "a", at: ago(2) }, { user: "a", at: ago(400) }, { user: "b", at: ago(1) }, { user: "t", at: ago(1) }], ["b", "b", "z"], new Set(["a", "b"]), NOW);
+  add("Persone di un gioco: una volta ciascuna, dal primo ingresso, senza account di prova", joined.joined === 2 && joined.active === 1 && joined.newThisWeek === 1, JSON.stringify(joined));
+  add(
+    "Passaggio gioco-admin: si resta sullo stesso gioco",
+    ["/", "/leghe/abc", "/survivor", "/last-man-standing/faq", "/player-survivor", "/account", "/giochi"].map(adminDestination).join()
+      === "/admin/fantaventi,/admin/fantaventi,/admin/survivor,/admin/last-man-standing,/admin/player-survivor,/admin,/admin",
+  );
+  add(
+    "Ritorno al gioco: dalla pagina admin di un gioco a quel gioco, nel punto in cui si era",
+    playerDestination("/admin/survivor/abc", null, "/survivor/giornate").path === "/survivor/giornate"
+      && playerDestination("/admin/last-man-standing", null, "/survivor").path === "/last-man-standing"
+      && playerDestination("/admin/leghe/x", null, "/survivor").path === "/"
+      && playerDestination("/admin", "lms", null).path === "/last-man-standing"
+      && playerDestination("/admin", null, "/survivor?torneo=1").path === "/survivor?torneo=1"
+      && playerDestination("/admin/calciatori", null, "//altro.sito").path === "/"
+      && playerDestination("/admin/fantaventi", null, null).game === "fantaventi",
+  );
+  add(
+    "Cambiando gioco si resta nella stessa scheda",
+    gameSectionHref("lms", gameSection("/admin/survivor/abc", "turno")) === "/admin/last-man-standing?scheda=turno"
+      && gameSectionHref("survivor", gameSection("/admin/leghe", null)) === "/admin/survivor?scheda=iscritti"
+      && gameSectionHref("fantaventi", gameSection("/admin/player-survivor", "impostazioni")) === "/admin/fantaventi/impostazioni"
+      && gameSectionHref("fantaventi", gameSection("/admin/survivor", "turno")) === "/admin/giornata"
+      && gameSectionHref("survivor", gameSection("/admin/fantaventi", "sbagliata")) === "/admin/survivor",
+  );
   const told = [auditText("league.code", { from: "AAA", to: "BBB" }), auditText("league.expel", { fantasyTeamId: "x" }), auditText("boh", {})].join("|");
   add("Registro: nomi chiari, anche per le righe senza dettagli", told === "Codice invito: AAA → BBB|Espulsione di un utente|Altra azione", told);
   const areas = ["league.points", "user.role", "sandbox.seed", "live.force", "votes.manual"].map(auditArea).join();

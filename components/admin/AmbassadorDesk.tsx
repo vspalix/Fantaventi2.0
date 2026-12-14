@@ -8,9 +8,9 @@ import type { AdminAmbassador, AmbassadorAdminView } from "@/lib/server/survivor
 
 const GAMES: Competition[] = ["serie-a", "premier"];
 
-export function AmbassadorDesk({ initial }: { initial: AmbassadorAdminView }) {
+export function AmbassadorDesk({ initial, initialGame = "serie-a" }: { initial: AmbassadorAdminView; initialGame?: Competition }) {
   const [view, setView] = useState(initial);
-  const [game, setGame] = useState<Competition>("serie-a");
+  const [game, setGame] = useState<Competition>(initialGame);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

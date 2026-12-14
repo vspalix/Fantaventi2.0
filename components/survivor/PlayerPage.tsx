@@ -2,7 +2,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
-import { ViewSwitch } from "@/components/ViewSwitch";
 import { SurvivorGame } from "@/components/survivor/SurvivorGame";
 import { publicError } from "@/lib/server/api-error";
 import { isSuperAdmin } from "@/lib/server/platform-role";
@@ -54,7 +53,6 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     return (
       <div className="stack">
         <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} pronostico={pronostico} venue={venue} />
-        {admin ? <ViewSwitch to="host" href={game.adminPath} /> : null}
       </div>
     );
   } catch (error) {

@@ -1,4 +1,5 @@
 import { checkAdminPage } from "@/components/admin/AdminGate";
+import { FantaNav } from "@/components/admin/GameNav";
 import { RegulationEditor } from "@/components/admin/RegulationEditor";
 import { SetupNotice } from "@/components/SetupNotice";
 import { listLeaguesForUser } from "@/lib/server/leagues";
@@ -17,8 +18,9 @@ export default async function RulesEditorPage() {
       .map((league) => ({ id: league.id, name: league.name }));
     return (
       <section className="sa-page db-page">
+        <FantaNav current="impostazioni" />
         <header className="sa-page-head">
-          <h1 className="sa-title">Regolamento</h1>
+          <h1 className="sa-title sa-title-sub">Regolamento</h1>
         </header>
         <RegulationEditor leagues={leagues} />
       </section>
@@ -26,7 +28,7 @@ export default async function RulesEditorPage() {
   } catch (error) {
     return (
       <section className="sa-page db-page">
-        <h1 className="sa-title">Regolamento</h1>
+        <h1 className="sa-title sa-title-sub">Regolamento</h1>
         <p className="banner">{publicError("Admin: Regolamento", error).message}</p>
       </section>
     );

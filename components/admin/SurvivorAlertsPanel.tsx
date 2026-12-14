@@ -126,7 +126,8 @@ function GameAlerts({ game, initial }: { game: Competition; initial: SurvivorAle
   );
 }
 
-export function SurvivorAlertsPanel({ setup }: { setup: SurvivorAlertsSetup | null }) {
+/** `only`: gli avvisi di un gioco solo, nelle sue impostazioni. */
+export function SurvivorAlertsPanel({ setup, only }: { setup: SurvivorAlertsSetup | null; only?: Competition }) {
   if (!setup) return <p className="gd-message" data-tone="bad">Avvisi di Survivor non disponibili. Ricarica tra poco.</p>;
-  return <>{GAMES.map((game) => <GameAlerts key={game} game={game} initial={setup[game]} />)}</>;
+  return <>{(only ? [only] : GAMES).map((game) => <GameAlerts key={game} game={game} initial={setup[game]} />)}</>;
 }

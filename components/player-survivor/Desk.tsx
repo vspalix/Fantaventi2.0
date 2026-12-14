@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { GameTabs, useGameTab, type GameTab } from "@/components/admin/GameTabs";
 import { BusyLabel } from "@/components/BusyLabel";
 import type { AdminDetail, AdminList } from "@/lib/server/player-survivor/service";
 import { pushToast } from "@/lib/toast";
@@ -32,7 +33,8 @@ function ResultRow({ row, busy, onSave }: { row: Chosen; busy: boolean; onSave: 
   );
 }
 
-export function PlayerSurvivorDesk({ initial, initialDetail }: { initial: AdminList; initialDetail: AdminDetail | null }) {
+export function PlayerSurvivorDesk({ initial, initialDetail, initialTab, settings }: { initial: AdminList; initialDetail: AdminDetail | null; initialTab: GameTab; settings: ReactNode }) {
+  const [tab, setTab] = useGameTab(initialTab);
   const [list, setList] = useState(initial.tournaments);
   const [detail, setDetail] = useState(initialDetail);
   const [busy, setBusy] = useState<string | null>(null);
@@ -75,27 +77,44 @@ export function PlayerSurvivorDesk({ initial, initialDetail }: { initial: AdminL
   );
   const turn = detail?.turn;
 
+  const header = detail ? (
+    <p className="sv-status">
+      <i data-status={detail.status}>{STATUS[detail.status]}</i>
+      {detail.isTest ? <i data-status="test">Prova</i> : null}
+      <span>{turn ? `${detail.name} · turno ${turn.number}, giornata ${turn.matchday}` : detail.name}</span>
+    </p>
+  ) : null;
+
   return (
-    <div className="stack">
-      {detail ? (
+    <div className="stack sv">
+      {header}
+      <GameTabs tab={tab} onChange={setTab} />
+
+      {tab !== "impostazioni" && !detail ? <p className="sa-muted">Nessun torneo: si crea da «Impostazioni».</p> : null}
+
+      {tab === "riepilogo" && detail ? (
+        <div className="sv-tiles">
+          {([["Iscritti", detail.entries.length], ["In gioco", detail.entries.filter((entry) => entry.alive).length], ["Eliminati", detail.entries.filter((entry) => !entry.alive).length], ["Senza scelta", turn && !turn.closed ? detail.entries.filter((entry) => entry.alive && entry.picked === 0).length : 0]] as const).map(([label, value]) => (
+            <div key={label}><strong>{value}</strong><small>{label}</small></div>
+          ))}
+        </div>
+      ) : null}
+
+      {tab === "turno" && detail ? (
         <section className="card stack">
-          <h2>{detail.name}{detail.isTest ? " (prova)" : ""}</h2>
-          <p>{STATUS[detail.status]}{turn ? ` · turno ${turn.number}, giornata ${turn.matchday} · ${turn.settled ? "calcolato" : turn.closed ? "scelte chiuse" : detail.isTest ? "scelte aperte" : `scelte fino a ${WHEN.format(new Date(turn.deadline))}`}` : ""}</p>
+          <p>{turn ? turn.settled ? "Turno calcolato." : turn.closed ? "Scelte chiuse." : detail.isTest ? "Scelte aperte." : `Scelte fino a ${WHEN.format(new Date(turn.deadline))}.` : "I turni nascono quando apri il torneo."}</p>
           <div className="user-actions">
-            {detail.status === "draft" ? button("Apri il torneo", { action: "open", id: detail.id }, "primary") : null}
             {detail.status === "open" && turn && !turn.closed ? button("Chiudi le scelte", { action: "lock", id: detail.id }, "primary") : null}
             {detail.status === "open" && turn?.closed ? button("Leggi i tiri", { action: "read", id: detail.id }, "primary") : null}
             {detail.status === "open" && turn?.closed ? button("Rileggi tutto", { action: "read", id: detail.id, again: true }) : null}
             {detail.status === "open" && turn?.closed ? button("Calcola il turno", { action: "settle", id: detail.id }) : null}
-            {detail.isTest || detail.status === "draft" ? (
-              <button type="button" className="danger" disabled={busy !== null} onClick={() => { if (window.confirm("Cancellare il torneo con tutte le scelte?")) void run("Cancella", { action: "delete", id: detail.id }); }}>Cancella</button>
-            ) : null}
           </div>
-          {detail.status === "open" ? <p className="small muted">Pagina dei giocatori: <a href={`/player-survivor?torneo=${detail.id}`}>/player-survivor</a></p> : null}
         </section>
       ) : null}
 
-      {detail && detail.chosen.length > 0 ? (
+      {detail?.status === "draft" && tab !== "impostazioni" ? button("Apri il torneo", { action: "open", id: detail.id }, "primary") : null}
+
+      {tab === "turno" && detail && detail.chosen.length > 0 ? (
         <section className="card stack">
           <h2>Calciatori scelti</h2>
           <ul className="ps-list">
@@ -107,13 +126,25 @@ export function PlayerSurvivorDesk({ initial, initialDetail }: { initial: AdminL
         </section>
       ) : null}
 
-      {detail ? (
+      {tab === "iscritti" && detail ? (
         <section className="card stack">
           <h2>Giocatori ({detail.entries.length})</h2>
           <ul className="ps-list">{detail.entries.map((entry, index) => <li key={index}><strong>{entry.name}</strong> <small className="muted">{entry.alive ? `in gioco, ${entry.picked} scelte` : `fuori al turno ${entry.eliminatedTurn}`}</small></li>)}</ul>
         </section>
       ) : null}
 
+      {tab === "impostazioni" ? (
+        <>
+          {detail ? (
+            <section className="card stack">
+              <h2>Questo torneo</h2>
+              {detail.status === "draft" ? button("Apri il torneo", { action: "open", id: detail.id }, "primary") : null}
+              {detail.status === "open" ? <p className="small muted">Pagina dei giocatori: <a href={`/player-survivor?torneo=${detail.id}`}>/player-survivor</a></p> : null}
+              {detail.isTest || detail.status === "draft" ? (
+                <button type="button" className="danger" disabled={busy !== null} onClick={() => { if (window.confirm("Cancellare il torneo con tutte le scelte?")) void run("Cancella", { action: "delete", id: detail.id }); }}>Cancella</button>
+              ) : null}
+            </section>
+          ) : null}
       <section className="card stack">
         <h2>Tornei</h2>
         {list.map((item) => (
@@ -127,6 +158,9 @@ export function PlayerSurvivorDesk({ initial, initialDetail }: { initial: AdminL
         <label className="ps-check"><input type="checkbox" checked={isTest} onChange={(event) => setIsTest(event.target.checked)} /> Di prova (lo vedi solo tu, anche su giornate passate)</label>
         {button("Crea il torneo", { action: "create", name, startMatchday: start, isTest }, "primary")}
       </section>
+          {settings}
+        </>
+      ) : null}
     </div>
   );
 }

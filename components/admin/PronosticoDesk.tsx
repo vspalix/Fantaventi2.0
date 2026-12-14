@@ -9,9 +9,9 @@ import { COMPETITIONS, competitionOf, type Competition } from "@/lib/survivor/co
 const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 
 /** Scegli il gioco, la partita e cosa indovinare. Il risultato arriva da solo. */
-export function PronosticoDesk({ initial }: { initial: AdminPronostici }) {
+export function PronosticoDesk({ initial, only }: { initial: AdminPronostici; only?: Competition }) {
   const [state, setState] = useState(initial);
-  const [competition, setCompetition] = useState<Competition>("serie-a");
+  const [competition, setCompetition] = useState<Competition>(only ?? "serie-a");
   const [matchId, setMatchId] = useState("");
   const [market, setMarket] = useState<Market>("1x2");
   const [line, setLine] = useState<number>(2.5);
@@ -45,12 +45,14 @@ export function PronosticoDesk({ initial }: { initial: AdminPronostici }) {
     <div className="stack">
       <section className="sa-card db-panel" aria-label="Nuovo pronostico">
         <h2>Nuova partita</h2>
+        {only ? null : (
         <label className="adm-field">
           <span>Per quale gioco</span>
           <select value={competition} onChange={(event) => { setCompetition(competitionOf(event.target.value)); setMatchId(""); setRestart(false); }}>
             {Object.values(COMPETITIONS).map((item) => <option key={item.competition} value={item.competition}>{item.name} ({item.league})</option>)}
           </select>
         </label>
+        )}
         {status ? (
           <>
             <p>Gioco bonus n. {status.edition}: ancora in gioco <strong>{status.alive}</strong> su {status.players}.</p>
@@ -88,7 +90,7 @@ export function PronosticoDesk({ initial }: { initial: AdminPronostici }) {
         <small className="muted">Si risponde fino al calcio d&apos;inizio; chi non risponde esce, e chi non c&apos;era alla prima partita aspetta il gioco bonus successivo. Il pronostico successivo si pubblica quando la partita precedente è iniziata.</small>
       </section>
 
-      {state.items.map((item) => {
+      {state.items.filter((item) => !only || item.competition === only).map((item) => {
         const total = Object.values(item.answers).reduce((sum, value) => sum + value, 0);
         return (
           <section className="sa-card db-panel" key={item.id} aria-label={`${item.home} - ${item.away}`}>

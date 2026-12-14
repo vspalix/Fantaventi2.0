@@ -1,65 +1,61 @@
-// Le due pagine del pannello admin, le stesse per Survivor e Last Man Standing.
-import Link from "next/link";
+// La pagina di un gioco nel pannello admin: stesse schede per Survivor e Last Man Standing, dati separati.
 import { checkAdminPage } from "@/components/admin/AdminGate";
+import { GameBar } from "@/components/admin/GameBar";
+import { gameSettingsBlocks } from "@/components/admin/GameSettingsBlocks";
 import { SurvivorDesk } from "@/components/survivor/SurvivorDesk";
 import { SurvivorTournaments } from "@/components/survivor/SurvivorTournaments";
+import { TournamentPicker } from "@/components/survivor/TournamentPicker";
+import { gameTab } from "@/lib/admin-game-tabs";
 import { publicError } from "@/lib/server/api-error";
 import { adminDetail, adminList } from "@/lib/server/survivor/admin";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
-export async function AdminHome({ competition }: { competition: Competition }) {
+export async function AdminGame({ competition, id, tab }: { competition: Competition; id?: string; tab?: string }) {
   const gate = await checkAdminPage();
   if (!gate.ok) return gate.screen;
   const game = COMPETITIONS[competition];
   try {
-    const data = await adminList(competition);
-    // In evidenza il torneo vero aperto; se non c'è, quello di prova più recente.
-    const main = data.tournaments.find((item) => !item.isTest && item.status === "open")
-      ?? data.tournaments.find((item) => item.status === "open");
-    const detail = main ? await adminDetail(main.id) : null;
+    const [data, blocks] = await Promise.all([adminList(competition), gameSettingsBlocks(game.game)]);
+    // Il torneo chiesto; se non c'è, quello vero aperto, poi uno aperto, poi l'ultimo.
+    const chosen = id
+      ?? (data.tournaments.find((item) => !item.isTest && item.status === "open")
+        ?? data.tournaments.find((item) => item.status === "open")
+        ?? data.tournaments[0])?.id;
+    const detail = chosen ? await adminDetail(chosen) : null;
+    const settings = (
+      <>
+        <h2 className="sa-cap">Tornei</h2>
+        <SurvivorTournaments competition={competition} tournaments={data.tournaments} matchdays={data.matchdays} />
+        {blocks}
+      </>
+    );
     return (
-      <section className="stack sv">
-        <h1 className="section-title">{game.name}</h1>
+      <section className="sa-page sv">
+        <GameBar current={game.game} />
+        <header className="sa-page-head">
+          <h1 className="sa-title">{game.name}</h1>
+          {/* Il nome del torneo serve solo se non si legge già nella scelta qui sotto o nel titolo. */}
+          {detail && data.tournaments.length === 1 && detail.tournament.name !== game.name ? <p className="sa-muted">{detail.tournament.name}</p> : null}
+        </header>
         {detail ? (
           <>
-            <h2>{detail.tournament.name}</h2>
-            <SurvivorDesk key={detail.tournament.id} initial={detail} homeOnly />
-            <Link className="primary sv-manage" href={`${game.adminPath}/${detail.tournament.id}`}>Gestisci giocatori, turno e impostazioni</Link>
-            <h2>Tornei</h2>
+            {data.tournaments.length > 1 ? <TournamentPicker path={game.adminPath} current={detail.tournament.id} tournaments={data.tournaments} /> : null}
+            <SurvivorDesk
+              key={detail.tournament.id}
+              initial={detail}
+              initialTab={gameTab(tab, detail.players.length === 0 ? "impostazioni" : "riepilogo")}
+              settings={settings}
+            />
           </>
-        ) : null}
-        <SurvivorTournaments competition={competition} tournaments={data.tournaments} matchdays={data.matchdays} />
+        ) : settings}
       </section>
     );
   } catch (error) {
     return (
-      <section className="stack">
-        <h1 className="section-title">{game.name}</h1>
+      <section className="sa-page">
+        <GameBar current={game.game} />
+        <h1 className="sa-title">{game.name}</h1>
         <p className="banner">{publicError(`Admin: ${game.name}`, error).message}</p>
-      </section>
-    );
-  }
-}
-
-export async function AdminTournament({ competition, id }: { competition: Competition; id: string }) {
-  const gate = await checkAdminPage();
-  if (!gate.ok) return gate.screen;
-  const game = COMPETITIONS[competition];
-  const back = <Link className="text-button sv-back" href={game.adminPath}>← Tutti i tornei</Link>;
-  try {
-    const detail = await adminDetail(id);
-    return (
-      <section className="stack">
-        {back}
-        <h1 className="section-title">{detail.tournament.name}</h1>
-        <SurvivorDesk key={detail.tournament.id} initial={detail} />
-      </section>
-    );
-  } catch (error) {
-    return (
-      <section className="stack">
-        {back}
-        <p className="banner">{publicError(`Admin: torneo ${game.name}`, error).message}</p>
       </section>
     );
   }

@@ -5,12 +5,10 @@ import { SignOut } from "@/components/account/SignOut";
 import { LegalLinks } from "@/components/LegalLinks";
 import { TelegramGroupCard } from "@/components/TelegramGroupCard";
 import { NotificationToggle } from "@/components/notifications/NotificationToggle";
-import { ViewSwitch } from "@/components/ViewSwitch";
 import { telegramToShow } from "@/lib/games";
 import { reportError } from "@/lib/server/error-report";
 import { readTelegramGroup } from "@/lib/server/platform-settings";
 import { getSessionUser } from "@/lib/server/session";
-import { hostAccess } from "@/lib/server/view-mode";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -20,8 +18,8 @@ export default async function AccountPage() {
   const user = await getSessionUser();
   if (!user) redirect("/accesso");
   const service = hasServiceSupabaseEnv();
-  // Profilo, gruppo e permessi non dipendono l'uno dall'altro: partono insieme.
-  const [profile, telegram, { canSwitch }] = await Promise.all([
+  // Profilo e gruppo non dipendono l'uno dall'altro: partono insieme.
+  const [profile, telegram] = await Promise.all([
     service
       ? createAdminSupabase().from("profiles").select("first_name, last_name, phone, display_name").eq("id", user.id).maybeSingle()
       : null,
@@ -29,7 +27,6 @@ export default async function AccountPage() {
       void reportError("Schermata Account: gruppo Telegram", error);
       return "";
     }),
-    service ? hostAccess(user.id) : { canSwitch: false },
   ]);
   let full = "";
   let phone = "";
@@ -59,7 +56,6 @@ export default async function AccountPage() {
           <small>Email, nome e telefono li vedi solo tu.</small>
         </div>
       </article>
-      {canSwitch ? <ViewSwitch to="host" className="view-switch-wide" /> : null}
       <TelegramGroupCard url={telegramToShow(telegram, user.app_metadata)} />
       <PublicName current={username} />
       <ChangePassword />

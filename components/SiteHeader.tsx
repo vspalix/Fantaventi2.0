@@ -202,7 +202,7 @@ export function SiteHeader({
             {pathname === "/account" ? <Link className="ghost head-games" href="/">Torna al gioco</Link> : null}
             <InboxBell />
             {/* Chi gestisce la piattaforma ha sempre la porta dell'area admin, anche con tutti i giochi nascosti. */}
-            {canSwitch ? <Link className="menu-pill" href="/admin" aria-label="Area admin"><AdminIcon /></Link> : null}
+            {canSwitch ? <ViewSwitch to="host" compact className="menu-pill head-admin" /> : null}
             {survivor ? (
               <Link className="menu-pill" href="/account" aria-label="Account"><PersonIcon /></Link>
             ) : null}
@@ -239,6 +239,7 @@ export function SiteHeader({
           <div className="head-tools">
             {canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
             <InboxBell />
+            {canSwitch ? <ViewSwitch to="host" compact className="menu-pill head-admin" /> : null}
           </div>
         ) : pathname === "/" ? (
           <div className="head-tools">
@@ -291,7 +292,6 @@ export function SiteHeader({
             </label>
           ) : null}
           <button className="more-out" type="button" onClick={() => void signOut()}>Esci<span>{profileLabel}</span></button>
-          {canSwitch ? <ViewSwitch to="host" className="view-switch-wide" /> : null}
         </nav>
       </>
     ) : null}
@@ -333,15 +333,6 @@ function TrophyIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M8 4h8v6a4 4 0 0 1-8 0zM6 6H4.5A2.5 2.5 0 0 0 7 10.2M18 6h1.5A2.5 2.5 0 0 1 17 10.2M12 14v3M9 20h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function AdminIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 3.5 5 6.2v5.1c0 4.2 2.8 7.2 7 9.2 4.2-2 7-5 7-9.2V6.2z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-      <path d="m9.2 12 2 2 3.6-3.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

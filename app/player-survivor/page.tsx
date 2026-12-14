@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { PlayerSurvivorGame } from "@/components/player-survivor/Game";
-import { ViewSwitch } from "@/components/ViewSwitch";
 import { publicError } from "@/lib/server/api-error";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { playerScreen } from "@/lib/server/player-survivor/service";
@@ -47,7 +46,6 @@ export default async function PlayerSurvivorPage({ searchParams }: { searchParam
             <span className="lega-go" aria-hidden="true">›</span>
           </Link>
         </section>
-        {superAdmin ? <ViewSwitch to="host" href="/admin/player-survivor" /> : null}
       </div>
     );
   } catch (error) {

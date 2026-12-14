@@ -30,14 +30,6 @@ export function SurvivorTournaments({ competition, tournaments, matchdays }: { c
 
   return (
     <>
-      <section className="card stack sv-hero-test">
-        <h2>Prova il gioco</h2>
-        <p>Un tocco crea un torneo finto con 6 giocatori inventati. Partite e risultati li decidi tu, senza aspettare il campionato.</p>
-        <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void create("createTest")}>
-          <BusyLabel pending={busy === "createTest"} idle="Crea torneo di prova" busy="Preparo…" />
-        </button>
-      </section>
-
       {tournaments.length > 0 ? (
         <ul className="sv-list">
           {tournaments.map((item) => (
@@ -52,8 +44,9 @@ export function SurvivorTournaments({ competition, tournaments, matchdays }: { c
         </ul>
       ) : null}
 
-      <form className="card stack" onSubmit={(event) => { event.preventDefault(); void create("create"); }}>
-        <h2>Nuovo torneo vero</h2>
+      <details className="card sa-fold" open={tournaments.length === 0}>
+        <summary>Nuovo torneo vero</summary>
+      <form className="stack" onSubmit={(event) => { event.preventDefault(); void create("create"); }}>
         <label>
           Nome
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} placeholder={`${game.name} 2026`} required />
@@ -68,6 +61,16 @@ export function SurvivorTournaments({ competition, tournaments, matchdays }: { c
           <BusyLabel pending={busy === "create"} idle="Crea in bozza" busy="Creo…" />
         </button>
       </form>
+      </details>
+      <details className="card sa-fold" open={tournaments.length === 0}>
+        <summary>Prova il gioco</summary>
+        <div className="stack">
+          <p>Un tocco crea un torneo finto con 6 giocatori inventati. Partite e risultati li decidi tu, senza aspettare il campionato.</p>
+          <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void create("createTest")}>
+            <BusyLabel pending={busy === "createTest"} idle="Crea torneo di prova" busy="Preparo…" />
+          </button>
+        </div>
+      </details>
     </>
   );
 }

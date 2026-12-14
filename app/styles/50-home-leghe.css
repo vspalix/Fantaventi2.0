@@ -61,6 +61,8 @@
 .gd-tabs, .gd-choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px; border-radius: 12px; background: #1a1815; border: 1px solid rgba(255, 240, 210, 0.10); }
 .gd-tabs button, .gd-choice button { min-height: 44px; padding: 0 4px; border: 0; border-radius: 9px; background: transparent; color: #ada594; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .gd-tabs button[aria-selected="true"], .gd-choice button[aria-pressed="true"] { background: #d8b66a; color: #1b1406; }
+.sa-root .gd-tabs a { display: grid; place-items: center; min-height: 44px; padding: 0 4px; border-radius: 9px; color: #ada594; font-size: 13px; font-weight: 500; text-decoration: none; }
+.sa-root .gd-tabs a[aria-current="page"] { background: #d8b66a; color: #1b1406; }
 .gd-choice { background: #12110e; }
 .gd-message { padding: 9px 12px; border-radius: 12px; font-size: 13px; margin: 0; }
 .gd-message[data-tone="ok"] { background: rgba(127, 216, 196, 0.10); color: #7fd8c4; }
@@ -160,7 +162,10 @@ button.adl-swap { cursor: pointer; }
 .sa-skeleton[data-size="title"] { height: 34px; width: 210px; border-radius: 10px; }
 @keyframes sa-pulse { to { opacity: 0.55; } }
 
-/* Passaggio tra gioco e area admin */
+/* Passaggio tra gioco e area admin: in alto a destra in entrambe le viste. */
+.sa-root .sa-switch-top { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #d8b66a; background: #d8b66a; color: #1b1406; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sa-switch-top svg { width: 20px; height: 20px; }
+.head-tools .head-admin { color: var(--accent, #d8b66a); border-color: var(--accent, #d8b66a); cursor: pointer; }
 .view-switch {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box;
   min-height: 48px; padding: 0 20px; border-radius: 999px; cursor: pointer;
@@ -214,7 +219,6 @@ button.adl-swap { cursor: pointer; }
   .sa-top { flex-wrap: wrap; gap: 10px 12px; padding-inline: 16px; }
   .sa-picker { order: 5; flex: 1 1 100%; }
   .sa-picker-btn { width: 100%; min-width: 0; }
-  .sa-root .sa-switch-top { display: none; }
   .sa-scrim { display: block; position: fixed; inset: 0; z-index: 50; background: rgba(8, 7, 6, 0.62); }
   .sa-picker-panel {
     position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60;
@@ -223,7 +227,6 @@ button.adl-swap { cursor: pointer; }
   }
   .sa-main { padding: 20px 16px calc(112px + env(safe-area-inset-bottom)); }
   .sa-card { padding: 16px; }
-  .sa-switch-menu { max-width: none; }
   .sa-actions .sa-btn { flex: 1 1 calc(50% - 5px); padding: 0 10px; }
   .sa-actions .sa-btn-gold, .sa-actions .sa-btn-danger { flex-basis: 100%; }
   .sa-brand { gap: 8px; }
@@ -240,3 +243,52 @@ button.adl-swap { cursor: pointer; }
   .thumb-bar button { padding-inline: 10px; font-size: 14px; white-space: nowrap; }
 }
 
+
+/* Dashboard admin: filtro per gioco, riquadro grande degli iscritti e una scheda per gioco. */
+.db.dh { gap: 10px; }
+.dh-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
+.dh-chips::-webkit-scrollbar { display: none; }
+.sa-root .dh-chips button { flex: 1 0 auto; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255, 240, 210, 0.14); background: #1a1815; color: #ada594; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.sa-root .dh-chips button[aria-pressed="true"] { border-color: #d8b66a; background: #d8b66a; color: #1b1406; }
+.sa-root .dh-chips a { flex: 1 0 auto; display: grid; place-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 240, 210, 0.14); background: #1a1815; color: #ada594; font-size: 13px; font-weight: 500; text-decoration: none; }
+.sa-root .dh-chips a[aria-current="page"] { border-color: #d8b66a; background: #d8b66a; color: #1b1406; }
+.sa-title.sa-title-sub { font-size: 17px; }
+/* Parti che si usano di rado: chiuse finché non servono. */
+.sa-fold { display: block; }
+.sa-fold > summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; list-style: none; font-size: 15px; font-weight: 600; }
+.sa-fold > summary::-webkit-details-marker { display: none; }
+.sa-fold > summary::after { content: "›"; font-size: 20px; transform: rotate(90deg); color: #d8b66a; }
+.sa-fold[open] > summary::after { transform: rotate(-90deg); }
+.sa-fold[open] > summary { margin-bottom: 10px; }
+/* In area admin i filtri stanno su una riga che scorre. */
+.sa-root .sv-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.sa-root .sv-chips .chip { flex: none; }
+.db .sa-card.dh-hero { display: grid; gap: 10px; padding: 16px; border-radius: 20px; border-color: rgba(216, 182, 106, 0.38); }
+.dh-hero header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sa-root .dh-hero header a { margin: -10px 0; padding: 10px 0 10px 14px; color: #d8b66a; font-size: 13px; }
+.dh-figure { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dh-figure b { font-size: 54px; font-weight: 500; line-height: 0.95; font-variant-numeric: tabular-nums; }
+.dh-figure span { padding: 4px 10px; border-radius: 999px; background: #24211c; color: #ada594; font-size: 12px; font-weight: 500; }
+.dh-figure span[data-up="true"] { background: rgba(127, 216, 196, 0.12); color: #7fd8c4; }
+.dh-chart { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end; }
+.dh-chart li { display: grid; gap: 3px; justify-items: stretch; text-align: center; }
+.dh-chart small { min-height: 14px; color: #ada594; font-size: 11px; font-variant-numeric: tabular-nums; }
+.dh-chart span { display: block; border-radius: 6px 6px 2px 2px; background: rgba(216, 182, 106, 0.28); }
+.dh-chart li[data-now="true"] span { background: #d8b66a; }
+.dh-hero footer small { color: #ada594; font-size: 11px; }
+.dh-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; }
+.sa-root .db .sa-card.dh-game { display: grid; justify-items: start; align-content: start; gap: 3px; padding: 13px; border-radius: 18px; color: #f4efe4; font: inherit; text-align: left; cursor: pointer; }
+.dh-game-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
+.dh-game-head strong { font-size: 14px; font-weight: 500; }
+.dh-game-head i { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #f0c36b; color: #1b1406; font-size: 12px; font-style: normal; font-weight: 600; }
+.dh-game small { color: #ada594; font-size: 11px; }
+.dh-game b { margin-top: 8px; font-size: 30px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.dh-bar { display: block; width: 100%; height: 5px; margin-top: 6px; border-radius: 999px; background: #24211c; overflow: hidden; }
+.dh-bar span { display: block; height: 100%; background: #d8b66a; }
+.db .sa-card.dh-game[data-hidden="true"] { border-style: dashed; }
+.dh-state { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dh-state strong { display: block; font-size: 18px; font-weight: 500; }
+.dh-state small { color: #ada594; font-size: 12px; }
+.sa-root .dh-state a { display: grid; place-items: center; min-height: 44px; padding: 0 20px; color: #1b1406; text-decoration: none; }
+/* Quattro numeri stanno meglio in due righe da due. */
+.dh .db-tiles:has(li:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

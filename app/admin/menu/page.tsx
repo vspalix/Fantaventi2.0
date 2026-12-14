@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { checkAdminPage } from "@/components/admin/AdminGate";
-import { ViewSwitch } from "@/components/ViewSwitch";
 import { ADMIN_GROUPS } from "@/lib/admin-area";
 
 export default async function AdminMenuPage() {
@@ -10,9 +9,8 @@ export default async function AdminMenuPage() {
   return (
     <section className="sa-page">
       <header className="sa-page-head">
-        <h1 className="sa-title">Menu</h1>
+        <h1 className="sa-title">Altro</h1>
       </header>
-      <ViewSwitch to="player" className="sa-switch-menu" />
       <div className="sa-menu">
         {ADMIN_GROUPS.map((group) => (
           <section className="sa-menu-group" key={group.title}>

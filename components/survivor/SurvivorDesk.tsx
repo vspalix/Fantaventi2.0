@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { GameTabs, useGameTab, type GameTab } from "@/components/admin/GameTabs";
 import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { candidatesFor } from "@/lib/survivor/labels";
@@ -41,11 +42,11 @@ const INVITE_STATE = {
   nogift: "nessun percorso collegato",
 } as const;
 
-/** `homeOnly`: solo il riepilogo, per la prima pagina del pannello. */
-export function SurvivorDesk({ initial, homeOnly = false }: { initial: AdminView; homeOnly?: boolean }) {
+/** Il torneo scelto, nelle quattro schede di ogni gioco. `settings` è ciò che vale per il gioco, non per il torneo. */
+export function SurvivorDesk({ initial, initialTab, settings }: { initial: AdminView; initialTab: GameTab; settings: ReactNode }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
-  const [tab, setTab] = useState<"home" | "players" | "turn" | "settings">(initial.players.length === 0 && !homeOnly ? "settings" : "home");
+  const [tab, setTab] = useGameTab(initialTab);
   const [busy, setBusy] = useState(false);
   const { tournament } = view;
 
@@ -78,18 +79,23 @@ export function SurvivorDesk({ initial, homeOnly = false }: { initial: AdminView
         </button>
       ) : null}
 
-      {homeOnly ? null : (
-        <div className="sv-seg" role="tablist">
-          {([["home", "Riepilogo"], ["players", "Giocatori"], ["turn", "Turno"], ["settings", "Impostazioni"]] as const).map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
-          ))}
-        </div>
-      )}
+      <GameTabs tab={tab} onChange={setTab} />
 
-      {tab === "home" ? <Overview view={view} busy={busy} act={act} /> : null}
-      {tab === "players" ? <Players view={view} busy={busy} act={act} /> : null}
-      {tab === "turn" ? <TurnPanel view={view} busy={busy} act={act} /> : null}
-      {tab === "settings" ? <Settings view={view} busy={busy} act={act} /> : null}
+      {tab === "riepilogo" ? <Overview view={view} busy={busy} act={act} /> : null}
+      {tab === "iscritti" ? (
+        <>
+          <Players view={view} busy={busy} act={act} />
+          {view.ranking.length > 0 ? <InviteRanking rows={view.ranking} /> : null}
+        </>
+      ) : null}
+      {tab === "turno" ? <TurnPanel view={view} busy={busy} act={act} /> : null}
+      {tab === "impostazioni" ? (
+        <>
+          <h2 className="sa-cap">Questo torneo</h2>
+          <Settings view={view} busy={busy} act={act} />
+          {settings}
+        </>
+      ) : null}
     </div>
   );
 }
@@ -119,7 +125,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   return (
     <>
       <div className="sv-tiles">
-        {([["Giocatori", view.players.length], ["In gioco", alive], ["Eliminati", counted.length - alive], ["Da incassare", due.length]] as const).map(([label, value]) => (
+        {([["Iscritti", view.players.length], ["Percorsi in gioco", alive], ["Percorsi eliminati", counted.length - alive], ["Da incassare", due.length]] as const).map(([label, value]) => (
           <div key={label}><strong>{value}</strong><small>{label}</small></div>
         ))}
       </div>
@@ -136,14 +142,12 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
                 <small>{item.what}{item.player.email ? ` · ${item.player.email}` : ""}</small>
               </span>
               <button type="button" className="primary" disabled={busy} onClick={() => void act(item.body, `${item.player.name}: pagato`)}>Pagato</button>
-              <button type="button" className="danger" disabled={busy} onClick={() => void act({ action: "exclude", pathId: item.path.id, excluded: true }, "Escluso", `Escludere ${item.player.name} (${item.path.label})? Potrai riammetterlo da Giocatori.`)}>Escludi</button>
+              <button type="button" className="danger" disabled={busy} onClick={() => void act({ action: "exclude", pathId: item.path.id, excluded: true }, "Escluso", `Escludere ${item.player.name} (${item.path.label})? Potrai riammetterlo da Iscritti.`)}>Escludi</button>
             </li>
           ))}
         </ul>
         {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 20)}>Mostra altri ({shown.length - limit})</button> : null}
       </section>
-
-      {view.ranking.length > 0 ? <InviteRanking rows={view.ranking} /> : null}
 
       {rebuys.length > 0 ? (
         <section className="card stack">

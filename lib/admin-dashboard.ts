@@ -11,7 +11,7 @@ export const READS_SILENT_AFTER = 28 * HOUR;
 export const AVAILABILITY_STALE_AFTER = 36 * HOUR;
 /** Account di prova creati dagli strumenti di collaudo: non sono persone. */
 export const TEST_EMAIL_SUFFIX = "@fantaventi.test";
-/** Entro quanti giorni dall'ultima formazione salvata una persona sta giocando. */
+/** Entro quanti giorni dall'ultima formazione o scelta salvata una persona sta giocando. */
 export const PLAYING_DAYS = 14;
 export const SIGNUP_WEEKS = 8;
 
@@ -167,14 +167,15 @@ export type PeopleSummary = {
   /** Hanno salvato una formazione negli ultimi giorni. */
   playing: number;
   withPush: number;
-  withoutLeague: number;
+  /** Non sono in nessuna lega e in nessun torneo. */
+  withoutGame: number;
 };
 
 export function summarizePeople(
   accounts: DashboardAccount[],
   playingIds: Iterable<string>,
   pushIds: Iterable<string>,
-  leagueIds: Iterable<string>,
+  joinedIds: Iterable<string>,
   now: number,
 ): PeopleSummary {
   const people = accounts.filter((account) => !account.email.toLowerCase().endsWith(TEST_EMAIL_SUFFIX));
@@ -192,6 +193,6 @@ export function summarizePeople(
     weekly,
     playing: countReal(playingIds),
     withPush: countReal(pushIds),
-    withoutLeague: people.length - countReal(leagueIds),
+    withoutGame: people.length - countReal(joinedIds),
   };
 }

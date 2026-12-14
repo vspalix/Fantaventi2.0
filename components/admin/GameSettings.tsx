@@ -3,66 +3,80 @@
 import { useState } from "react";
 import { Switch } from "@/components/admin/AdminSheet";
 import { json, request, useSave } from "@/components/admin/save";
-import { DEFAULT_PAYPAL_URL, GAME_IDS, GAME_NAMES, type GameId, type PayInfo } from "@/lib/games";
+import { DEFAULT_PAYPAL_URL, GAME_NAMES, type GameId, type PayInfo } from "@/lib/games";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
 type State = { hidden: GameId[]; pay: Record<Competition, PayInfo>; telegram: string };
 type Change = { hidden?: GameId[]; game?: Competition; paypalUrl?: string; bank?: string; telegramUrl?: string };
 type Save = (body: Change, done: string) => Promise<void>;
 
-/** Quali giochi vedono gli utenti, e come si pagano Survivor e Last Man Standing: un conto per ciascuno. */
-export function GamesDesk({ initial }: { initial: State }) {
-  const [state, setState] = useState(initial);
+/**
+ * Le impostazioni di un gioco solo: se gli utenti lo vedono e, per Survivor e Last Man Standing,
+ * come si paga. Ogni gioco ha le sue: cambiarne uno non tocca gli altri.
+ */
+export function GameSettings({ game, hidden: initialHidden, competition, pay: initialPay }: {
+  game: GameId;
+  hidden: GameId[];
+  competition?: Competition;
+  pay?: PayInfo;
+}) {
+  const [hidden, setHidden] = useState(initialHidden);
+  const [pay, setPay] = useState(initialPay);
   const { pending, run } = useSave();
+  const visible = !hidden.includes(game);
 
   async function save(body: Change, done: string) {
     await run(async () => {
       const next = await request<State>("/api/admin/games", json(body));
-      setState(next);
+      setHidden(next.hidden);
+      if (competition) setPay(next.pay[competition]);
       return done;
+    });
+  }
+
+  async function toggle(next: boolean) {
+    const question = next ? `Mostrare ${GAME_NAMES[game]} agli utenti?` : `Nascondere ${GAME_NAMES[game]} agli utenti? Calcoli e letture continuano, ma loro non lo vedono più.`;
+    if (!window.confirm(question)) return;
+    await run(async () => {
+      // L'elenco si rilegge adesso: un altro gioco può essere cambiato nel frattempo.
+      const current = await request<State>("/api/admin/games");
+      const others = current.hidden.filter((item) => item !== game);
+      const saved = await request<State>("/api/admin/games", json({ hidden: next ? others : [...others, game] }));
+      setHidden(saved.hidden);
+      return next ? "Gioco visibile." : "Gioco nascosto.";
     });
   }
 
   return (
     <div className="stack">
-      <section className="sa-card db-panel" aria-label="Giochi visibili">
-        {GAME_IDS.map((game) => {
-          const visible = !state.hidden.includes(game);
-          return (
-            <div className="adm-row" key={game}>
-              <span className="gd-teams">
-                <strong>{GAME_NAMES[game]}</strong>
-                <small>{visible ? "Lo vedono tutti" : "Nascosto agli utenti: tu lo vedi e continua a girare in sottofondo"}</small>
-              </span>
-              <Switch
-                label={`${GAME_NAMES[game]} visibile agli utenti`}
-                checked={visible}
-                disabled={pending}
-                onChange={(next) => {
-                  const hidden = next ? state.hidden.filter((item) => item !== game) : [...state.hidden, game];
-                  const question = next ? `Mostrare ${GAME_NAMES[game]} agli utenti?` : `Nascondere ${GAME_NAMES[game]} agli utenti? Calcoli e letture continuano, ma loro non lo vedono più.`;
-                  if (window.confirm(question)) void save({ hidden }, next ? "Gioco visibile." : "Gioco nascosto.");
-                }}
-              />
-            </div>
-          );
-        })}
+      <section className="sa-card db-panel" aria-label="Visibilità">
+        <div className="adm-row">
+          <span className="gd-teams">
+            <strong>Visibile agli utenti</strong>
+            <small>{visible ? "Lo vedono tutti" : "Nascosto agli utenti: tu lo vedi e continua a girare in sottofondo"}</small>
+          </span>
+          <Switch label={`${GAME_NAMES[game]} visibile agli utenti`} checked={visible} disabled={pending} onChange={(next) => void toggle(next)} />
+        </div>
       </section>
-      {(["serie-a", "premier"] as const).map((competition) => (
-        <PayForm key={competition} competition={competition} pay={state.pay[competition]} pending={pending} save={save} />
-      ))}
-      <TelegramForm link={state.telegram} pending={pending} save={save} />
+      {competition && pay ? <PayForm competition={competition} pay={pay} pending={pending} save={save} /> : null}
     </div>
   );
 }
 
-function TelegramForm({ link, pending, save }: { link: string; pending: boolean; save: Save }) {
-  const [text, setText] = useState(link);
-  // Dopo un salvataggio il campo mostra il link ripulito dal server.
-  const [saved, setSaved] = useState(link);
-  if (saved !== link) {
-    setText(link);
-    setSaved(link);
+/** Il link del gruppo Telegram, uguale per tutti i giochi. */
+export function TelegramForm({ link: initial }: { link: string }) {
+  const [link, setLink] = useState(initial);
+  const [text, setText] = useState(initial);
+  const { pending, run } = useSave();
+
+  async function save() {
+    await run(async () => {
+      const next = await request<State>("/api/admin/games", json({ telegramUrl: text }));
+      // Il campo mostra il link ripulito dal server.
+      setLink(next.telegram);
+      setText(next.telegram);
+      return "Gruppo Telegram salvato.";
+    });
   }
 
   return (
@@ -74,7 +88,7 @@ function TelegramForm({ link, pending, save }: { link: string; pending: boolean;
       </label>
       <small className="muted">Con il link, gli iscritti vedono il tasto Telegram finché non lo toccano. Lasciandolo vuoto sparisce per tutti.</small>
       {text.trim() !== link ? (
-        <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ telegramUrl: text }, "Gruppo Telegram salvato.")}>Salva il link</button>
+        <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save()}>Salva il link</button>
       ) : null}
     </section>
   );
@@ -94,8 +108,9 @@ function PayForm({ competition, pay, pending, save }: { competition: Competition
   }
 
   return (
-    <section className="sa-card db-panel" aria-label={`Pagamento ${name}`}>
-      <h2>Pagamento {name}</h2>
+    <details className="sa-card sa-fold" aria-label={`Pagamento ${name}`}>
+      <summary>Pagamento {name}</summary>
+      <div className="db-panel">
       <label className="adm-field">
         <span>Link di «Paga tramite PayPal»</span>
         <input type="url" inputMode="url" autoComplete="off" value={link} placeholder={DEFAULT_PAYPAL_URL} onChange={(event) => setLink(event.target.value)} />
@@ -112,6 +127,7 @@ function PayForm({ competition, pay, pending, save }: { competition: Competition
       {bank.trim() !== pay.bank ? (
         <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save({ game: competition, bank }, `Coordinate di ${name} salvate.`)}>Salva le coordinate</button>
       ) : null}
-    </section>
+      </div>
+    </details>
   );
 }

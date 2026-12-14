@@ -6,6 +6,9 @@ export const GAME_IDS: readonly GameId[] = ["fantaventi", "survivor", "lms", "pl
 
 export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "Survivor", lms: "Last Man Standing", "player-survivor": "Player Survivor" };
 
+/** I nomi corti, per le file di pulsanti del pannello admin. */
+export const GAME_SHORT_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "Survivor", lms: "Last Man", "player-survivor": "Player" };
+
 /** La prima pagina di ogni gioco. */
 export const GAME_HOMES: Record<GameId, string> = { fantaventi: "/", survivor: "/survivor", lms: "/last-man-standing", "player-survivor": "/player-survivor" };
 
@@ -25,7 +28,7 @@ export function gameOfPath(path: string): GameId | null {
 }
 
 /**
- * I giochi che nascono nascosti: l'admin li apre da Admin › Giochi quando sono pronti.
+ * I giochi che nascono nascosti: l'admin li apre dalle impostazioni del gioco (Admin › Giochi) quando sono pronti.
  * Un elenco salvato prima che un gioco esistesse non lo nomina, quindi non può dire che è aperto:
  * l'elenco nuovo porta in fondo `LIST_VERSION`, e solo da lì in poi vale quello che dice.
  */

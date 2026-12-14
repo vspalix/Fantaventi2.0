@@ -162,3 +162,14 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-ranking summary > em { display: grid; justify-items: end; font-style: normal; font-weight: 700; font-size: 1.25rem; }
 .sv-ranking small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .sv-ranking p { margin: 8px 0 0; overflow-wrap: anywhere; }
+
+/* Pillole squadra + conteggio, con cuore o teschio che seguono la partita. */
+.sv-clubchips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.sv-clubchips li > button, .sv-clubchips li > span { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; }
+.sv-clubchips li > button { cursor: pointer; }
+.sv-clubchips b { font-size: var(--fs-md, 1rem); font-variant-numeric: tabular-nums; }
+.sv-clubchips .sv-heart, .sv-clubchips .sv-skull { margin: 0; }
+.sv-clubchips li[data-mood="skull"] > * { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.sv-clubchips li[data-mood="heart"] > * { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.sv-clubchips li[data-active="true"] > * { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sv-concentration { border-top: 0; padding-top: 0; }

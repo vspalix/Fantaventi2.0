@@ -19,6 +19,14 @@ export function Skull({ className }: { className?: string }) {
   );
 }
 
+export function Person({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" d="M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c0-3.300 2.900-5.500 6.500-5.500s6.500 2.200 6.500 5.500M16 4.300a3.500 3.500 0 0 1 0 6.400M18 14.800c2 .7 3.500 2.400 3.500 5.200" />
+    </svg>
+  );
+}
+
 export function Heart({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
@@ -33,8 +41,9 @@ export function SurvivorTotals({ board }: { board: Board }) {
   return (
     <section className="card sv-life">
       <div className="sv-life-numbers">
-        <p data-kind="alive"><strong>{board.alive}</strong> <small>in gioco</small></p>
-        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "eliminato" : "eliminati"}</small></p>
+        <p data-kind="players" aria-label="Account che partecipano"><Person className="sv-person" /><strong>{board.players}</strong> <small>account</small></p>
+        <p data-kind="alive"><Heart className="sv-heart-big" /><strong>{board.alive}</strong> <small>vivi</small></p>
+        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "morto" : "morti"}</small></p>
       </div>
       {total > 0 ? (
         <>
@@ -131,5 +140,32 @@ export function TurnChronicle({ round }: { round: RoundBoard }) {
       {rest > 0 ? <p className="muted">E altre {rest} squadre: le trovi in «Giornate».</p> : null}
       {lines.length > 0 && waiting > 0 ? <p className="muted">{waiting === 1 ? "1 percorso aspetta" : `${waiting} percorsi aspettano`} ancora la sua partita.</p> : null}
     </section>
+  );
+}
+
+/**
+ * La concentrazione delle scelte: una pillola per squadra con quanti percorsi l'hanno scelta.
+ * Cuore o teschio seguono la partita: si aggiornano con il tabellone (stesso segno dei «tuoi percorsi»).
+ */
+export function ClubChips({ teams, onTeam, active }: { teams: BoardTeam[]; onTeam?: (clubId: string) => void; active?: string }) {
+  const sorted = [...teams].sort((a, b) => b.paths - a.paths || a.name.localeCompare(b.name, "it"));
+  return (
+    <ul className="sv-clubchips" aria-label="Squadre scelte e quanti percorsi">
+      {sorted.map((team) => {
+        const mood = teamMood(team);
+        const inner = (
+          <>
+            <SurvivorBadge teamName={team.name} size={24} />
+            <b>{team.paths}</b>
+            {mood === "skull" ? <Skull className="sv-skull" /> : mood === "heart" ? <Heart className="sv-heart" /> : null}
+          </>
+        );
+        return (
+          <li key={team.id} data-mood={mood ?? "none"} data-active={active === team.id}>
+            {onTeam ? <button type="button" title={`${team.name}: ${teamNote(team)}`} onClick={() => onTeam(team.id)}>{inner}</button> : <span title={`${team.name}: ${teamNote(team)}`}>{inner}</span>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

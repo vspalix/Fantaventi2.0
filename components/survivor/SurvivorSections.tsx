@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
-import { Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
+import { ClubChips, Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
@@ -92,6 +92,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
           <div className="sv-filters">
             <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} placeholder="Cerca un nome" aria-label="Cerca un nome" />
           </div>
+          {round.teams.length > 0 ? <ClubChips teams={round.teams} active={openTeam} onTeam={(id) => { setOpenTeam(openTeam === id ? "" : id); onTeam(openTeam === id ? "" : id); setLimit(PAGE); }} /> : null}
           {shown.length === 0 ? <p className="muted">Nessuno con questi filtri.</p> : searching ? (
             <>
               <Rows entries={shown.slice(0, limit)} teams={round.teams} tournamentId={tournamentId} />

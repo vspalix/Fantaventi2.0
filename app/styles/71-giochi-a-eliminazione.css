@@ -171,5 +171,4 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-clubchips .sv-heart, .sv-clubchips .sv-skull { margin: 0; }
 .sv-clubchips li[data-mood="skull"] > * { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .sv-clubchips li[data-mood="heart"] > * { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
-.sv-clubchips li[data-active="true"] > * { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .sv-concentration { border-top: 0; padding-top: 0; }

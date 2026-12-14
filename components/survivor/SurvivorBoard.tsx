@@ -1,10 +1,9 @@
 "use client";
 
 import type { Board, BoardTeam, RoundBoard } from "@/lib/survivor/board";
-import { chronicleOf } from "@/lib/survivor/chronicle";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 
-// I pezzi della Home: quanti sono ancora vivi e le scelte del turno, in poco spazio.
+// I pezzi del tabellone: quanti sono ancora in gioco e le scelte del turno, in poco spazio.
 
 export const STANDING = { ahead: "sta vincendo", level: "sta pareggiando", behind: "sta perdendo" } as const;
 const TEAM_STATE = { won: "ha vinto", lost: "eliminati", pending: "in attesa", postponed: "rinviata: passano" } as const;
@@ -19,14 +18,6 @@ export function Skull({ className }: { className?: string }) {
   );
 }
 
-export function Person({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" d="M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 20c0-3.300 2.900-5.500 6.500-5.500s6.500 2.200 6.500 5.500M16 4.300a3.500 3.500 0 0 1 0 6.400M18 14.800c2 .7 3.500 2.400 3.500 5.200" />
-    </svg>
-  );
-}
-
 export function Heart({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
@@ -35,15 +26,14 @@ export function Heart({ className }: { className?: string }) {
   );
 }
 
-/** Quanti percorsi sono ancora vivi e quanti caduti, con la barra che si svuota. I nomi stanno in «Giocatori». */
+/** Quanti percorsi sono ancora in gioco e quanti eliminati: barra verde su fondo scuro. I nomi stanno in «Giocatori». */
 export function SurvivorTotals({ board }: { board: Board }) {
   const total = board.alive + board.out;
   return (
     <section className="card sv-life">
       <div className="sv-life-numbers">
-        <p data-kind="players" aria-label="Account che partecipano"><Person className="sv-person" /><strong>{board.players}</strong> <small>account</small></p>
-        <p data-kind="alive"><Heart className="sv-heart-big" /><strong>{board.alive}</strong> <small>vivi</small></p>
-        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "morto" : "morti"}</small></p>
+        <p data-kind="alive"><strong>{board.alive}</strong> <small>in gioco</small></p>
+        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "eliminato" : "eliminati"}</small></p>
       </div>
       {total > 0 ? (
         <>
@@ -113,41 +103,19 @@ export function TurnPicks({ round, onOpen }: { round: RoundBoard; onOpen: () => 
   );
 }
 
-const CHRONICLE_LINES = 6;
-const TONE_WORD = { safe: "salvi", out: "fuori", risk: "a rischio" } as const;
-
-/** La cronaca del turno: in poche righe chi si è salvato, chi è caduto e chi è in bilico. */
-export function TurnChronicle({ round }: { round: RoundBoard }) {
-  const { lines, waiting } = chronicleOf(round);
-  const shown = lines.slice(0, CHRONICLE_LINES);
-  const rest = lines.length - shown.length;
-  if (round.teams.length === 0) return null;
-  return (
-    <section className="card stack sv-chronicle">
-      <h2>Cronaca del turno {round.turn}</h2>
-      {lines.length === 0 ? <p className="muted">Ancora nessuna partita iniziata: qui vedrai chi si salva e chi cade.</p> : (
-        <ul>
-          {shown.map((line) => (
-            <li key={line.id} data-tone={line.tone}>
-              {line.tone === "out" ? <Skull className="sv-skull" /> : <Heart className="sv-heart" />}
-              <SurvivorBadge teamName={line.name} size={22} />
-              <span><strong>{line.name} {line.what}</strong>{line.score ? <small>{line.score}</small> : null}</span>
-              <b aria-label={`${line.count}, ${TONE_WORD[line.tone]}`}>{line.count}</b>
-            </li>
-          ))}
-        </ul>
-      )}
-      {rest > 0 ? <p className="muted">E altre {rest} squadre: le trovi in «Giornate».</p> : null}
-      {lines.length > 0 && waiting > 0 ? <p className="muted">{waiting === 1 ? "1 percorso aspetta" : `${waiting} percorsi aspettano`} ancora la sua partita.</p> : null}
-    </section>
-  );
-}
+/** Il «club» di chi non ha scelto. */
+export const NO_PICK = "nessuna";
 
 /**
  * La concentrazione delle scelte: una pillola per squadra con quanti percorsi l'hanno scelta.
  * Cuore o teschio seguono la partita: si aggiornano con il tabellone (stesso segno dei «tuoi percorsi»).
  */
-export function ClubChips({ teams, onTeam, active }: { teams: BoardTeam[]; onTeam?: (clubId: string) => void; active?: string }) {
+export function ClubChips({ teams, noPick = 0, onTeam }: {
+  teams: BoardTeam[];
+  /** Percorsi senza scelta: hanno una pillola a parte. */
+  noPick?: number;
+  onTeam: (clubId: string) => void;
+}) {
   const sorted = [...teams].sort((a, b) => b.paths - a.paths || a.name.localeCompare(b.name, "it"));
   return (
     <ul className="sv-clubchips" aria-label="Squadre scelte e quanti percorsi">
@@ -161,11 +129,16 @@ export function ClubChips({ teams, onTeam, active }: { teams: BoardTeam[]; onTea
           </>
         );
         return (
-          <li key={team.id} data-mood={mood ?? "none"} data-active={active === team.id}>
-            {onTeam ? <button type="button" title={`${team.name}: ${teamNote(team)}`} onClick={() => onTeam(team.id)}>{inner}</button> : <span title={`${team.name}: ${teamNote(team)}`}>{inner}</span>}
+          <li key={team.id} data-mood={mood ?? "none"}>
+            <button type="button" title={`${team.name}: ${teamNote(team)}`} aria-label={`${team.name}, ${team.paths}: ${teamNote(team)}`} onClick={() => onTeam(team.id)}>{inner}</button>
           </li>
         );
       })}
+      {noPick > 0 ? (
+        <li data-mood="skull">
+          <button type="button" onClick={() => onTeam(NO_PICK)}><span>Senza scelta</span><b>{noPick}</b><Skull className="sv-skull" /></button>
+        </li>
+      ) : null}
     </ul>
   );
 }

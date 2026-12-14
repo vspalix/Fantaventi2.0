@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
-import { ClubChips, Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
+import { ClubChips, Heart, NO_PICK, RoundTitle, Skull, STANDING, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
@@ -12,11 +12,6 @@ import type { PlayerView } from "@/lib/survivor/views";
 // Le sezioni sotto la Home: Giornate, Statistiche e il campionato.
 
 const PAGE = 60;
-const STATES: { id: RowState; label: string }[] = [
-  { id: "passed", label: "Passati" },
-  { id: "out", label: "Fuori" },
-  { id: "waiting", label: "In attesa" },
-];
 const ENTRY_STATE = { passed: "passa", out: "fuori", waiting: "in attesa" } as const;
 
 export async function fetchBoard(tournamentId: string, turn: number | null) {
@@ -26,24 +21,20 @@ export async function fetchBoard(tournamentId: string, turn: number | null) {
   return data.board;
 }
 
-/** Chi ha scelto quale squadra, turno per turno. */
-export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
+/** Chi ha scelto quale squadra, turno per turno: prima le squadre, al tocco le persone. */
+export function SurvivorTurns({ tournamentId, latest, onBack }: {
   tournamentId: string;
   /** Il tabellone del turno più recente, tenuto aggiornato dalla Home. */
   latest: Board;
-  team: string;
-  onTeam: (clubId: string) => void;
+  onBack: () => void;
 }) {
   const [turn, setTurn] = useState<number | null>(null);
   const [older, setOlder] = useState<Board | null>(null);
-  const [state, setState] = useState<RowState | "all">("all");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE);
-  const [openTeam, setOpenTeam] = useState(team);
+  const [openTeam, setOpenTeam] = useState("");
   const current = latest.round?.turn ?? null;
   const wanted = turn ?? current;
-
-  useEffect(() => { setOpenTeam(team); }, [team]);
 
   useEffect(() => {
     if (wanted === null || wanted === current) return;
@@ -59,52 +50,74 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
   const board = wanted === current ? latest : older?.round?.turn === wanted ? older : null;
   const round = board?.round ?? null;
 
-  if (!latest.round) return <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>;
+  if (!latest.round) {
+    return (
+      <div className="stack">
+        <BackButton label="Indietro" onClick={onBack} />
+        <p className="muted">Le scelte degli altri si vedono dopo la chiusura.</p>
+      </div>
+    );
+  }
 
+  const show = (clubId: string) => {
+    setOpenTeam(clubId);
+    setLimit(PAGE);
+    window.scrollTo(0, 0);
+  };
   const searching = query.trim() !== "";
-  const shown = (round?.entries ?? []).filter((entry) =>
-    (state === "all" || entry.state === state)
-    && entry.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const chosen = round?.teams.find((team) => team.id === openTeam) ?? null;
+  const entries = round?.entries ?? [];
+  const shown = openTeam
+    ? entries.filter((entry) => (entry.clubId ?? NO_PICK) === openTeam)
+    : entries.filter((entry) => entry.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const list = (
+    <>
+      <Rows entries={shown.slice(0, limit)} teams={round?.teams ?? []} tournamentId={tournamentId} plain={Boolean(openTeam)} />
+      {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({shown.length - limit})</button> : null}
+    </>
+  );
 
   return (
     <section className="card stack sv-turn">
-      {latest.rounds.length > 1 ? (
+      {openTeam ? <BackButton label="Tutte le squadre" onClick={() => show("")} /> : <BackButton label="Indietro" onClick={onBack} />}
+      {!openTeam && latest.rounds.length > 1 ? (
         <div className="sv-strip" aria-label="Turni">
           {latest.rounds.map((item) => (
-            <button key={item.turn} type="button" className="chip" data-active={item.turn === wanted} onClick={() => { setTurn(item.turn); setLimit(PAGE); onTeam(""); }}>
+            <button key={item.turn} type="button" className="chip" data-active={item.turn === wanted} onClick={() => { setTurn(item.turn); setLimit(PAGE); }}>
               Turno {item.turn}
             </button>
           ))}
         </div>
       ) : null}
-      {!round ? <p className="muted">Leggo il turno…</p> : (
+      {!round ? <p className="muted">Leggo il turno…</p> : openTeam ? (
+        <>
+          <div className="sv-club-head">
+            {chosen ? <SurvivorBadge teamName={chosen.name} size={40} /> : <Skull className="sv-skull" />}
+            <div>
+              <h2>{chosen?.name ?? "Senza scelta"}</h2>
+              <p>{chosen ? teamNote(chosen) : "eliminati"} · {shown.length} {shown.length === 1 ? "percorso" : "percorsi"}</p>
+            </div>
+          </div>
+          {list}
+        </>
+      ) : (
         <>
           <RoundTitle round={round} />
           <TurnBar round={round} />
-          <div className="sv-strip sv-states">
-            <button type="button" className="chip" data-active={state === "all"} onClick={() => { setState("all"); setLimit(PAGE); }}>Tutti {round.entries.length}</button>
-            {STATES.filter((item) => item.id !== "waiting" || round.waiting > 0).map((item) => (
-              <button key={item.id} type="button" className="chip" data-active={state === item.id} onClick={() => { setState(item.id); setLimit(PAGE); }}>
-                {item.label} {round[item.id]}
-              </button>
-            ))}
-          </div>
-          <div className="sv-filters">
-            <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} placeholder="Cerca un nome" aria-label="Cerca un nome" />
-          </div>
-          {round.teams.length > 0 ? <ClubChips teams={round.teams} active={openTeam} onTeam={(id) => { setOpenTeam(openTeam === id ? "" : id); onTeam(openTeam === id ? "" : id); setLimit(PAGE); }} /> : null}
-          {shown.length === 0 ? <p className="muted">Nessuno con questi filtri.</p> : searching ? (
-            <>
-              <Rows entries={shown.slice(0, limit)} teams={round.teams} tournamentId={tournamentId} />
-              {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({shown.length - limit})</button> : null}
-            </>
-          ) : (
-            <TeamGroups entries={shown} teams={round.teams} tournamentId={tournamentId} open={openTeam} onOpen={(id) => { setOpenTeam(id); onTeam(id); }} />
-          )}
+          <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} placeholder="Cerca un nome" aria-label="Cerca un nome" />
+          {searching ? (
+            shown.length === 0 ? <p className="muted">Nessuno con questo nome.</p> : list
+          ) : round.teams.length > 0 || round.noPick > 0 ? (
+            <ClubChips teams={round.teams} noPick={round.noPick} onTeam={show} />
+          ) : <p className="muted">Nessuno ha scelto in questo turno.</p>}
         </>
       )}
     </section>
   );
+}
+
+function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" className="sv-back" onClick={onClick}><span aria-hidden="true">‹</span> {label}</button>;
 }
 
 /** Un percorso: le scelte fatte turno dopo turno, lette al momento del tocco. */
@@ -144,7 +157,13 @@ export function PathSteps({ tournamentId, pathId }: { tournamentId: string; path
   );
 }
 
-function Rows({ entries, teams, tournamentId }: { entries: BoardEntry[]; teams: BoardTeam[]; tournamentId: string }) {
+function Rows({ entries, teams, tournamentId, plain = false }: {
+  entries: BoardEntry[];
+  teams: BoardTeam[];
+  tournamentId: string;
+  /** Dentro una squadra bastano i nomi: squadra e risultato sono scritti sopra. */
+  plain?: boolean;
+}) {
   const clubs = new Map(teams.map((team) => [team.id, team]));
   const [openPath, setOpenPath] = useState("");
   return (
@@ -159,69 +178,15 @@ function Rows({ entries, teams, tournamentId }: { entries: BoardEntry[]; teams: 
                 <strong>{entry.name}{entry.mine ? " (tu)" : ""}</strong>
                 {entry.label === "Percorso 1" ? null : <small>{entry.label.replace("Percorso ", "P")}</small>}
               </span>
-              <span className="sv-what">
+              {plain ? null : <span className="sv-what">
                 {club ? <><SurvivorBadge teamName={club.name} size={18} /><b>{club.short}</b></> : <b>nessuna</b>}
                 <small>{entry.state === "out" ? <Skull className="sv-skull" /> : entry.state === "passed" || entry.standing === "ahead" ? <Heart className="sv-heart" /> : null}{entry.standing ? STANDING[entry.standing] : ENTRY_STATE[entry.state]}</small>
-              </span>
+              </span>}
             </button>
             {open ? <div className="sv-pathbox"><PathSteps tournamentId={tournamentId} pathId={entry.id} /></div> : null}
           </li>
         );
       })}
-    </ul>
-  );
-}
-
-/** Le scelte raggruppate per squadra: quanti l'hanno scelta e come sta andando; al tocco si aprono i nomi. */
-function TeamGroups({ entries, teams, tournamentId, open, onOpen }: {
-  entries: BoardEntry[];
-  teams: BoardTeam[];
-  tournamentId: string;
-  open: string;
-  onOpen: (clubId: string) => void;
-}) {
-  const [limit, setLimit] = useState(PAGE);
-  const counts = new Map<string, BoardEntry[]>();
-  for (const entry of entries) counts.set(entry.clubId ?? "", [...(counts.get(entry.clubId ?? "") ?? []), entry]);
-  const groups = teams.filter((team) => counts.has(team.id)).sort((left, right) => counts.get(right.id)!.length - counts.get(left.id)!.length || left.name.localeCompare(right.name, "it"));
-  const most = Math.max(1, ...groups.map((team) => counts.get(team.id)!.length));
-  const none = counts.get("") ?? [];
-  return (
-    <ul className="sv-teams sv-grouped" aria-label="Squadre scelte e quante persone">
-      {groups.map((team) => {
-        const list = counts.get(team.id)!;
-        const mood = teamMood(team);
-        return (
-          <li key={team.id}>
-            <button type="button" data-outcome={team.outcome} data-standing={team.playing?.standing} aria-expanded={open === team.id} onClick={() => { setLimit(PAGE); onOpen(open === team.id ? "" : team.id); }}>
-              <i style={{ width: `${(list.length / most) * 100}%` }} aria-hidden="true" />
-              <SurvivorBadge teamName={team.name} size={22} />
-              <span>
-                <strong>{team.name}</strong>
-                <small>{mood === "skull" ? <Skull className="sv-skull" /> : mood === "heart" ? <Heart className="sv-heart" /> : null}{teamNote(team)}</small>
-              </span>
-              <b>{list.length}<small>{list.length === 1 ? "percorso" : "percorsi"}</small></b>
-            </button>
-            {open === team.id ? (
-              <div className="sv-group">
-                <Rows entries={list.slice(0, limit)} teams={teams} tournamentId={tournamentId} />
-                {list.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + PAGE)}>Mostra altri ({list.length - limit})</button> : null}
-              </div>
-            ) : null}
-          </li>
-        );
-      })}
-      {none.length > 0 ? (
-        <li>
-          <button type="button" data-outcome="lost" aria-expanded={open === "nessuna"} onClick={() => { setLimit(PAGE); onOpen(open === "nessuna" ? "" : "nessuna"); }}>
-            <i style={{ width: `${(none.length / most) * 100}%` }} aria-hidden="true" />
-            <Skull className="sv-skull" />
-            <span><strong>Non hanno scelto</strong><small>eliminati</small></span>
-            <b>{none.length}<small>{none.length === 1 ? "percorso" : "percorsi"}</small></b>
-          </button>
-          {open === "nessuna" ? <div className="sv-group"><Rows entries={none.slice(0, limit)} teams={teams} tournamentId={tournamentId} /></div> : null}
-        </li>
-      ) : null}
     </ul>
   );
 }

@@ -7,7 +7,6 @@ import { requestErrorText } from "../lib/request-error";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews, pathHistory } from "../lib/survivor/board";
 import { playersOf } from "../lib/survivor/players";
-import { chronicleOf } from "../lib/survivor/chronicle";
 import { autoClub, missingPicks, settlement, withAutoPicks, type Snapshot, type Turn } from "../lib/survivor/engine";
 import { parseSkyScores, skyTurns, withSkyScores } from "../lib/survivor/sky";
 import { finishedScores, readScores } from "../lib/server/provisional-votes";
@@ -301,8 +300,6 @@ export function runSurvivorChecks() {
     out: [{ id: "a", playerId: "x", name: "bobo", label: "", mine: false, turn: 1, matchday: 14, club: "", match: null }],
   });
   same("Giocatori: due percorsi della stessa persona in una riga, in ordine", two.map((item) => [item.alive, item.paths.map((path) => `${path.label} ${path.alive}`)]), [[1, ["Percorso 1 false", "Percorso 2 true"]]]);
-  const story = chronicleOf(board.round!);
-  same("Cronaca: chi è caduto e chi è in bilico, con chi deve ancora giocare a parte", [story.lines.map((line) => `${line.id} ${line.what} · ${line.count}`), story.waiting], [["inter ha perso · 1 fuori", "lazio sta pareggiando · 1 in bilico", "roma sta vincendo · 1 in bilico", "milan ha vinto · 1 salvo"].sort((x, y) => x.localeCompare(y)), 0]);
   const walk = pathHistory(live, "p-bruno", 200);
   same("Cammino: solo i turni chiusi, la scelta aperta resta segreta", walk?.steps.map((step) => `${step.turn} ${step.clubId} ${step.state}`), ["1 roma waiting"]);
   same("Cammino: nome e percorso", [walk?.name, walk?.label, walk?.state], ["bruno", "Percorso 1", "alive"]);

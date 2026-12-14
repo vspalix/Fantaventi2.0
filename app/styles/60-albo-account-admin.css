@@ -175,3 +175,20 @@
 .adm-chips.adm-wrap { display: flex; flex-wrap: wrap; }
 .adm-chips.adm-wrap button { flex: 1 1 auto; min-height: 38px; padding: 0 12px; }
 
+
+/* Ambassador: riquadro in Dashboard e pannello. */
+.db .sa-card.amb-shortcut { display: flex; align-items: center; gap: 10px; min-height: 52px; color: inherit; text-decoration: none; }
+.db .sa-card.amb-shortcut .sa-muted { margin-left: auto; }
+.db .sa-card.amb-shortcut[data-pending="true"] { border-color: #d8b66a; }
+.db .sa-card.amb-shortcut[data-pending="true"] strong { color: #d8b66a; font-weight: 500; }
+.amb-games, .amb-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.amb-games .sa-btn { min-height: 44px; padding: 0 8px; font-size: 14px; }
+.amb-card { display: grid; gap: 8px; }
+.amb-row { display: flex; align-items: center; gap: 8px; }
+.amb-name { display: grid; align-content: center; gap: 2px; min-width: 0; text-align: left; }
+button.amb-name, button.amb-count { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.amb-name strong { font-weight: 500; overflow-wrap: anywhere; }
+.amb-name small { color: #ada594; font-size: 12px; }
+.amb-flag { min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid #ada594; background: transparent; color: #ada594; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.amb-flag[data-paid="true"] { border-color: #7fd8c4; background: #7fd8c4; color: #06251f; }
+button.amb-count { margin-left: auto; min-width: 52px; text-align: right; font-size: 17px; white-space: nowrap; }

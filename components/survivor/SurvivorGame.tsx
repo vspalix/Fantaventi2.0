@@ -11,6 +11,7 @@ import { SurvivorPlayers } from "@/components/survivor/SurvivorPlayers";
 import { SurvivorStats } from "@/components/survivor/SurvivorStats";
 import { PayCard } from "@/components/survivor/PayCard";
 import { PronosticoCard } from "@/components/survivor/PronosticoCard";
+import { AmbassadorOffer, AmbassadorPanel } from "@/components/survivor/Ambassador";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 import { requestErrorText } from "@/lib/request-error";
@@ -22,6 +23,7 @@ import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 import { LAST_REBUY_TURN } from "@/lib/survivor/rules";
 import { untilText } from "@/lib/survivor/when";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
+import type { AmbassadorView } from "@/lib/survivor/ambassador";
 
 export type Screen = {
   /** Il campionato del gioco a schermo; assente = Serie A. */
@@ -30,6 +32,8 @@ export type Screen = {
   pay?: PayInfo | null;
   tournaments: { id: string; name: string; isTest: boolean; finished: boolean }[];
   view: PlayerView | null;
+  /** Null o assente: niente Ambassador da mostrare. */
+  ambassador?: AmbassadorView | null;
 };
 
 const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
@@ -163,6 +167,9 @@ export function SurvivorGame({ initial, pronostico }: { initial: Screen; pronost
   }
 
   const latest = fresh?.id === tournament.id ? fresh.board : view.board;
+  const ambassador = screen.ambassador ?? null;
+  // Chi è Ambassador, o aspetta risposta, non vede la scheda dei percorsi in regalo.
+  const asAmbassador = ambassador?.status === "pending" || ambassador?.status === "approved";
   // Come stanno andando i propri percorsi nel turno in corso, prima del verdetto.
   const inCourse = [latest.round, view.board.round].find((round) => round?.live && round.turn === turn?.number) ?? null;
   const chosen = path ? pending[path.id] ?? path.pick?.id ?? null : null;
@@ -456,7 +463,9 @@ export function SurvivorGame({ initial, pronostico }: { initial: Screen; pronost
 
       {picking ? guessCard : null}
 
-      {view.inviteCode || view.invites.confirmed + view.invites.waiting > 0 ? (
+      {asAmbassador ? <AmbassadorPanel ambassador={ambassador} onShare={view.inviteCode ? () => void share() : null} /> : null}
+
+      {!asAmbassador && (view.inviteCode || view.invites.confirmed + view.invites.waiting > 0) ? (
         <section className="card stack">
           <h2>Invita i tuoi amici</h2>
           {view.invites.confirmed + view.invites.waiting > 0 ? (
@@ -477,6 +486,19 @@ export function SurvivorGame({ initial, pronostico }: { initial: Screen; pronost
             </>
           ) : null}
         </section>
+      ) : null}
+
+      {ambassador?.canApply ? (
+        <AmbassadorOffer
+          key={tournament.id}
+          ambassador={ambassador}
+          busy={busy === "ambassador"}
+          onSend={async (request) => {
+            const data = await send({ action: "ambassador", ...request }, "ambassador");
+            if (data) pushToast("ok", "Richiesta inviata");
+            return data !== null;
+          }}
+        />
       ) : null}
 
       {latest.round ? <TurnPicks round={latest.round} onOpen={() => open("turni")} /> : null}

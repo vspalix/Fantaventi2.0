@@ -5,6 +5,7 @@ import { assertServiceEnv } from "@/lib/server/catalog";
 import { assertWritesOpen } from "@/lib/server/maintenance";
 import { requireSessionUser } from "@/lib/server/session";
 import { addSecondPath, claimPayment, claimRebuy, enterTournament, playerBoard, playerPathHistory, playerScreen, savePick } from "@/lib/server/survivor/service";
+import { requestAmbassador } from "@/lib/server/survivor/ambassador";
 import { WRITE_COOKIE, writeMark } from "@/lib/survivor/write-mark";
 
 export async function GET(request: Request) {
@@ -32,13 +33,14 @@ export async function POST(request: Request) {
     assertServiceEnv();
     const user = await requireSessionUser();
     await assertWritesOpen();
-    const body = await request.json() as { action?: string; tournamentId?: string; pathId?: string; clubId?: string; code?: string };
+    const body = await request.json() as { action?: string; tournamentId?: string; pathId?: string; clubId?: string; code?: string; firstName?: string; lastName?: string; phone?: string };
     const tournamentId = body.tournamentId ?? "";
     if (body.action === "enter") await enterTournament(user.id, tournamentId, Date.now(), typeof body.code === "string" ? body.code : null);
     else if (body.action === "addPath") await addSecondPath(user.id, tournamentId);
     else if (body.action === "paid") await claimPayment(user.id, tournamentId, body.pathId ?? "");
     else if (body.action === "rebuy") await claimRebuy(user.id, tournamentId, body.pathId ?? "");
     else if (body.action === "pick") await savePick(user.id, tournamentId, body.pathId ?? "", body.clubId ?? "");
+    else if (body.action === "ambassador") await requestAmbassador(user.id, tournamentId, body);
     else return NextResponse.json({ error: "Azione non prevista." }, { status: 400 });
     const saved = Date.now();
     const response = NextResponse.json(await playerScreen(user.id, tournamentId, saved, "serie-a", saved - 1));

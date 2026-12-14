@@ -5,9 +5,9 @@ export function codeKey(raw: string | null | undefined) {
   return (raw ?? "").normalize("NFD").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-/** I vecchi codici (dei link) non hanno il trattino: vanno sostituiti. */
+/** I codici provvisori (dieci cifre esadecimali a caso) vanno sostituiti. */
 export function isReadableCode(code: string) {
-  return code.includes("-");
+  return !/^[0-9A-F]{10}$/i.test(code);
 }
 
 /** Il primo progressivo libero. Senza nome e cognome vale lo username. */

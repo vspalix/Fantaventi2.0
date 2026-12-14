@@ -38,6 +38,7 @@ function tables(): Tables {
     survivor_rebuys: [],
     survivor_picks: [],
     survivor_events: [],
+    survivor_ambassadors: [],
     vote_imports: [],
   };
 }
@@ -379,6 +380,58 @@ async function main() {
     { playerId: "p3", userId: "u3", inviterPlayerId: "p2" },
   ];
   check("«Grazie a chi»: mai sé stesso né chi è stato invitato da altri", candidatesFor(people, "p1").map((item) => item.userId), ["u2"]);
+
+  // Ambassador: niente percorsi in regalo, si contano le persone e l'admin segna «Pagato».
+  const ambassadors = await import("../lib/server/survivor/ambassador");
+  const amb = await service.createTournament("admin", { name: "Ambassador", isTest: false, seasonId: SEASON, startMatchday: 20 }, NOW + 1000);
+  await service.openTournament("admin", amb, NOW);
+  await service.enterTournament("anna", amb, NOW);
+  const screenOf = async (user: string) => (await service.playerScreen(user, amb, NOW)).ambassador;
+  const ambPaths = async (user: string) => {
+    const data = await loadSnapshot(amb);
+    const id = data.players.find((player) => player.userId === user)?.id;
+    return data.paths.filter((path) => path.playerId === id);
+  };
+  const who = { firstName: "Anna", lastName: "Rossi", phone: "333 000 0001", code: "annabar" };
+  check("Chi è iscritto può chiedere di diventare Ambassador", (await screenOf("anna"))?.canApply, true);
+  await refused("Senza cellulare la richiesta non parte", () => ambassadors.requestAmbassador("anna", amb, { ...who, phone: "" }, NOW));
+  await refused("Un codice troppo corto non va", () => ambassadors.requestAmbassador("anna", amb, { ...who, code: "ab" }, NOW));
+  await ambassadors.requestAmbassador("anna", amb, who, NOW);
+  check("Nome e cellulare finiscono nel profilo", fake.tables.profiles.filter((row) => row.id === "anna").map((row) => [row.first_name, row.last_name, row.phone]), [["Anna", "Rossi", "3330000001"]]);
+  await refused("Una seconda richiesta è rifiutata", () => ambassadors.requestAmbassador("anna", amb, who, NOW));
+  check("Il riquadro conta le richieste da approvare", await ambassadors.ambassadorCounts(), { pending: 1, approved: 0 });
+  await service.enterTournament("bruno", amb, NOW);
+  await refused("Un codice già richiesto è preso", () => ambassadors.requestAmbassador("bruno", amb, { ...who, code: "ANNA-BAR" }, NOW));
+
+  const requestId = (await ambassadors.ambassadorAdminList(NOW)).pending[0].id;
+  await ambassadors.decideAmbassador("admin", requestId, true, NOW);
+  check("Approvato: il codice è quello scelto, e resta", [(await service.playerScreen("anna", amb, NOW)).view?.inviteCode, (await service.playerScreen("anna", amb, NOW)).view?.inviteCode], ["ANNABAR", "ANNABAR"]);
+  await service.enterTournament("carla", amb, NOW, "annabar");
+  await service.enterTournament("dario", amb, NOW, "annabar");
+  await service.claimPayment("carla", amb, (await ambPaths("carla"))[0].id, NOW);
+  check("Un Ambassador non riceve percorsi in regalo", (await ambPaths("anna")).map((path) => path.slot), [1]);
+  await service.setPaid("admin", amb, (await ambPaths("carla"))[0].id, true, NOW);
+  check("L'Ambassador vede chi ha portato e chi è confermato", (await screenOf("anna"))?.people, [{ name: "carla", paid: true }, { name: "Giocatore", paid: false }]);
+  await ambassadors.setAmbassadorPaid("admin", requestId, true, NOW);
+  const listed = (await ambassadors.ambassadorAdminList(NOW)).approved[0];
+  check("Il pannello mostra nome vero, persone e «Pagato»", [listed.name, listed.people.length, listed.paid], ["Anna Rossi", 2, true]);
+
+  // Richiesta rifiutata: i regali maturati nell'attesa tornano.
+  await ambassadors.requestAmbassador("bruno", amb, { ...who, code: "BRUNO1X" }, NOW);
+  const brunoInvite = (await service.playerScreen("bruno", amb, NOW)).view?.inviteCode ?? "";
+  await service.enterTournament("elena", amb, NOW, brunoInvite);
+  await service.claimPayment("elena", amb, (await ambPaths("elena"))[0].id, NOW);
+  check("In attesa di risposta il regalo non parte", (await ambPaths("bruno")).length, 1);
+  await ambassadors.decideAmbassador("admin", (await ambassadors.ambassadorAdminList(NOW)).pending[0].id, false, NOW);
+  check("Rifiutato: il percorso in regalo arriva", (await ambPaths("bruno")).map((path) => path.slot).sort(), [1, 4]);
+  check("Con un regalo già preso non si può più chiedere", (await screenOf("bruno")), null);
+
+  // Tabella non ancora creata: il gioco funziona e la funzione resta spenta.
+  const kept = fake.tables.survivor_ambassadors;
+  delete fake.tables.survivor_ambassadors;
+  const without = await service.playerScreen("anna", amb, NOW);
+  check("Senza la tabella Ambassador si gioca lo stesso", [Boolean(without.view), without.ambassador, await ambassadors.ambassadorCounts()], [true, null, null]);
+  fake.tables.survivor_ambassadors = kept;
 
   // Sito pubblicato ma file del database non ancora eseguito.
   delete fake.tables.survivor_tournaments;

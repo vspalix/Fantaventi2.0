@@ -455,7 +455,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
 
       {asAmbassador ? <AmbassadorPanel ambassador={ambassador} onShare={view.inviteCode ? () => void share() : null} /> : null}
 
-      {!asAmbassador && (view.inviteCode || view.invites.confirmed + view.invites.waiting > 0) ? (
+      {!asAmbassador && view.entered && (view.inviteCode || view.invites.confirmed + view.invites.waiting > 0) ? (
         <section className="card stack">
           <h2>Invita i tuoi amici</h2>
           {view.invites.confirmed + view.invites.waiting > 0 ? (

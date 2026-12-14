@@ -9,6 +9,7 @@ import { readBrand } from "@/lib/server/brand";
 import { INVITE_COOKIE, joinHref, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
 import { getSessionUser } from "@/lib/server/session";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+import { safeVenuePath } from "@/lib/survivor/venue";
 
 type Query = Promise<{ next?: string; nuovo?: string }>;
 
@@ -29,7 +30,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
   const query = await searchParams;
   const next = safeJoinPath(query.next);
   const cookieCode = normalizeInviteCode((await cookies()).get(INVITE_COOKIE)?.value);
-  if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? (cookieCode ? joinHref(cookieCode) : "/"));
+  if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? safeVenuePath(query.next) ?? (cookieCode ? joinHref(cookieCode) : "/"));
   const [brand, invite] = await Promise.all([readBrand(), loadInvitePreview(inviteCodeOf(next))]);
   return (
     <section className="stack" style={{ maxWidth: 480 }}>

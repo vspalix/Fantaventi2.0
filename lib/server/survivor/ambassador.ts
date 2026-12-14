@@ -13,6 +13,7 @@ import { codeKey } from "@/lib/survivor/invite";
 import { broughtBy } from "@/lib/survivor/referrals";
 import { beforeStart, isReferralSlot } from "@/lib/survivor/rules";
 import { fail, listTournamentRows, loadSnapshot, missingTables, must } from "./store";
+import { venueHasCode } from "./venues";
 
 type Row = { id: string; tournament_id: string; player_id: string; code: string; status: AmbassadorStatus; requested_at: string; paid_at: string | null };
 type Profile = { id: string; first_name?: string | null; last_name?: string | null; phone?: string | null; display_name: string | null };
@@ -73,11 +74,13 @@ export async function ambassadorScreen(snapshot: Snapshot, userId: string, now: 
 /** Il codice non deve essere di nessun altro, né usato né richiesto. */
 async function assertCodeFree(code: string, playerId: string) {
   const db = createAdminSupabase();
-  const [players, asked] = await Promise.all([
+  const [players, asked, ofVenue] = await Promise.all([
     readAllRows<{ id: string; invite_code: string }>((from, to) => db.from("survivor_players").select("id, invite_code").order("id").range(from, to)),
     db.from("survivor_ambassadors").select("player_id").eq("code", code).neq("status", "rejected"),
+    venueHasCode(code),
   ]);
-  const taken = must(players).some((player) => player.id !== playerId && codeKey(player.invite_code) === code)
+  const taken = ofVenue
+    || must(players).some((player) => player.id !== playerId && codeKey(player.invite_code) === code)
     || (must(asked) as { player_id: string }[]).some((row) => row.player_id !== playerId);
   if (taken) throw fail("Questo codice è già preso: scegline un altro.");
 }

@@ -8,6 +8,9 @@ import { publicError } from "@/lib/server/api-error";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { getSessionUser } from "@/lib/server/session";
 import { playerScreen } from "@/lib/server/survivor/service";
+import { venueByCode } from "@/lib/server/survivor/venues";
+import { reportError } from "@/lib/server/error-report";
+import { VENUE_COOKIE } from "@/lib/survivor/venue";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
@@ -31,14 +34,20 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     );
   }
   try {
-    const [screen, admin] = await Promise.all([
-      playerScreen(user.id, wanted, Date.now(), competition, writeMark((await cookies()).get(WRITE_COOKIE)?.value)),
+    const jar = await cookies();
+    const [screen, admin, venue] = await Promise.all([
+      playerScreen(user.id, wanted, Date.now(), competition, writeMark(jar.get(WRITE_COOKIE)?.value)),
       // Se il ruolo non si legge, il gioco si apre lo stesso senza il tasto.
       isSuperAdmin(user.id).catch(() => false),
+      // Il codice del QR è un di più: se non si legge, si scrive a mano.
+      venueByCode(jar.get(VENUE_COOKIE)?.value).catch(async (error: unknown) => {
+        await reportError("Codice del QR", error);
+        return null;
+      }),
     ]);
     return (
       <div className="stack">
-        <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} />
+        <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} venue={venue} />
         {admin ? <ViewSwitch to="host" href={game.adminPath} /> : null}
       </div>
     );

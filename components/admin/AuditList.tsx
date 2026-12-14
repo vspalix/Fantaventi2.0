@@ -10,7 +10,10 @@ const TIME = new Intl.DateTimeFormat("it-IT", { hour: "2-digit", minute: "2-digi
 
 export function AuditList({ rows }: { rows: AuditRow[] }) {
   const [area, setArea] = useState<AuditArea | "all">("all");
-  const found = area === "all" ? rows : rows.filter((row) => auditArea(row.action) === area);
+  const [search, setSearch] = useState("");
+  const wanted = search.trim().toLocaleLowerCase("it-IT");
+  const found = rows.filter((row) => (area === "all" || auditArea(row.action) === area)
+    && (!wanted || [auditText(row.action, row.detail), row.targetName, row.adminName].join(" ").toLocaleLowerCase("it-IT").includes(wanted)));
   const list = useShown(found, 30);
   const days: { day: string; rows: AuditRow[] }[] = [];
   for (const row of list.shown) {
@@ -23,13 +26,16 @@ export function AuditList({ rows }: { rows: AuditRow[] }) {
 
   return (
     <div className="db gd adm">
+      {rows.length > 8 ? (
+        <input type="search" aria-label="Cerca nel registro" placeholder="Nome, lega o azione" value={search} onChange={(event) => setSearch(event.target.value)} />
+      ) : null}
       {present.length > 1 ? (
         <div className="adm-chips" role="group" aria-label="Che cosa">
           <button type="button" aria-pressed={area === "all"} onClick={() => setArea("all")}>Tutto</button>
           {present.map((item) => <button key={item.id} type="button" aria-pressed={area === item.id} onClick={() => setArea(item.id)}>{item.label}</button>)}
         </div>
       ) : null}
-      {found.length === 0 ? <p className="sa-muted gd-empty">Nessuna azione registrata.</p> : days.map((group) => (
+      {found.length === 0 ? <p className="sa-muted gd-empty">{wanted ? "Nessuna azione trovata." : "Nessuna azione registrata."}</p> : days.map((group) => (
         <section className="sa-card db-panel" key={group.day} aria-label={group.day}>
           <header><h2 className="sa-cap">{group.day}</h2></header>
           <ul className="gd-list">
@@ -38,7 +44,7 @@ export function AuditList({ rows }: { rows: AuditRow[] }) {
                 <span className="adm-time">{TIME.format(new Date(row.createdAt))}</span>
                 <span className="gd-teams">
                   <strong>{auditText(row.action, row.detail)}</strong>
-                  <small>{[row.targetName, row.adminName].filter(Boolean).join(" · ")}</small>
+                  <small>{[row.targetName, row.adminName ? `da ${row.adminName}` : null].filter(Boolean).join(" · ")}</small>
                 </span>
               </li>
             ))}

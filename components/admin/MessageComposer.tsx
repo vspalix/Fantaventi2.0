@@ -172,6 +172,10 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       <p className="db-note" aria-live="polite">
         {audience ? reachText(channels, audience) || "Nessun canale scelto" : scope === "pick" ? "" : "Conto i destinatari…"}
       </p>
+      {CHANNELS.some((channel) => disabled(channel.id)) ? (
+        // Il suggerimento al passaggio del mouse non si vede sul telefono: lo si scrive.
+        <p className="db-note">{CHANNELS.filter((channel) => disabled(channel.id)).map((channel) => channel.label).join(" e ")}: non ancora attivo sul sito.</p>
+      ) : null}
 
       {channels.push ? (
         <label className="gd-select">

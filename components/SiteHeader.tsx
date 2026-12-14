@@ -152,7 +152,9 @@ export function SiteHeader({
   }
 
   /** Con poche leghe le loro Dashboard si preparano tutte; con tante, solo quella al centro del rullo. */
-  const toPrepare = email && squads.length > 1 && squads.length <= LIST_UP_TO ? squads.map((squad) => squad.id).join(",") : "";
+  // Nell'area admin le Dashboard dei giocatori non servono: sarebbero solo letture in più a ogni pagina.
+  const inAdmin = pathname.startsWith("/admin");
+  const toPrepare = email && !inAdmin && squads.length > 1 && squads.length <= LIST_UP_TO ? squads.map((squad) => squad.id).join(",") : "";
   const listOpen = open === "leagues";
   const shownId = onDashboardId(pathname, current?.id);
   useEffect(() => {

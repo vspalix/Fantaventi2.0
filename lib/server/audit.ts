@@ -1,3 +1,5 @@
+import { SURVIVOR_ADMIN_KINDS } from "@/lib/admin-audit-labels";
+import { COMPETITIONS, competitionOf } from "@/lib/survivor/competition";
 import { reportError } from "@/lib/server/error-report";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
@@ -45,17 +47,20 @@ export type AuditRow = {
 
 export async function listAdminAudit(limit = 200): Promise<{ rows: AuditRow[]; ready: boolean }> {
   const admin = createAdminSupabase();
-  const listed = await admin
-    .from("admin_audit_logs")
-    .select("id, admin_id, action, target_type, target_id, detail, created_at")
-    .order("created_at", { ascending: false })
-    .limit(limit);
+  const [listed, survivor] = await Promise.all([
+    admin
+      .from("admin_audit_logs")
+      .select("id, admin_id, action, target_type, target_id, detail, created_at")
+      .order("created_at", { ascending: false })
+      .limit(limit),
+    listSurvivorAudit(limit),
+  ]);
   if (listed.error) {
     if (missingTable(listed.error.message)) return { rows: [], ready: false };
     throw new Error(listed.error.message);
   }
 
-  const ids = [...new Set((listed.data ?? []).map((row) => row.admin_id as string))];
+  const ids = [...new Set([...(listed.data ?? []).map((row) => row.admin_id as string), ...survivor.map((row) => row.adminId)])];
   const names = new Map<string, string>();
   if (ids.length > 0) {
     const profiles = await admin.from("profiles").select("id, display_name, email").in("id", ids);
@@ -95,9 +100,7 @@ export async function listAdminAudit(limit = 200): Promise<{ rows: AuditRow[]; r
     }
   }
 
-  return {
-    ready: true,
-    rows: (listed.data ?? []).map((row, position) => ({
+  const own: AuditRow[] = (listed.data ?? []).map((row, position) => ({
       id: row.id as string,
       adminId: row.admin_id as string,
       adminName: names.get(row.admin_id as string) ?? (row.admin_id as string),
@@ -109,6 +112,82 @@ export async function listAdminAudit(limit = 200): Promise<{ rows: AuditRow[]; r
       targetName: row.target_type === "league"
         ? leagueNames.get(row.target_id as string) ?? null
         : row.target_type === "user" ? userNames.get(row.target_id as string) ?? null : null,
-    })),
-  };
+  }));
+  for (const row of survivor) row.adminName = names.get(row.adminId) ?? row.adminId;
+  const rows = [...own, ...survivor].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  return { ready: true, rows };
+}
+
+type SurvivorEvent = { id: number; tournament_id: string; path_id: string | null; actor_id: string; kind: string; detail: Record<string, unknown> | null; created_at: string };
+
+/**
+ * Le azioni degli admin in Survivor e Last Man Standing (pagato, escluso, rientro...):
+ * il gioco le salva nella sua tabella, qui diventano righe del registro. Senza i tornei di prova.
+ * Se la lettura non riesce il registro si vede lo stesso, e il guasto si segnala.
+ */
+async function listSurvivorAudit(limit: number): Promise<AuditRow[]> {
+  try {
+    const db = createAdminSupabase();
+    const events = await db
+      .from("survivor_events")
+      .select("id, tournament_id, path_id, actor_id, kind, detail, created_at")
+      .not("actor_id", "is", null)
+      .in("kind", SURVIVOR_ADMIN_KINDS)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (events.error) throw new Error(events.error.message);
+    const rows = (events.data ?? []) as SurvivorEvent[];
+    if (rows.length === 0) return [];
+
+    const tournamentIds = [...new Set(rows.map((row) => row.tournament_id))];
+    const pathIds = [...new Set(rows.map((row) => row.path_id).filter((id): id is string => Boolean(id)))];
+    const [tournaments, paths] = await Promise.all([
+      db.from("survivor_tournaments").select("id, name, is_test, competition").in("id", tournamentIds),
+      pathIds.length > 0 ? db.from("survivor_paths").select("id, slot, player_id").in("id", pathIds) : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (tournaments.error) throw new Error(tournaments.error.message);
+    if (paths.error) throw new Error(paths.error.message);
+
+    const playerIds = [...new Set((paths.data ?? []).map((path) => path.player_id as string))];
+    const players = playerIds.length > 0
+      ? await db.from("survivor_players").select("id, user_id, nickname").in("id", playerIds)
+      : { data: [], error: null };
+    if (players.error) throw new Error(players.error.message);
+    const userIds = [...new Set((players.data ?? []).map((player) => player.user_id as string | null).filter((id): id is string => Boolean(id)))];
+    const profiles = userIds.length > 0
+      ? await db.from("profiles").select("id, display_name").in("id", userIds)
+      : { data: [], error: null };
+    if (profiles.error) throw new Error(profiles.error.message);
+
+    const tournamentOf = new Map((tournaments.data ?? []).map((row) => [row.id as string, row]));
+    const profileName = new Map((profiles.data ?? []).map((row) => [row.id as string, String(row.display_name ?? "")]));
+    const playerName = new Map((players.data ?? []).map((row) => [
+      row.id as string,
+      (row.user_id ? profileName.get(row.user_id as string) : null) || String(row.nickname ?? "") || "Giocatore",
+    ]));
+    const pathOf = new Map((paths.data ?? []).map((row) => [row.id as string, { slot: Number(row.slot), name: playerName.get(row.player_id as string) ?? "Giocatore" }]));
+
+    return rows.flatMap((row) => {
+      const tournament = tournamentOf.get(row.tournament_id);
+      if (!tournament || tournament.is_test) return [];
+      const game = COMPETITIONS[competitionOf(tournament.competition)].name;
+      const path = row.path_id ? pathOf.get(row.path_id) : null;
+      const name = String(tournament.name);
+      const where = path ? `${path.name} (percorso ${path.slot}) · ${game}` : name === game ? game : `${game} · ${name}`;
+      return [{
+        id: `survivor-${row.id}`,
+        adminId: row.actor_id,
+        adminName: row.actor_id,
+        action: `survivor.${row.kind}`,
+        targetType: "survivor",
+        targetId: row.path_id ?? row.tournament_id,
+        createdAt: row.created_at,
+        detail: row.detail ?? {},
+        targetName: where,
+      }];
+    });
+  } catch (error) {
+    void reportError("Registro: azioni di Survivor e Last Man Standing", error);
+    return [];
+  }
 }

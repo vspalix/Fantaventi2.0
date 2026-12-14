@@ -6,6 +6,7 @@ import type { CalendarRivals } from "@/lib/calendar-rivals";
 import { assertSeasonAccess } from "@/lib/server/season-access";
 import { getCurrentSeason, loadCatalog } from "@/lib/server/catalog";
 import { reportError } from "@/lib/server/error-report";
+import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
 import { listLeaguesForUser } from "@/lib/server/leagues";
 import { processGameweekLifecycle } from "@/lib/server/gameweek-lifecycle";
 import { schemaHint } from "@/lib/server/live-score";
@@ -248,7 +249,14 @@ export async function listGameweekMatches(userId: string, gameweekId: string) {
       }
     }
   }
-  const withHold = await admin.from("real_matches").select("id, postponed, hold_status").eq("gameweek_id", gameweekId);
+  // I gol provvisori (letti con i voti in diretta) finché la partita non ha il risultato ufficiale:
+  // gli stessi che vedono i giocatori di Survivor.
+  const [withHold, readings] = await Promise.all([
+    admin.from("real_matches").select("id, postponed, hold_status").eq("gameweek_id", gameweekId),
+    admin.from("vote_imports").select("source_note").eq("gameweek_id", gameweekId).eq("source", PROVISIONAL_SOURCE),
+  ]);
+  if (readings.error) void reportError("Admin: gol provvisori della giornata", new Error(readings.error.message));
+  const liveGoals = new Map((readings.data ?? []).flatMap((row) => Object.entries(readScores(row.source_note as string | null))));
   const flags = withHold.error && /hold_status|schema cache|could not find/i.test(withHold.error.message)
     ? await admin.from("real_matches").select("id, postponed").eq("gameweek_id", gameweekId)
     : withHold;
@@ -281,8 +289,8 @@ export async function listGameweekMatches(userId: string, gameweekId: string) {
       homeClubId: row.home_club_id as string,
       awayClubId: row.away_club_id as string,
       kickoffLocked: Boolean((row as { kickoff_locked?: boolean }).kickoff_locked),
-      homeGoals: goalOf((row as { home_goals?: number | null }).home_goals),
-      awayGoals: goalOf((row as { away_goals?: number | null }).away_goals),
+      homeGoals: goalOf((row as { home_goals?: number | null }).home_goals) ?? liveGoals.get(row.id as string)?.[0] ?? null,
+      awayGoals: goalOf((row as { away_goals?: number | null }).away_goals) ?? liveGoals.get(row.id as string)?.[1] ?? null,
     })),
   };
 }

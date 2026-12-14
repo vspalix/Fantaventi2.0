@@ -4,7 +4,7 @@ import { RememberBoard } from "@/components/home/HomeCache";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
-import { FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
+import { entryLabel, FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
 import { DEFAULT_HIDDEN, GAME_HOMES, landingGames } from "@/lib/games";
 import { readBrand } from "@/lib/server/brand";
@@ -13,6 +13,8 @@ import { readHiddenGames } from "@/lib/server/platform-settings";
 import { loadHomeBoard } from "@/lib/server/home-board";
 import { publicError } from "@/lib/server/api-error";
 import { getSessionUser } from "@/lib/server/session";
+import { reportError } from "@/lib/server/error-report";
+import { readEntryStatus } from "@/lib/server/survivor/entry-status";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { COMPETITIONS } from "@/lib/survivor/competition";
@@ -44,7 +46,18 @@ export default async function HomePage() {
   }
 
   // Chi non ha fatto l'accesso vede solo i giochi che l'admin non ha nascosto. Se le impostazioni non si leggono, valgono quelli nascosti di partenza.
-  const shown = landingGames(hasServiceSupabaseEnv() ? await readHiddenGames().catch(() => [...DEFAULT_HIDDEN]) : [...DEFAULT_HIDDEN]);
+  const [shown, entry] = await Promise.all([
+    hasServiceSupabaseEnv()
+      ? readHiddenGames().catch(async (error: unknown) => {
+        await reportError("Home: giochi nascosti", error);
+        return [...DEFAULT_HIDDEN];
+      }).then(landingGames)
+      : Promise.resolve(landingGames([...DEFAULT_HIDDEN])),
+    hasServiceSupabaseEnv() ? readEntryStatus().catch(async (error: unknown) => {
+      await reportError("Home: iscrizioni aperte", error);
+      return null;
+    }) : Promise.resolve(null),
+  ]);
 
   return (
     <div className="survivor-landing">
@@ -59,6 +72,8 @@ export default async function HomePage() {
           subtitle="Serie A"
           clubs={SERIE_A_HOME_CLUBS}
           clubsLabel="Squadre di Serie A"
+          status={entryLabel(entry?.["serie-a"])}
+          href={GAME_HOMES.survivor}
         /> : null}
         {shown.includes("lms") ? <GameCard
           logo={<CompetitionLogo competition="premier" className="game-logo survivor-landing__logo" />}
@@ -66,6 +81,8 @@ export default async function HomePage() {
           subtitle="Premier League"
           clubs={PREMIER_CLUBS}
           clubsLabel="Squadre della Premier League"
+          status={entryLabel(entry?.premier)}
+          href={GAME_HOMES.lms}
         /> : null}
         {shown.includes("fantaventi") ? <GameCard
           logo={<img className="game-logo survivor-landing__logo" src={brand.logoUrl || "/icons/icon-192.png"} alt="" />}
@@ -73,6 +90,7 @@ export default async function HomePage() {
           subtitle={FANTAVENTI_TAGLINE}
           chips={FANTAVENTI_CHIPS}
           chipsLabel="Come funziona"
+          href="/accesso"
         /> : null}
         {shown.includes("player-survivor") ? <GameCard
           logo={<CompetitionLogo competition="serie-a" className="game-logo survivor-landing__logo" />}
@@ -80,6 +98,7 @@ export default async function HomePage() {
           subtitle={PLAYER_SURVIVOR_TAGLINE}
           chips={PLAYER_SURVIVOR_CHIPS}
           chipsLabel="I ruoli"
+          href={GAME_HOMES["player-survivor"]}
         /> : null}
       </section>
       <LegalLinks />

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { VisitorCard } from "@/components/VisitorCard";
 import { LeagueHub } from "@/components/leagues/LeagueHub";
@@ -9,6 +10,8 @@ import { getSessionUser } from "@/lib/server/session";
 import { hostAccess } from "@/lib/server/view-mode";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Lega" };
 
 export default async function LeaguePage({
   params,

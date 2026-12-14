@@ -52,7 +52,7 @@ export async function checkAdminPage(): Promise<AdminGate> {
       ok: false,
       screen: (
         <Reserved text="Questa pagina non è disponibile per il tuo account.">
-          <Link className="primary" href="/leghe">Vai alle leghe</Link>
+          <Link className="primary" href="/giochi">Torna ai giochi</Link>
         </Reserved>
       ),
     };

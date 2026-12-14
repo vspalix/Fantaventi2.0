@@ -2,7 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
-import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
+import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, safeGamePath, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { requestErrorText } from "../lib/request-error";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews, pathHistory } from "../lib/survivor/board";
@@ -178,6 +178,12 @@ export function runSurvivorChecks() {
   same("Prima volta: si sceglie", gameLanding(undefined), "chooser");
   same("Scelto Survivor: si resta lì", gameLanding("survivor"), "survivor");
   same("Scelto FantaVenti: si resta lì", gameLanding("fantaventi"), "fantaventi");
+  same(
+    "Dopo l'iscrizione si torna solo alla prima pagina di un gioco",
+    ["/survivor", "/last-man-standing", "/", "//sito.it", "/survivor/regolamento", "https://x.it/survivor"].map(safeGamePath),
+    ["/survivor", "/last-man-standing", null, null, null, null],
+  );
+  same("Le pagine delle leghe sono di FantaVenti", [gameOfPath("/leghe/abc"), gameOfPath("/survivor"), gameOfPath("/account")], ["fantaventi", "survivor", null]);
   same("Valore sconosciuto: si risceglie", gameLanding("altro"), "chooser");
   same("Un solo gioco visibile: ci si va senza scegliere", gameLanding(undefined, ["survivor"]), "survivor");
   same("Il cookie su un gioco nascosto si ignora", gameLanding("fantaventi", ["survivor"]), "survivor");

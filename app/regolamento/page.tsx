@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -9,6 +10,8 @@ import { listLeaguesForUser } from "@/lib/server/leagues";
 import { getSessionUser } from "@/lib/server/session";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Regolamento" };
 
 export default async function RegolamentoPage() {
   if (hasPublicSupabaseEnv() && hasServiceSupabaseEnv()) {

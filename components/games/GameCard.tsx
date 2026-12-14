@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { TeamBadge } from "@/components/TeamBadge";
 import { SERIE_A_CLUBS } from "@/lib/club-colors";
@@ -18,7 +19,7 @@ type Club = { code: string; name: string };
  * La scheda di un gioco: la stessa nella pagina iniziale (solo da guardare) e in «Scegli il gioco» (si tocca per entrare).
  * Con `onClick` diventa un pulsante; i club o, in loro assenza, le etichette stanno sotto il titolo.
  */
-export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chipsLabel, note, onClick }: {
+export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chipsLabel, note, status, onClick, href }: {
   logo: ReactNode;
   title: string;
   subtitle: string;
@@ -27,14 +28,19 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
   chips?: readonly string[];
   chipsLabel?: string;
   note?: string;
+  /** Se ci si può ancora iscrivere, per esempio «Iscrizioni aperte». */
+  status?: string;
   onClick?: () => void;
+  /** Per chi non ha fatto l'accesso: la scheda porta alla pagina del gioco. */
+  href?: string;
 }) {
   const inner = (
     <>
       {logo}
       <div className="survivor-landing__competition-heading">
-        {onClick ? <strong className="survivor-landing__title">{title}</strong> : <h2>{title}</h2>}
+        {onClick || href ? <strong className="survivor-landing__title">{title}</strong> : <h2>{title}</h2>}
         <p>{subtitle}</p>
+        {status ? <small className="survivor-landing__status">{status}</small> : null}
       </div>
       {clubs ? (
         <ul className="survivor-landing__teams" aria-label={clubsLabel}>
@@ -54,7 +60,13 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
       {note ? <small className="muted survivor-landing__note">{note}</small> : null}
     </>
   );
+  if (href) return <Link className="card survivor-landing__competition survivor-landing__competition--button" href={href}>{inner}</Link>;
   return onClick
     ? <button type="button" className="card survivor-landing__competition survivor-landing__competition--button" onClick={onClick}>{inner}</button>
     : <article className="card survivor-landing__competition">{inner}</article>;
+}
+
+/** La scritta sotto il nome dei giochi a torneo. */
+export function entryLabel(status: "open" | "closed" | "none" | undefined) {
+  return status === "open" ? "Iscrizioni aperte" : status === "closed" ? "Torneo in corso: iscrizioni chiuse" : status === "none" ? "Nessun torneo aperto" : undefined;
 }

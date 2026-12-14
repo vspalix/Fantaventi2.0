@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { JobLog, jobWhen, JOB_NAMES } from "@/components/admin/JobLog";
+import { jobWhen, JOB_NAMES } from "@/components/admin/JobLog";
+import { LinkRows } from "@/components/admin/GameNav";
 import type { OpsDiagnostics } from "@/lib/server/ops-diagnostics";
 
 const STATUS = { success: "Ok", skipped: "Saltato", error: "Errore", missing: "Mai eseguito" } as const;
@@ -54,7 +55,8 @@ export function DiagnosticsDesk({ data }: { data: OpsDiagnostics }) {
         <p className="db-note">{data.matchday.matchesLabel}</p>
       </section>
 
-      <JobLog rows={data.logs} />
+      {/* Lo storico completo sta in «Letture e sveglie»: qui solo il collegamento, per non averlo due volte. */}
+      <LinkRows rows={[{ href: "/admin/laboratorio/sincronizzazioni", label: "Storico delle letture", hint: "In «Letture e sveglie», con i filtri" }]} />
     </div>
   );
 }

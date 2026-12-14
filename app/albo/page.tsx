@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { VisitorCard } from "@/components/VisitorCard";
 import { HallOfFameView } from "@/components/albo/HallOfFameView";
 import { loadHallOfFame } from "@/lib/server/hall-of-fame";
 import { publicError } from "@/lib/server/api-error";
 import { getSessionUser } from "@/lib/server/session";
+
+export const metadata: Metadata = { title: "Albo d'oro" };
 
 export default async function HallOfFamePage({ searchParams }: { searchParams: Promise<{ stagione?: string; cerca?: string; pagina?: string }> }) {
   const user = await getSessionUser();

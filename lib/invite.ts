@@ -1,4 +1,5 @@
 import { safeVenuePath } from "./survivor/venue";
+import { safeGamePath } from "./games";
 
 export const INVITE_COOKIE = "fv-invite";
 const INVITE_MAX_AGE = 60 * 60 * 24 * 14;
@@ -49,6 +50,9 @@ export function pendingInvitePath(): string {
   // Dal QR di un locale si torna lì, a scegliere il gioco.
   const venue = safeVenuePath(new URLSearchParams(window.location.search).get("next"));
   if (venue) return venue;
+  // Chi si iscrive dalla pagina di un gioco torna a quel gioco.
+  const game = safeGamePath(new URLSearchParams(window.location.search).get("next"));
+  if (game) return game;
   const code = readInviteCookie();
   return code ? joinHref(code) : "/";
 }

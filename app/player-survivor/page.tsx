@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PlayerSurvivorGame } from "@/components/player-survivor/Game";
 import { publicError } from "@/lib/server/api-error";
@@ -6,6 +7,8 @@ import { playerScreen } from "@/lib/server/player-survivor/service";
 import { getSessionUser } from "@/lib/server/session";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Player Survivor" };
 
 export default async function PlayerSurvivorPage({ searchParams }: { searchParams: Promise<{ torneo?: string }> }) {
   const user = hasPublicSupabaseEnv() ? await getSessionUser() : null;

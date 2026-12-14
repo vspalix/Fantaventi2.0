@@ -219,8 +219,9 @@ export function LeagueHub({
   return (
     <div className="stack">
       <HubHeader shownTab={shownTab} hub={hub} selected={selected} canEdit={canEdit} onHome={() => go("home")} />
-      {hostMode && hub.league.platformOverride ? (
-        <p className="banner">Super admin <InfoTip label="Vista super admin">Puoi cambiare regole e admin di questa lega. Il Laboratorio resta la correzione dei tabellini di stagione.</InfoTip></p>
+      {/* Solo in «Impostazioni lega», dove serve: nelle altre schede era un riquadro ripetuto. */}
+      {hostMode && hub.league.platformOverride && shownTab === "lega" ? (
+        <p className="banner">Super admin <InfoTip label="Vista super admin">Puoi cambiare regole e admin di questa lega. Il Collaudo resta la correzione dei tabellini di stagione.</InfoTip></p>
       ) : null}
       {error ? <p className="banner">{error}</p> : null}
       {message ? <p className="banner ok">{message}</p> : null}

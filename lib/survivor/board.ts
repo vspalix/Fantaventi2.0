@@ -67,6 +67,8 @@ export type TurnDigest = {
   crowd: DigestTeam | null;
   /** La squadra che ha fatto cadere più percorsi. */
   killer: DigestTeam | null;
+  /** Le altre squadre con gli stessi eliminati della prima, per non nasconderle. */
+  killerTies: string[];
   /** La squadra scelta da meno gente, con chi l'ha scelta. Solo con almeno 8 scelte e al massimo 3 percorsi. */
   rarest: (DigestTeam & { who: string[] }) | null;
 };
@@ -166,7 +168,7 @@ function standingOf(clubId: string, match: TurnMatch): Standing | null {
 const matchWith = (matches: TurnMatch[], clubId: string) => matches.find((item) => item.homeClubId === clubId || item.awayClubId === clubId);
 
 /** Il risultato da mostrare: quello ufficiale, o quello a partita finita in attesa del verdetto. */
-function shownMatch(match: TurnMatch): TurnMatch {
+export function shownMatch(match: TurnMatch): TurnMatch {
   if (match.finished || match.held || !match.live) return match;
   return { ...match, homeGoals: match.live[0], awayGoals: match.live[1], finished: true };
 }
@@ -328,6 +330,7 @@ function digest(snapshot: Snapshot, index: ReturnType<typeof indexed>, turn: Tur
     noPick,
     crowd: crowd ? named(crowd[0], crowd[1]) : null,
     killer: killer ? { ...named(killer[0], killer[1]), paths: killer[1].out } : null,
+    killerTies: killer ? rows.filter(([id, team]) => id !== killer[0] && team.out === killer[1].out).sort((a, b) => byName(a[0], b[0])).map(([id]) => clubs.get(id)?.name ?? "Squadra") : [],
     rarest: rarest && picks >= 8 && rarest[1].paths <= 3 ? { ...named(rarest[0], rarest[1]), who: rarest[1].who } : null,
   };
 }

@@ -14,6 +14,7 @@ export const SHARED_TAGS = {
   maintenance: "shared:maintenance",
   playerForm: "shared:player-form",
   seasons: "shared:seasons",
+  survivorEntry: "shared:survivor-entry",
 } as const;
 
 type SharedTag = (typeof SHARED_TAGS)[keyof typeof SHARED_TAGS];

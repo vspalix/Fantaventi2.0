@@ -20,6 +20,12 @@ const PREFIXES: Record<GameId, readonly string[]> = {
   "player-survivor": ["/player-survivor"],
 };
 
+/** Dopo l'accesso si torna alla pagina di un gioco solo se è proprio la sua prima pagina (niente indirizzi esterni). */
+export function safeGamePath(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  return Object.values(GAME_HOMES).some((home) => home !== "/" && home === raw) ? raw : null;
+}
+
 export function gameOfPath(path: string): GameId | null {
   for (const game of GAME_IDS) {
     if (PREFIXES[game].some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return game;

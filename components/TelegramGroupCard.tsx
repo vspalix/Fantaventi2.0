@@ -18,6 +18,12 @@ export function TelegramGroupCard({ url, onlyHomes = false }: { url: string; onl
 
   if (!url || tapped === url || (onlyHomes && !HOMES.includes(pathname))) return null;
 
+  /** «No grazie»: come chi è già entrato, il riquadro non torna più su questo account. */
+  function dismiss() {
+    setTapped(url);
+    markTelegramJoined(() => router.refresh());
+  }
+
   function join() {
     // Un attimo dopo, così il tocco fa in tempo ad aprire Telegram.
     window.setTimeout(() => setTapped(url), 300);
@@ -33,6 +39,7 @@ export function TelegramGroupCard({ url, onlyHomes = false }: { url: string; onl
         </svg>
         Telegram
       </a>
+      <button type="button" className="tg-close" aria-label="Chiudi, non mostrarlo più" onClick={dismiss}>×</button>
     </section>
   );
 }

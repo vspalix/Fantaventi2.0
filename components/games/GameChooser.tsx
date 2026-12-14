@@ -1,16 +1,17 @@
 "use client";
 
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
-import { FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
+import { entryLabel, FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
 import { GAME_COOKIE, type Game } from "@/lib/game-choice";
 import { GAME_HOMES, type GameId } from "@/lib/games";
 import { COMPETITIONS } from "@/lib/survivor/competition";
+import type { EntryStatus } from "@/lib/server/survivor/entry-status";
 
 const YEAR = 60 * 60 * 24 * 365;
 const HIDDEN_NOTE = "Nascosto agli utenti: lo vedi solo tu.";
 
 /** `hidden` sono i giochi nascosti agli utenti che solo chi gestisce la piattaforma vede. Le schede sono le stesse della pagina iniziale. */
-export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLogo: string; visible: GameId[]; hidden: GameId[] }) {
+export function GameChooser({ fantaventiLogo, visible, hidden, entry = null }: { fantaventiLogo: string; visible: GameId[]; hidden: GameId[]; entry?: EntryStatus | null }) {
   function open(game: Game) {
     document.cookie = `${GAME_COOKIE}=${game}; Path=/; Max-Age=${YEAR}; SameSite=Lax`;
     window.location.assign(GAME_HOMES[game]);
@@ -34,6 +35,7 @@ export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLog
         subtitle="Serie A"
         clubs={SERIE_A_HOME_CLUBS}
         clubsLabel="Squadre di Serie A"
+        status={entryLabel(entry?.["serie-a"])}
         note={note("survivor")}
         onClick={() => open("survivor")}
       /> : null}
@@ -43,6 +45,7 @@ export function GameChooser({ fantaventiLogo, visible, hidden }: { fantaventiLog
         subtitle="Premier League"
         clubs={PREMIER_CLUBS}
         clubsLabel="Squadre della Premier League"
+        status={entryLabel(entry?.premier)}
         note={note("lms")}
         onClick={() => open("lms")}
       /> : null}

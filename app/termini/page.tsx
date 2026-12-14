@@ -4,7 +4,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { SHOW_TERMS } from "@/lib/legal";
 
 export const metadata: Metadata = {
-  title: "Termini · FantaVenti",
+  title: "Termini",
   description: "Termini di servizio di FantaVenti, gioco gratuito senza scommesse né premi in denaro.",
 };
 

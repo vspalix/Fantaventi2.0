@@ -12,6 +12,7 @@ import { hubTabOf, isHubTab, LEAGUE_TAB_EVENT, type HubTab } from "@/lib/hub-tab
 import { LEAGUE_FOCUS_EVENT, rememberLeague } from "@/lib/league-focus";
 import { leagueTabWanted } from "@/lib/screen-notes";
 import { markTelegramJoined } from "@/lib/telegram-client";
+import { safeGamePath } from "@/lib/games";
 
 export type HeaderSeason = { id: string; label: string };
 export type HeaderSquad = { id: string; teamName: string; leagueName: string };
@@ -233,7 +234,7 @@ export function SiteHeader({
           <span className="league-current" aria-hidden="true" />
         ) : (
           <Link href={email ? (current ? `/leghe/${current.id}` : "/leghe") : "/"} className="league-current">
-            {email ? (current?.leagueName ?? "Le tue leghe") : "Fantaventi"}
+            {email ? (current?.leagueName ?? "Le tue leghe") : "FantaVenti"}
           </Link>
         )}
 
@@ -249,7 +250,8 @@ export function SiteHeader({
             <Link className="primary head-games" href="/accesso?nuovo=1">Registrati</Link>
           </div>
         ) : pathname.startsWith("/accesso") ? <span /> : (
-          <Link className="primary dash-login" href="/accesso">Accedi</Link>
+          // Dalla pagina di un gioco, dopo l'accesso si torna lì.
+          <Link className="primary dash-login" href={safeGamePath(pathname) ? `/accesso?next=${encodeURIComponent(pathname)}` : "/accesso"}>Accedi</Link>
         )}
       </div>
     </header>
@@ -277,7 +279,7 @@ export function SiteHeader({
               </Link>
             </>
           ) : null}
-          <p className="more-kicker">Fantaventi</p>
+          <p className="more-kicker">FantaVenti</p>
           <Link href="/leghe" onClick={closeMenus}>Leghe</Link>
           <Link href="/calendario" onClick={closeMenus}>Calendario Serie A</Link>
           <Link href="/albo" onClick={closeMenus}>Albo d&apos;oro</Link>

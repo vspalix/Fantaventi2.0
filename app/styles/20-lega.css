@@ -670,6 +670,7 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .board-tools input { width: 100%; }
 .info-tip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
 .info-button {
+  position: relative;
   min-height: 22px;
   padding: 0 6px;
   border: 1px solid var(--line);
@@ -678,6 +679,8 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
   color: var(--muted);
   font-size: 12px;
 }
+/* Il bottone resta piccolo a vedersi, ma si tocca su un'area di circa 40 px. */
+.info-button::after { content: ""; position: absolute; inset: -9px -8px; }
 .info-pop {
   position: absolute;
   z-index: 5;
@@ -789,6 +792,8 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .survivor-landing__competition--button:hover { border-color: var(--accent); }
 .survivor-landing__title { display: block; font-size: var(--fs-lg); letter-spacing: var(--title-tracking); }
 .survivor-landing__note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.survivor-landing__status { display: inline-block; margin-top: 4px; color: var(--accent); font-size: var(--fs-sm); font-weight: 600; }
+a.survivor-landing__competition--button { display: grid; text-decoration: none; }
 @media (max-width: 600px) {
   .survivor-landing { margin-top: 16px; }
   .survivor-landing__competitions { grid-template-columns: 1fr; }

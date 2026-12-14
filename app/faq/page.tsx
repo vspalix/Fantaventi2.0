@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { RegulationReader } from "@/components/rules/RegulationReader";
 import { FANTAVENTI_FAQ } from "@/lib/faq";
+
+export const metadata: Metadata = { title: "FAQ" };
 
 export default function FaqPage() {
   return (

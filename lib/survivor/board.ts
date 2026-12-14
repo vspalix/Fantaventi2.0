@@ -98,6 +98,8 @@ export type RosterOut = RosterPerson & {
 };
 
 export type Board = {
+  /** Account che partecipano (persone, non percorsi). */
+  players: number;
   /** Percorsi ancora in gioco e percorsi caduti, adesso. */
   alive: number;
   out: number;
@@ -424,6 +426,7 @@ export function boardView(raw: Snapshot, userId: string | null, now: number, wan
   }).sort((left, right) => Number(right.mine) - Number(left.mine) || right.paths - left.paths || left.name.localeCompare(right.name, "it"));
 
   return {
+    players: entrants.length,
     alive,
     out: counted.length - alive,
     rounds: shown.map((item) => ({ turn: item.number, live: item.settledAt === null })),

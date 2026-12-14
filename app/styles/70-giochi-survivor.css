@@ -223,3 +223,9 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-timeline [data-kind="out"] { color: var(--danger); }
 .sv-traitors li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 12px; }
 .sv-traitors b { display: flex; align-items: center; gap: 2px; color: var(--danger); font-size: 18px; }
+
+/* I tre numeri della Home: account, vivi, morti. */
+.sv-life-numbers { align-items: center; }
+.sv-life [data-kind="players"] strong { color: var(--text); }
+.sv-life [data-kind="players"] .sv-person { width: 22px; height: 22px; color: var(--muted); align-self: center; }
+.sv-life [data-kind="alive"] .sv-heart-big { width: 20px; height: 20px; color: var(--ok); align-self: center; }

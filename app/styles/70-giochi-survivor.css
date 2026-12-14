@@ -228,3 +228,18 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 
 /* Ambassador: la spunta nel modulo resta una spunta. */
 .modal .check-line input { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; }
+
+/* Pronostico gratis */
+.sv-guess-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+.sv-guess-head h2 { margin: 0; }
+.sv-guess-head span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.sv-guess-head svg { width: 17px; height: 17px; }
+.sv-guess p { margin: 0; }
+.sv-guess p.sv-guess-match { color: var(--text); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.sv-guess-choices { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.sv-guess-choices button { min-height: 52px; padding: 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 16px; font-weight: 600; }
+.sv-guess-choices button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.sv-guess-choices button[data-result="true"] { border: 2px solid var(--ok); }
+.sv-guess-choices button:disabled:not([aria-pressed="true"]):not([data-result="true"]) { opacity: 0.5; }
+.sv-guess p.sv-guess-end { color: var(--danger); }
+.sv-guess p.sv-guess-end[data-right="true"] { color: var(--ok); font-weight: 600; }

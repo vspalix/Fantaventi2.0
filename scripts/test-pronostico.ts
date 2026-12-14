@@ -1,0 +1,47 @@
+// Pronostico gratis: esito dal risultato, chiusura al calcio d'inizio ed eliminazione di chi sbaglia o salta.
+import { pathToFileURL } from "node:url";
+import { choiceLabel, isOpen, outcomeOf, standingOf, viewFor, type PronosticoItem } from "../lib/pronostico";
+
+export function runPronosticoChecks() {
+  const cases: { name: string; pass: boolean }[] = [];
+  const add = (name: string, pass: boolean) => cases.push({ name, pass });
+
+  add("1 X 2 dal risultato", [outcomeOf("1x2", null, 2, 0), outcomeOf("1x2", null, 1, 1), outcomeOf("1x2", null, 0, 3)].join() === "1,X,2");
+  add("Gol solo se segnano tutte e due", outcomeOf("gol", null, 1, 1) === "gol" && outcomeOf("gol", null, 3, 0) === "nogol" && outcomeOf("gol", null, 0, 0) === "nogol");
+  add("Over e Under 2,5", outcomeOf("ou", 2.5, 2, 1) === "over" && outcomeOf("ou", 2.5, 1, 1) === "under");
+  add("Over / Under dice la soglia", choiceLabel("ou", 3.5, "over") === "Over 3,5");
+  add("Si risponde prima del calcio d'inizio", isOpen({ closesAt: 100, outcome: null, voided: false }, 99));
+  add("Al calcio d'inizio è chiuso", !isOpen({ closesAt: 100, outcome: null, voided: false }, 100));
+  add("Una partita rinviata è chiusa", !isOpen({ closesAt: 100, outcome: null, voided: true }, 1));
+
+  const item = (id: string, outcome: string | null, voided = false, edition = 1): PronosticoItem =>
+    ({ id, competition: "serie-a", edition, home: "A", away: "B", market: "1x2", line: null, closesAt: 100, outcome, voided });
+  const answers = (...list: [string, string][]) => new Map(list);
+
+  const passed = viewFor([item("a", "1"), item("b", null)], answers(["a", "1"]), 1);
+  add("Chi indovina vede il pronostico successivo", passed?.id === "b" && passed.open && passed.right === 1 && !passed.eliminated);
+  const out = viewFor([item("a", "1"), item("b", null)], answers(["a", "2"]), 1);
+  add("Chi sbaglia è eliminato e non risponde più", out?.eliminated?.id === "a" && !out.open);
+  const skipped = viewFor([item("a", "1"), item("b", null), item("c", null)], answers(["a", "1"]), 100);
+  add("Chi salta un pronostico chiuso è eliminato", skipped?.eliminated?.id === "b" && skipped.eliminated.mine === null);
+  add("Finché è aperto non si è fuori", !viewFor([item("a", "1"), item("b", null)], answers(["a", "1"]), 99)?.eliminated);
+  const late = viewFor([item("a", "1"), item("b", null)], answers(), 99);
+  add("Chi arriva a gioco iniziato aspetta il prossimo", late?.late === true && !late.open);
+  add("Alla prima partita entrano tutti", viewFor([item("a", null)], answers(), 99)?.open === true);
+  const table = standingOf([item("a", "1"), item("b", null)], [answers(["a", "1"]), answers(["a", "2"]), answers()], 99);
+  add("Si contano solo i vivi", table.players === 2 && table.alive === 1);
+  const again = viewFor([item("a", "1"), item("b", null, false, 2)], answers(["a", "2"]), 1);
+  add("Con un nuovo gioco bonus tornano tutti", again?.open === true && !again.eliminated && again.right === 0);
+  add("La partita rinviata non elimina", !viewFor([item("a", "1", true)], answers(["a", "2"]), 1)?.eliminated);
+  add("Senza pronostici non compare niente", viewFor([], answers(), 1) === null);
+
+  const failures = cases.filter((one) => !one.pass).map((one) => one.name);
+  return { passed: cases.length - failures.length, total: cases.length, failures };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const result = runPronosticoChecks();
+  for (const failure of result.failures) console.log(`- ${failure}`);
+  console.log(`Pronostico gratis: ${result.passed}/${result.total}`);
+  if (result.failures.length > 0) process.exit(1);
+}

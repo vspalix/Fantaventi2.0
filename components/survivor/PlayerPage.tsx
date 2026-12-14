@@ -6,6 +6,7 @@ import { ViewSwitch } from "@/components/ViewSwitch";
 import { SurvivorGame } from "@/components/survivor/SurvivorGame";
 import { publicError } from "@/lib/server/api-error";
 import { isSuperAdmin } from "@/lib/server/platform-role";
+import { pronosticoFor } from "@/lib/server/pronostico";
 import { getSessionUser } from "@/lib/server/session";
 import { playerScreen } from "@/lib/server/survivor/service";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
@@ -31,14 +32,19 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     );
   }
   try {
-    const [screen, admin] = await Promise.all([
+    const [screen, admin, pronostico] = await Promise.all([
       playerScreen(user.id, wanted, Date.now(), competition, writeMark((await cookies()).get(WRITE_COOKIE)?.value)),
       // Se il ruolo non si legge, il gioco si apre lo stesso senza il tasto.
       isSuperAdmin(user.id).catch(() => false),
+      // Lo stesso per il pronostico: il guasto si segnala, la home si apre.
+      pronosticoFor(user.id, competition).catch((error) => {
+        publicError("Pronostico gratis", error);
+        return null;
+      }),
     ]);
     return (
       <div className="stack">
-        <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} />
+        <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} pronostico={pronostico} />
         {admin ? <ViewSwitch to="host" href={game.adminPath} /> : null}
       </div>
     );

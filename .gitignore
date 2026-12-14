@@ -9,3 +9,8 @@ ios/
 android/
 env.txt
 ci.txt
+
+# Solo di questo PC: note, impostazioni di Claude, materiale di lavoro.
+CLAUDE.local.md
+.claude/
+locandina/

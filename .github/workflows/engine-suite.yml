@@ -5,6 +5,7 @@ on:
   pull_request:
 
 jobs:
+  # Il nome «engine» è quello richiesto dalla protezione di main: non cambiarlo.
   engine:
     runs-on: ubuntu-latest
     steps:
@@ -14,7 +15,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:engine
+      - name: Prove
+        run: npm run test:engine
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - name: Controllo dei tipi
+        run: npx tsc --noEmit
+      - name: Compilazione
+        run: npx next build
+        env:
+          # Valori finti: la compilazione non deve toccare il database vero.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:9
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: finta
+          SUPABASE_SERVICE_ROLE_KEY: finta

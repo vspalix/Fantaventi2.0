@@ -2,8 +2,6 @@ export const GAMEWEEK_STATUSES = ["scheduled", "open", "locked", "scored", "fina
 
 export type GameweekStatus = (typeof GAMEWEEK_STATUSES)[number];
 
-export const TEST_TEAM_PASSWORD = "Fantaventi-test-1";
-
 export type TestLeagueOption = {
   id: string;
   name: string;

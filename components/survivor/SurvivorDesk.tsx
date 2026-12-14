@@ -21,11 +21,16 @@ function unpaid(path: PlayerPath) {
   return (!path.referral && !path.paid) || path.rebuys.some((rebuy) => !rebuy.paid);
 }
 
+/** Come per i giocatori: senza «Ho pagato» un percorso non è in gioco. */
+function playing(path: PlayerPath) {
+  return path.alive && !path.excluded && !path.unclaimed;
+}
+
 const FILTERS = [
   { id: "all", label: "Tutti", match: () => true },
   { id: "unpaid", label: "Da pagare", match: (player: Player) => player.paths.some(unpaid) },
-  { id: "alive", label: "In gioco", match: (player: Player) => player.paths.some((path) => path.alive && !path.excluded) },
-  { id: "out", label: "Fuori", match: (player: Player) => player.paths.every((path) => !path.alive || path.excluded) },
+  { id: "alive", label: "In gioco", match: (player: Player) => player.paths.some(playing) },
+  { id: "out", label: "Fuori", match: (player: Player) => player.paths.every((path) => !playing(path) && (!path.unclaimed || path.missed)) },
   { id: "rebuy", label: "Possono rientrare", match: (player: Player) => player.paths.some((path) => path.canRebuy) },
   { id: "nopick", label: "Senza scelta", match: (player: Player) => player.paths.some((path) => path.options.length > 0 && !path.pickClubId) },
 ] as const;
@@ -94,7 +99,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(20);
   const all = view.players.flatMap((player) => player.paths.map((path) => ({ player, path })));
-  const counted = all.filter((item) => !item.path.excluded);
+  const counted = all.filter((item) => !item.path.excluded && !item.path.unclaimed);
   const alive = counted.filter((item) => item.path.alive).length;
 
   // Una riga per ogni cifra da incassare: la quota e ogni rientro.
@@ -224,7 +229,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
               <span className="user-name">
                 <strong>{player.name}</strong>
                 <span className="sv-dots">
-                  {player.paths.map((path) => <i key={path.id} data-state={path.excluded ? "excluded" : path.alive ? "alive" : "out"} />)}
+                  {player.paths.map((path) => <i key={path.id} data-state={path.excluded || path.unclaimed ? "excluded" : path.alive ? "alive" : "out"} />)}
                 </span>
                 {player.paths.some(unpaid) ? <span className="user-tag">Da pagare</span> : null}
               </span>
@@ -259,8 +264,8 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                   <div key={path.id} className="sv-path">
                     <p>
                       <strong>{path.label}</strong>{" "}
-                      <span className={path.alive && !path.excluded ? "sv-alive" : "sv-dead"}>
-                        {path.excluded ? "escluso" : path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`}
+                      <span className={playing(path) ? "sv-alive" : "sv-dead"}>
+                        {path.excluded ? "escluso" : path.missed ? "non partecipa" : path.unclaimed ? "in attesa di «Ho pagato»" : path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`}
                       </span>
                     </p>
 

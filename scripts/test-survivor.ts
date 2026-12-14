@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
 import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
+import { requestErrorText } from "../lib/request-error";
 import { untilText } from "../lib/survivor/when";
 import { boardView, matchViews, pathHistory } from "../lib/survivor/board";
 import { autoClub, missingPicks, settlement, withAutoPicks, type Snapshot, type Turn } from "../lib/survivor/engine";
@@ -60,6 +61,10 @@ export function runSurvivorChecks() {
     { kickoffAt: 100, held: true }, { kickoffAt: 300, held: false }, { kickoffAt: 200, held: false },
   ]), 200);
   same("Chiusura: nessuna partita", turnDeadline([]), null);
+
+  same("Senza rete (iPhone): messaggio in italiano", requestErrorText(new TypeError("Load failed")), "Connessione assente. Riprova.");
+  same("Risposta illeggibile: niente testo tecnico", requestErrorText(new SyntaxError("Unexpected token <")), "Qualcosa non ha funzionato. Riprova.");
+  same("Il messaggio del server resta", requestErrorText(new Error("Le scelte di questo turno sono chiuse.")), "Le scelte di questo turno sono chiuse.");
 
   const day = 86_400_000;
   same("Partita spostata di settimane: trovata", movedKickoffs([0, day, day, 2 * day, 30 * day]), [false, false, false, false, true]);

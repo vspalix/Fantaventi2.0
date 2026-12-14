@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, PathHistory, RowState } from "@/lib/survivor/board";
 import type { PlayerView } from "@/lib/survivor/views";
@@ -50,7 +51,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
     fetchBoard(tournamentId, wanted)
       .then((board) => { if (!gone) setOlder(board); })
       .catch((error: unknown) => {
-        if (!gone) pushToast("err", error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Connessione assente. Riprova.");
+        if (!gone) pushToast("err", requestErrorText(error));
       });
     return () => { gone = true; };
   }, [tournamentId, wanted, current]);
@@ -80,7 +81,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
         <>
           <RoundTitle round={round} />
           <TurnBar round={round} />
-          <div className="sv-strip">
+          <div className="sv-strip sv-states">
             <button type="button" className="chip" data-active={state === "all"} onClick={() => { setState("all"); setLimit(PAGE); }}>Tutti {round.entries.length}</button>
             {STATES.filter((item) => item.id !== "waiting" || round.waiting > 0).map((item) => (
               <button key={item.id} type="button" className="chip" data-active={state === item.id} onClick={() => { setState(item.id); setLimit(PAGE); }}>
@@ -263,21 +264,21 @@ export function TopPicks({ board, onTeam }: { board: Board; onTeam: (clubId: str
   return (
     <section className="card stack sv-picks" aria-label="Le scelte del turno">
       <div className="sv-top" aria-label="Le squadre più scelte">
-        <h2>Le più scelte</h2>
+        <h2>Le più scelte · turno {round.turn}</h2>
         <ul>
           {top.map((team) => <PickTile key={team.id} team={{ ...team, mood: teamMood(team), note: teamNote(team) }} />)}
         </ul>
       </div>
       {least.length > 0 ? (
         <div className="sv-top sv-top-least" aria-label="Le squadre meno scelte">
-          <h2>Le meno scelte</h2>
+          <h2>Le meno scelte · turno {round.turn}</h2>
           <ul>
             {least.map((team) => <PickTile key={team.id} team={team} />)}
           </ul>
         </div>
       ) : null}
       <details className="sv-all">
-        <summary><span>Tutte le scelte ({all.length})</span><i aria-hidden="true" /></summary>
+        <summary><span>Tutte le scelte del turno {round.turn} ({all.length})</span><i aria-hidden="true" /></summary>
         <ul className="sv-teams" aria-label="Tutte le squadre e quante persone le hanno scelte">
           {all.map((team) => (
             <li key={team.id}>

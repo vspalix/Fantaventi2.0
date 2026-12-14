@@ -26,7 +26,7 @@ export function GameInfo({ competition }: { competition: Competition }) {
           <li>Le scelte si chiudono alla prima partita del turno. Chi non sceglie riceve in automatico la prima squadra libera in ordine alfabetico.</li>
           <li>Nello stesso percorso una squadra non si riusa, finché non le hai usate tutte.</li>
           <li>Rientro: libero se esci nei turni 1-{FREE_REBUY_UNTIL}, una sola volta per percorso nei turni {FREE_REBUY_UNTIL + 1}-{LAST_REBUY_TURN}, poi mai. Va fatto prima della chiusura successiva.</li>
-          <li>Il rientro si paga con «Rientra in gioco» e parte quando l&apos;organizzatore conferma il pagamento.</li>
+          <li>Il rientro si paga: tocca «Rientra in gioco», poi «Ho pagato», e sei subito di nuovo dentro. L&apos;organizzatore controlla dopo il pagamento.</li>
         </ul>
       </Fold>
       <Fold title="Regolamento full">

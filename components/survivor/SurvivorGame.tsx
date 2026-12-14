@@ -11,6 +11,7 @@ import { SurvivorStats } from "@/components/survivor/SurvivorStats";
 import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
 import type { Board } from "@/lib/survivor/board";
@@ -117,7 +118,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       return data;
     } catch (error) {
       setPending({});
-      pushToast("err", error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Connessione assente. Riprova.");
+      pushToast("err", requestErrorText(error));
       return null;
     } finally {
       if (ticket === turnOfRequest.current) setBusy(null);

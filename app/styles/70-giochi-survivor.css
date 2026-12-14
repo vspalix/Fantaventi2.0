@@ -85,6 +85,7 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-chosen b { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--accent); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; overflow-wrap: anywhere; }
 .sv-chosen em { color: var(--muted); font-style: normal; }
 .sv-chosen > small { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.sv-chosen > small.sv-held { color: var(--danger); }
 .sv-alive { color: var(--ok); }
 .card p.sv-alive, .sv p.sv-alive { color: var(--ok); }
 .card p.sv-dead, .sv p.sv-dead, .sv-dead { color: var(--danger); }
@@ -115,7 +116,10 @@ img.league-logo { border-radius: 0; object-fit: contain; }
   .sv-pick button.cs-team[data-side="away"] small { left: auto; right: 29px; }
 }
 .sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
-.sv-pick button.cs-team[data-blocked="true"] { opacity: 0.35; cursor: not-allowed; }
+.sv-pick button.cs-team[data-blocked="true"] { cursor: not-allowed; }
+/* Si sbiadisce la squadra, non la scritta «usata», che deve restare leggibile. */
+.sv-pick button.cs-team[data-blocked="true"] > :not(small) { opacity: 0.35; }
+.sv-pick button.cs-team[data-blocked="true"] small { color: var(--text); }
 .sv-confirm { justify-items: center; text-align: center; }
 .sv-confirm h2 { text-wrap: balance; }
 .sv-confirm .team-badge { width: 56px; height: 56px; }
@@ -174,20 +178,22 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-teams button[data-outcome="lost"] { border-color: var(--danger-line); }
 .sv-teams button[data-outcome="lost"] > i { background: color-mix(in srgb, var(--danger) 22%, transparent); }
 .sv-teams span { display: grid; min-width: 0; }
-.sv-teams strong, .sv-teams span small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-teams strong, .sv-teams span small { overflow-wrap: break-word; }
 .sv-teams small { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .sv-teams button[data-outcome="won"] span small { color: var(--ok); }
 .sv-teams button[data-outcome="lost"] span small, .sv-teams button[data-standing="behind"] span small { color: var(--danger); }
 .sv-teams button[data-standing="ahead"] span small { color: var(--ok); }
 .sv-teams b { display: grid; justify-items: end; font-size: 18px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .sv-board-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.sv-board-title h2 { margin: 0; }
-.sv-live { padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.sv-board-title h2 { margin: 0; min-width: 0; text-wrap: balance; }
+.sv-live { flex: none; white-space: nowrap; padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
 .cs-middle small[data-live] { color: var(--accent); }
 .sv-tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .sv-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .sv-strip .chip { flex: none; min-height: 34px; display: inline-flex; align-items: center; color: var(--text); border: 1px solid var(--line); }
 .sv-strip .chip[data-active="true"] { color: var(--accent-ink); }
+/* I filtri sono pochi: vanno a capo invece di uscire dallo schermo. */
+.sv-states { flex-wrap: wrap; }
 .sv-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .sv-filters input, .sv-filters select { min-width: 0; min-height: 44px; font-size: 16px; }
 /* Sul telefono, affiancati, i due testi restavano tagliati. */

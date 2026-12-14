@@ -55,6 +55,7 @@ Una squadra di ${league} a turno: se vince vai avanti, altrimenti sei fuori. L'u
 ## 6. Partite rinviate o sospese
 
 - Una squadra con la partita già rinviata non si può scegliere.
+- Se l'avevi già scelta e la partita viene rinviata prima della chiusura, devi sceglierne un'altra. Se non lo fai, alla chiusura ne ricevi una d'ufficio.
 - Se la partita viene rinviata o sospesa dopo la chiusura, passi il turno. La squadra resta usata.
 
 ## 7. Rientro dopo l'eliminazione

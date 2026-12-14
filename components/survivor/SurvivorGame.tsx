@@ -12,6 +12,7 @@ import { SurvivorStats } from "@/components/survivor/SurvivorStats";
 import { PayCard } from "@/components/survivor/PayCard";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
 import type { Board } from "@/lib/survivor/board";
@@ -120,7 +121,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       return data;
     } catch (error) {
       setPending({});
-      pushToast("err", error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Connessione assente. Riprova.");
+      pushToast("err", requestErrorText(error));
       return null;
     } finally {
       if (ticket === turnOfRequest.current) setBusy(null);
@@ -171,7 +172,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
       : entry.state === "passed" ? "passa il turno"
       : entry.standing === "ahead" ? "sta vincendo"
       : entry.standing ? "per ora sarebbe fuori" : null;
-    return { inGame, alive: inGame && entry?.state !== "out", text: going ?? pathState(item) };
+    // «behind»: non è ancora fuori, ma per come sta andando lo sarebbe. Non va scritto in verde.
+    const behind = going === "per ora sarebbe fuori";
+    return { inGame, alive: inGame && entry?.state !== "out", behind, text: going ?? pathState(item) };
   };
   /** Tocco su una vita persa: se si può rientrare si apre subito il pagamento. */
   function tapPath(item: PathView) {
@@ -293,7 +296,7 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
           {(() => {
             const now = standingOf(path);
             return (
-              <div className="sv-chosen" data-out={!now.alive}>
+              <div className="sv-chosen" data-out={!now.alive || now.behind}>
                 <p>
                   <strong>{path.label}</strong>
                   <span>{now.text}</span>
@@ -303,6 +306,9 @@ export function SurvivorGame({ initial }: { initial: Screen }) {
                 ) : (
                   <em>{turn.closed ? "scelta d'ufficio" : "da scegliere"}</em>
                 )}
+                {path.pickHeld ? (
+                  <small className="sv-held" role="alert">Partita rinviata: scegli un&apos;altra squadra. Se non cambi, alla chiusura ne ricevi una d&apos;ufficio.</small>
+                ) : null}
                 {path.unclaimed || path.excluded ? null : (
                   <small>
                     {path.thanksTo ? `Attivo grazie a ${path.thanksTo}` : path.referral ? "Percorso in regalo" : path.paid ? "Pagamento confermato" : "Pagamento da confermare"}

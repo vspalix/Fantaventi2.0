@@ -27,6 +27,7 @@
 .sv-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: var(--fs-sm); }
 .sv-who, .sv-what { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sv-what { justify-content: flex-end; }
+.sv-who small { flex: none; }
 .sv-rows strong { min-width: 0; line-height: 1.2; overflow-wrap: break-word; }
 .sv-rows small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .sv-rows li[data-mine="true"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }

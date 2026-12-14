@@ -5,6 +5,7 @@ import { editPremierMatch, premierRows, syncPremier, syncPremierIfDue } from "@/
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 import { adminView } from "@/lib/survivor/views";
+import { noteHeldMatchesSafely } from "./jobs";
 import * as service from "./service";
 import { fail, listTournamentRows, loadSnapshot, must } from "./store";
 
@@ -112,6 +113,7 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
       throw fail("Partita non trovata.", 404);
     }
     await editPremierMatch(matchId, { held: input.held, goals: input.goals, auto: input.auto });
+    await noteHeldMatchesSafely();
   }
   else if (input.action === "reopen") await service.reopenLastTurn(actorId, id);
   else if (input.action === "declare") await service.declareAliveWinners(actorId, id);

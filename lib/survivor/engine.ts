@@ -51,6 +51,8 @@ export type Turn = {
   lockedAt: number | null;
   settledAt: number | null;
   matches: TurnMatch[];
+  /** Squadre con la partita già rinviata mentre le scelte erano aperte (ultima annotazione). */
+  heldSeen?: string[];
 };
 
 export type Player = { id: string; userId: string | null; name: string; email: string | null; inviteCode: string; enteredAt: number };
@@ -179,12 +181,29 @@ export function autoClub(snapshot: Snapshot, path: Path, turn: Turn): Club | nul
   return candidates[0] ?? null;
 }
 
-/** Le scelte d'ufficio da scrivere alla chiusura del turno, una per percorso in gioco che non ha scelto. */
+/** Le squadre che in questo turno hanno la partita rinviata. */
+export function heldClubs(turn: Turn) {
+  return turn.matches.filter((match) => match.held).flatMap((match) => [match.homeClubId, match.awayClubId]);
+}
+
+/**
+ * La scelta non vale più: la partita era già rinviata prima della chiusura e lo è ancora.
+ * Un rinvio arrivato dopo la chiusura, invece, fa passare il turno.
+ */
+export function heldTooEarly(turn: Turn, clubId: string) {
+  return Boolean(turn.heldSeen?.includes(clubId)) && heldClubs(turn).includes(clubId);
+}
+
+/**
+ * Le scelte d'ufficio da scrivere alla chiusura del turno: per chi non ha scelto
+ * e per chi è rimasto su una partita rinviata prima della chiusura.
+ */
 export function missingPicks(snapshot: Snapshot, turn: Turn) {
   const rows: { pathId: string; clubId: string; cycle: number }[] = [];
   for (const path of snapshot.paths) {
     if (path.status !== "alive" || path.excluded) continue;
-    if (snapshot.picks.some((pick) => pick.pathId === path.id && pick.turnId === turn.id)) continue;
+    const pick = snapshot.picks.find((item) => item.pathId === path.id && item.turnId === turn.id);
+    if (pick && !heldTooEarly(turn, pick.clubId)) continue;
     const club = autoClub(snapshot, path, turn);
     if (club) rows.push({ pathId: path.id, clubId: club.id, cycle: cycleFor(snapshot, path.id, turn.id) });
   }
@@ -201,7 +220,10 @@ export function withAutoPicks(snapshot: Snapshot, now: number): Snapshot {
   const extra = missingPicks(snapshot, turn).map((row) => ({
     id: `auto-${row.pathId}-${turn.id}`, pathId: row.pathId, turnId: turn.id, clubId: row.clubId, cycle: row.cycle, outcome: "pending" as const,
   }));
-  return extra.length === 0 ? snapshot : { ...snapshot, picks: [...snapshot.picks, ...extra] };
+  if (extra.length === 0) return snapshot;
+  const replaced = new Set(extra.map((pick) => pick.pathId));
+  const kept = snapshot.picks.filter((pick) => pick.turnId !== turn.id || !replaced.has(pick.pathId));
+  return { ...snapshot, picks: [...kept, ...extra] };
 }
 
 /**
@@ -215,7 +237,8 @@ export function settlement(snapshot: Snapshot, turn: Turn, now: number) {
   for (const path of snapshot.paths) {
     if (path.status !== "alive" || path.excluded) continue;
     const pick = snapshot.picks.find((item) => item.pathId === path.id && item.turnId === turn.id);
-    const outcome = pick ? pickOutcome(pick.clubId, turn.matches) : null;
+    // Su una rinviata nota prima della chiusura non si passa: resta solo chi non aveva altre squadre libere.
+    const outcome = !pick ? null : heldTooEarly(turn, pick.clubId) ? "lost" as const : pickOutcome(pick.clubId, turn.matches);
     const survives = survivesTurn(outcome);
     if (survives === "pending") return null;
     if (pick && outcome) outcomes.push({ pickId: pick.id, outcome });

@@ -29,6 +29,16 @@ function matchOf(clubId: string, matches: readonly SurvivorMatch[]) {
   return matches.find((match) => match.homeClubId === clubId || match.awayClubId === clubId) ?? null;
 }
 
+/** Oltre questa distanza dal resto della giornata la partita è stata spostata: vale come rinviata. */
+const MOVED_AFTER = 6 * 86_400_000;
+
+/** Per ogni orario di una giornata: è lontano dalle altre partite (recupero o anticipo di settimane)? */
+export function movedKickoffs(kickoffs: readonly number[]): boolean[] {
+  const sorted = [...kickoffs].sort((left, right) => left - right);
+  const centre = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  return kickoffs.map((time) => Math.abs(time - centre) > MOVED_AFTER);
+}
+
 /** Si chiude alla prima partita del turno. Le rinviate non contano. */
 export function turnDeadline(kickoffs: readonly { kickoffAt: number; held: boolean }[]): number | null {
   const times = kickoffs.filter((match) => !match.held).map((match) => match.kickoffAt);

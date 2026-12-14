@@ -106,7 +106,7 @@ Nello stesso percorso no, finché non le hai usate tutte e 20. In percorsi diver
 
 ## Cosa succede se la partita viene rinviata?
 
-Se è già rinviata, quella squadra non si può scegliere. Se viene rinviata o sospesa dopo la chiusura, **passi il turno** e la squadra risulta usata.
+Se è già rinviata, quella squadra non si può scegliere. Se l'avevi già scelta e viene rinviata prima della chiusura, devi cambiarla: altrimenti ne ricevi una d'ufficio. Se viene rinviata o sospesa dopo la chiusura, **passi il turno** e la squadra risulta usata.
 
 ## Se vengo eliminato posso rientrare?
 

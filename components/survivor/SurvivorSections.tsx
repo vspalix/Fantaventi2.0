@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { ClubChips, Heart, RoundTitle, Skull, STANDING, teamMood, teamNote, TurnBar } from "@/components/survivor/SurvivorBoard";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
 import type { Board, BoardEntry, BoardTeam, PathHistory, RowState } from "@/lib/survivor/board";
 import type { PlayerView } from "@/lib/survivor/views";
@@ -50,7 +51,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
     fetchBoard(tournamentId, wanted)
       .then((board) => { if (!gone) setOlder(board); })
       .catch((error: unknown) => {
-        if (!gone) pushToast("err", error instanceof Error && error.message !== "Failed to fetch" ? error.message : "Connessione assente. Riprova.");
+        if (!gone) pushToast("err", requestErrorText(error));
       });
     return () => { gone = true; };
   }, [tournamentId, wanted, current]);
@@ -80,7 +81,7 @@ export function SurvivorTurns({ tournamentId, latest, team, onTeam }: {
         <>
           <RoundTitle round={round} />
           <TurnBar round={round} />
-          <div className="sv-strip">
+          <div className="sv-strip sv-states">
             <button type="button" className="chip" data-active={state === "all"} onClick={() => { setState("all"); setLimit(PAGE); }}>Tutti {round.entries.length}</button>
             {STATES.filter((item) => item.id !== "waiting" || round.waiting > 0).map((item) => (
               <button key={item.id} type="button" className="chip" data-active={state === item.id} onClick={() => { setState(item.id); setLimit(PAGE); }}>

@@ -44,6 +44,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     title: "Persone",
     sections: [
       { href: "/admin/utenti", label: "Utenti", hint: "Account e ruoli" },
+      { href: "/admin/ambassador", label: "Ambassador", hint: "Chi ti porta iscritti" },
       { href: "/admin/registro", label: "Registro azioni", hint: "Chi ha fatto cosa" },
     ],
   },

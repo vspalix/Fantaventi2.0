@@ -33,6 +33,7 @@ import { skyTurns, withSkyScores } from "@/lib/survivor/sky";
 import { playerView } from "@/lib/survivor/views";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { remembered } from "./screen-cache";
+import { ambassadorScreen, ambassadorStatusOf } from "./ambassador";
 import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, movedMatches, must } from "./store";
 
 const SEASON_LAST_MATCHDAY = 38;
@@ -429,6 +430,13 @@ async function unlockReferral(snapshot: Snapshot, me: { id: string; userId: stri
   if (!invite || invite.qualified_at) return;
   const inviter = snapshot.players.find((player) => player.id === invite.inviter_player_id);
   if (!inviter) return;
+  // Chi è Ambassador non riceve percorsi: con la richiesta ancora da decidere non si segna niente.
+  const ambassador = await ambassadorStatusOf(inviter.id);
+  if (ambassador === "pending") return;
+  if (ambassador === "approved") {
+    must(await db.from("survivor_invites").update({ qualified_at: iso(now) }).eq("id", invite.id));
+    return;
+  }
   const inviterSlots = snapshot.paths.filter((path) => path.playerId === inviter.id).map((path) => path.slot);
   const unlocked = referralUnlocks({
     inviterUserId: inviter.userId ?? inviter.id,
@@ -442,6 +450,19 @@ async function unlockReferral(snapshot: Snapshot, me: { id: string; userId: stri
   if (gift === null || !(await addPath(inviter.id, gift, now))) return;
   await logEvent(tournamentId, "referral.unlocked", me.userId);
   await notifyGift(snapshot, inviter.userId);
+}
+
+/** Richiesta rifiutata: tornano i regali maturati mentre era in attesa. */
+export async function releaseGifts(tournamentId: string, inviterPlayerId: string, now = Date.now()) {
+  const first = await loadSnapshot(tournamentId);
+  if (first.tournament.status !== "open" || !beforeStart(now, startsAt(first))) return;
+  for (const invite of (first.invites ?? []).filter((item) => item.inviterPlayerId === inviterPlayerId && !item.qualifiedAt)) {
+    // Si rilegge ogni volta: il regalo precedente occupa un posto.
+    const snapshot = await loadSnapshot(tournamentId);
+    const invitee = snapshot.players.find((player) => player.userId === invite.inviteeUserId);
+    const claimed = invitee && snapshot.paths.some((path) => path.playerId === invitee.id && !isReferralSlot(path.slot) && !path.unclaimed && !path.removed);
+    if (claimed) await unlockReferral(snapshot, invitee, now);
+  }
 }
 
 /** Avvisa chi ha ricevuto un percorso regalo. L'avviso è un di più: se non parte, il percorso c'è lo stesso. */
@@ -568,7 +589,8 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
     ?? rows.find((row) => !row.is_test && row.status === "open")
     ?? rows.find((row) => row.status === "open")
     ?? rows[0];
-  const view = pick ? playerView(await screenSnapshot(pick.id, now, since), userId, now) : null;
+  const snapshot = pick ? await screenSnapshot(pick.id, now, since) : null;
+  const view = snapshot ? playerView(snapshot, userId, now) : null;
   // Se il codice non si crea il gioco si apre lo stesso, senza la scheda dell'invito.
   if (view?.inviteCode) {
     view.inviteCode = await readableCode(userId, view.inviteCode).catch(async (error: unknown) => {
@@ -576,10 +598,20 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
       return null;
     });
   }
+  const [pay, ambassador] = await Promise.all([
+    // Se le impostazioni non si leggono, il pagamento semplicemente non si mostra.
+    readGamePay(competition).catch(() => null),
+    snapshot
+      ? ambassadorScreen(snapshot, userId, now).catch(async (error: unknown) => {
+        await reportError("Survivor: Ambassador", error);
+        return null;
+      })
+      : null,
+  ]);
   return {
     competition,
-    // Se le impostazioni non si leggono, il pagamento semplicemente non si mostra.
-    pay: await readGamePay(competition).catch(() => null),
+    pay,
+    ambassador,
     tournaments: rows.map((row) => ({ id: row.id, name: row.name, isTest: row.is_test, finished: row.status === "finished" })),
     view,
   };

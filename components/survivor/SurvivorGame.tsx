@@ -464,8 +464,6 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
         </div>
       ) : null}
 
-      {picking ? guessCard : null}
-
       {asAmbassador ? <AmbassadorPanel ambassador={ambassador} onShare={view.inviteCode ? () => void share() : null} /> : null}
 
       {!asAmbassador && view.entered && (view.inviteCode || view.invites.confirmed + view.invites.waiting > 0) ? (

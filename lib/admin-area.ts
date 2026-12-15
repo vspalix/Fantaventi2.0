@@ -24,7 +24,7 @@ const INSIDE_GAMES = {
   votes: { href: "/admin/import-voti", label: "Voti", hint: "Carica e correggi" },
   leagues: { href: "/admin/leghe", label: "Leghe", hint: "Squadre, formazioni, admin" },
   rules: { href: "/admin/rules-editor", label: "Regolamento", hint: "Testo ufficiale" },
-  pronostico: { href: "/admin/pronostico", label: "Pronostico gratis", hint: "La partita da indovinare" },
+  pronostico: { href: "/admin/pronostico", label: "Gioco bonus", hint: "La partita da indovinare" },
 } satisfies Record<string, AdminSection>;
 
 /** Le pagine che si aprono da «Utenti». */

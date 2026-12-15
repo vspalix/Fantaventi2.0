@@ -139,7 +139,7 @@ async function main() {
   for (const failure of homeRound.failures) console.log(`- ${failure}`);
 
   const guesses = runPronosticoChecks();
-  console.log(`Pronostico gratis: ${guesses.failures.length === 0 ? "PASSED" : "FAILED"} ${guesses.passed}/${guesses.total}`);
+  console.log(`Gioco bonus: ${guesses.failures.length === 0 ? "PASSED" : "FAILED"} ${guesses.passed}/${guesses.total}`);
   for (const failure of guesses.failures) console.log(`- ${failure}`);
 
   const titles = runMenuTitleChecks();

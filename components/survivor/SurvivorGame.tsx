@@ -348,7 +348,7 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
         </section>
       ) : null}
 
-      {picking ? null : guessCard}
+      {guessCard}
 
       {!view.entered && !tournament.finished ? (
         <section className="card stack">

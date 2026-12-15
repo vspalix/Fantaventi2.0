@@ -1,4 +1,4 @@
-// Gioco bonus «Pronostico gratis»: regole. Uno per Survivor e uno per Last Man, staccati tra loro e dal torneo:
+// Gioco bonus: regole. Uno per Survivor e uno per Last Man, staccati tra loro e dal torneo:
 // si entra dalla prima partita; chi sbaglia o non risponde è fuori, fino a quando l'admin ne fa partire un altro.
 import type { Competition } from "@/lib/survivor/competition";
 
@@ -27,9 +27,9 @@ export function choiceLabel(market: Market, line: number | null, id: string) {
 }
 
 export function questionFor(market: Market, line: number | null) {
-  if (market === "1x2") return "Chi vince? 1 in casa, X pareggio, 2 fuori casa.";
+  if (market === "1x2") return "Chi vince?";
   if (market === "gol") return "Segnano tutte e due?";
-  return `Quanti gol in tutto: più o meno di ${lineText(line ?? 2.5)}?`;
+  return `Over o Under ${lineText(line ?? 2.5)} gol?`;
 }
 
 /** L'esito uscito, dal risultato finale. */

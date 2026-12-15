@@ -1,4 +1,4 @@
-// Pronostico gratis: scrive solo nelle sue due tabelle. Partite e risultati li legge dai calendari che ci sono già.
+// Gioco bonus: scrive solo nelle sue due tabelle. Partite e risultati li legge dai calendari che ci sono già.
 import { choicesFor, isMarket, isOpen, outcomeOf, OU_LINES, standingOf, viewFor, type PronosticoItem, type PronosticoView } from "@/lib/pronostico";
 import { writeAdminAudit } from "@/lib/server/audit";
 import { getCurrentSeason } from "@/lib/server/catalog";

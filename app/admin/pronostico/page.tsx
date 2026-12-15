@@ -16,7 +16,7 @@ export default async function AdminPronosticoPage({ searchParams }: { searchPara
       <section className="sa-page">
         <Link href={only ? only.adminPath : ADMIN_GAMES.href} className="adl-back">‹ {only ? only.name : ADMIN_GAMES.label}</Link>
         <header className="sa-page-head">
-          <h1 className="sa-title">Pronostico gratis</h1>
+          <h1 className="sa-title">Gioco bonus</h1>
         </header>
         <PronosticoDesk initial={data} only={only?.competition} />
       </section>
@@ -25,9 +25,9 @@ export default async function AdminPronosticoPage({ searchParams }: { searchPara
     return (
       <section className="sa-page">
         <header className="sa-page-head">
-          <h1 className="sa-title">Pronostico gratis</h1>
+          <h1 className="sa-title">Gioco bonus</h1>
         </header>
-        <p className="banner">{publicError("Admin: Pronostico gratis", error).message}</p>
+        <p className="banner">{publicError("Admin: Gioco bonus", error).message}</p>
       </section>
     );
   }

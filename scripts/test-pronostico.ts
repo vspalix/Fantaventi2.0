@@ -1,4 +1,4 @@
-// Pronostico gratis: esito dal risultato, chiusura al calcio d'inizio ed eliminazione di chi sbaglia o salta.
+// Gioco bonus: esito dal risultato, chiusura al calcio d'inizio ed eliminazione di chi sbaglia o salta.
 import { pathToFileURL } from "node:url";
 import { choiceLabel, isOpen, outcomeOf, standingOf, viewFor, type PronosticoItem } from "../lib/pronostico";
 
@@ -42,6 +42,6 @@ export function runPronosticoChecks() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = runPronosticoChecks();
   for (const failure of result.failures) console.log(`- ${failure}`);
-  console.log(`Pronostico gratis: ${result.passed}/${result.total}`);
+  console.log(`Gioco bonus: ${result.passed}/${result.total}`);
   if (result.failures.length > 0) process.exit(1);
 }

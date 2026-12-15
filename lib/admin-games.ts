@@ -121,7 +121,7 @@ export function playerSurvivorSummary(tournaments: PlayerSurvivorNumbers[], now:
 }
 
 /**
- * Il pronostico gratis va ripubblicato a mano: lo si ricorda solo nei giochi dove è già partito,
+ * Il gioco bonus va ripubblicato a mano: lo si ricorda solo nei giochi dove è già partito,
  * quando quello a schermo è chiuso e c'è una partita da proporre.
  */
 export function pronosticoTodo(
@@ -134,7 +134,7 @@ export function pronosticoTodo(
   return {
     id: `${game}-pronostico`,
     tone: "warn",
-    title: "Pronostico gratis da scegliere",
+    title: "Gioco bonus da scegliere",
     detail: "Quello di prima è già iniziato.",
     href: `${ADMIN_LINKS.pronostico.href}?gioco=${game}`,
   };

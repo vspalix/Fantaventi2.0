@@ -54,7 +54,7 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
       }),
       // Lo stesso per il pronostico: il guasto si segnala, la home si apre.
       pronosticoFor(user.id, competition).catch((error) => {
-        publicError("Pronostico gratis", error);
+        publicError("Gioco bonus", error);
         return null;
       }),
       // Il codice del QR è un di più: se non si legge, si scrive a mano.

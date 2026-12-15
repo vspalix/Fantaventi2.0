@@ -87,7 +87,7 @@ export function PronosticoDesk({ initial, only }: { initial: AdminPronostici; on
           </label>
         ) : null}
         <button className="sa-btn sa-btn-gold" type="button" disabled={pending || !match} onClick={() => void publish()}>Pubblica</button>
-        <small className="muted">Si risponde fino al calcio d&apos;inizio; chi non risponde esce, e chi non c&apos;era alla prima partita aspetta il gioco bonus successivo. Il pronostico successivo si pubblica quando la partita precedente è iniziata.</small>
+        <small className="muted">Si risponde fino al calcio d&apos;inizio; chi non risponde esce, e chi non c&apos;era alla prima partita aspetta il gioco bonus successivo. Il successivo si pubblica quando la partita precedente è iniziata.</small>
       </section>
 
       {state.items.filter((item) => !only || item.competition === only).map((item) => {

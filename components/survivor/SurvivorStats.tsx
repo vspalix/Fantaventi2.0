@@ -22,20 +22,34 @@ export function SurvivorStats({ board }: { board: Board }) {
   );
 }
 
-/** Per ogni squadra, quanti percorsi ancora in gioco possono sceglierla. E se ce l'hai tu. */
+/** Per ogni squadra, quanti percorsi ancora in gioco possono sceglierla (o l'hanno già usata). E se ce l'hai tu. */
 function Holders({ board }: { board: Board }) {
   const [picked, setPicked] = useState("");
+  const [mode, setMode] = useState<"free" | "used">("free");
   const mine = board.insights.mine.filter((path) => path.alive);
   const path = mine.find((item) => item.label === picked) ?? mine[0] ?? null;
   const total = board.usage.paths;
   if (total === 0) return null;
-  const rows = board.usage.teams
-    .map((team) => ({ id: team.id, name: team.name, holders: total - team.used }))
-    .sort((left, right) => right.holders - left.holders || left.name.localeCompare(right.name, "it"));
+  const all = board.usage.teams.map((team) => ({ id: team.id, name: team.name, free: total - team.used, used: team.used }));
+  // Squadre raggruppate per numero: «7» e subito dopo chi ce l'ha. Nelle più usate lo zero non si mostra.
+  const groups = [...new Set(all.map((row) => (mode === "free" ? row.free : row.used)))]
+    .filter((count) => mode === "free" || count > 0)
+    .sort((left, right) => right - left)
+    .map((count) => ({
+      count,
+      teams: all.filter((row) => (mode === "free" ? row.free : row.used) === count).sort((left, right) => left.name.localeCompare(right.name, "it")),
+    }));
+  const flat = all.every((row) => row.used === 0);
+  // Dove sei diverso dagli altri: l'unico a poterla ancora scegliere, o l'unico a non averla più.
+  const notes = path && total > 1 ? all.flatMap((row) => {
+    const own = path.freeIds.includes(row.id);
+    if (own && row.free === 1) return [{ id: row.id, text: `Solo tu hai ancora ${row.name}` }];
+    if (!own && row.used === 1) return [{ id: row.id, text: `Solo tu non hai più ${row.name}`, rare: true }];
+    return [];
+  }) : [];
   return (
     <section className="card stack">
-      <div className="sv-card-head"><h3>Chi ha ancora chi</h3><small>{total} {paths(total)} in gioco</small></div>
-      <p className="muted">Quanti possono ancora scegliere ogni squadra.</p>
+      <div className="sv-card-head"><h3>Le squadre nei percorsi</h3><small>{total} {paths(total)} in gioco</small></div>
       {mine.length > 1 ? (
         <div className="sv-strip" role="tablist" aria-label="Il tuo percorso">
           {mine.map((item) => (
@@ -43,22 +57,36 @@ function Holders({ board }: { board: Board }) {
           ))}
         </div>
       ) : null}
-      <ul className="sv-holders">
-        {rows.map((row) => {
-          const own = path ? path.freeIds.includes(row.id) : null;
-          return (
-            <li key={row.id} data-none={row.holders === 0}>
-              <SurvivorBadge teamName={row.name} size={22} />
-              <span>
-                <strong>{row.name}</strong>
-                <span className="sv-meter" aria-hidden="true"><i style={{ width: `${(row.holders / total) * 100}%` }} /></span>
-              </span>
-              <b>{row.holders === 0 ? "nessuno" : row.holders}</b>
-              {own === null ? null : <em data-own={own}>{own ? "ce l'hai" : "usata"}</em>}
-            </li>
-          );
-        })}
-      </ul>
+      {notes.length > 0 ? (
+        <ul className="sv-notes">
+          {notes.map((note) => <li key={note.id} data-rare={"rare" in note}>{note.text}</li>)}
+        </ul>
+      ) : null}
+      {flat ? (
+        <p className="muted">Nessuna squadra è stata ancora usata: tutti i percorsi le hanno tutte.</p>
+      ) : (
+        <>
+          <div className="sv-strip" role="tablist" aria-label="Come ordinarle">
+            <button type="button" role="tab" aria-selected={mode === "free"} className="chip" data-active={mode === "free"} onClick={() => setMode("free")}>Ancora disponibili</button>
+            <button type="button" role="tab" aria-selected={mode === "used"} className="chip" data-active={mode === "used"} onClick={() => setMode("used")}>Più usate</button>
+          </div>
+          <ul className="sv-groups">
+            {groups.map((group) => (
+              <li key={group.count} data-none={mode === "free" && group.count === 0}>
+                <b>{group.count}</b>
+                <span>
+                  {group.teams.map((row) => (
+                    <em key={row.id} data-own={path ? path.freeIds.includes(row.id) : undefined}>
+                      <SurvivorBadge teamName={row.name} size={16} />{row.name}
+                    </em>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {path ? <p className="muted sv-legend"><i /> ce l'hai ancora tu · il numero dice quanti percorsi {mode === "free" ? "possono ancora sceglierle" : "le hanno già usate"}</p> : null}
+        </>
+      )}
     </section>
   );
 }
@@ -71,22 +99,30 @@ function Turns({ board }: { board: Board }) {
     <section className="card stack">
       <div className="sv-card-head"><h3>Turno per turno</h3></div>
       <ul className="sv-timeline">
-        {turns.map((turn) => {
-          const field = turn.passed + turn.waiting + turn.out;
-          return (
-            <li key={turn.turn}>
-              <p>
-                <strong>Turno {turn.turn}{turn.matchday ? ` · G${turn.matchday}` : ""}</strong>
-                {turn.live ? <span className="sv-live">In corso</span> : null}
-              </p>
-              <p>da <b>{field}</b> a <b data-kind="alive">{turn.passed + turn.waiting}</b>{turn.live ? " finora" : ""} · <span data-kind="out">{turn.out} {turn.out === 1 ? "eliminato" : "eliminati"}</span></p>
-              {turn.killer ? <p className="muted">Più eliminati: <SurvivorBadge teamName={turn.killer.name} size={18} /> {[turn.killer.name, ...turn.killerTies].join(", ").replace(/, ([^,]*)$/, " e $1")} ({turn.killer.paths})</p> : null}
-              {turn.noPick > 0 ? <p className="muted">Senza scelta: {turn.noPick}</p> : null}
-            </li>
-          );
-        })}
+        {turns.slice(0, 1).map(renderTurn)}
       </ul>
+      {turns.length > 1 ? (
+        <details className="sv-more">
+          <summary>Turni precedenti ({turns.length - 1})</summary>
+          <ul className="sv-timeline">{turns.slice(1).map(renderTurn)}</ul>
+        </details>
+      ) : null}
     </section>
+  );
+}
+
+function renderTurn(turn: Board["insights"]["turns"][number]) {
+  const field = turn.passed + turn.waiting + turn.out;
+  return (
+    <li key={turn.turn}>
+      <p>
+        <strong>Turno {turn.turn}{turn.matchday ? ` · G${turn.matchday}` : ""}</strong>
+        {turn.live ? <span className="sv-live">In corso</span> : null}
+      </p>
+      <p>da <b>{field}</b> a <b data-kind="alive">{turn.passed + turn.waiting}</b>{turn.live ? " finora" : ""} · <span data-kind="out">{turn.out} {turn.out === 1 ? "eliminato" : "eliminati"}</span></p>
+      {turn.killer ? <p className="muted">Più eliminati: <SurvivorBadge teamName={turn.killer.name} size={18} /> {[turn.killer.name, ...turn.killerTies].join(", ").replace(/, ([^,]*)$/, " e $1")} ({turn.killer.paths})</p> : null}
+      {turn.noPick > 0 ? <p className="muted">Senza scelta: {turn.noPick}</p> : null}
+    </li>
   );
 }
 

@@ -197,6 +197,22 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-holders li[data-none="true"] strong { color: var(--muted); }
 .sv-holders em { flex: none; width: 58px; text-align: right; font-style: normal; font-size: var(--fs-xs); color: var(--muted); }
 .sv-holders em[data-own="true"] { color: var(--ok); }
+/* Squadre raggruppate per numero di percorsi. Bordo verde = ce l'hai ancora tu. */
+.sv-groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sv-groups li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; align-items: start; padding-top: 8px; border-top: 1px solid var(--line); }
+.sv-groups li:first-child { border-top: 0; padding-top: 0; }
+.sv-groups b { font-size: 22px; line-height: 30px; text-align: center; font-variant-numeric: tabular-nums; }
+.sv-groups li > span { display: flex; flex-wrap: wrap; gap: 5px; }
+.sv-groups em { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 2px 10px 2px 6px; border: 1px solid var(--line); border-radius: 999px; font-style: normal; font-size: var(--fs-xs); }
+.sv-groups em[data-own="true"] { border-color: var(--ok); }
+.sv-groups li[data-none="true"] { opacity: 0.55; }
+.sv-groups li[data-none="true"] b { color: var(--danger); }
+.sv-legend { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.sv-legend i { flex: none; width: 12px; height: 12px; border: 1px solid var(--ok); border-radius: 4px; }
+.sv-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sv-notes li { padding: 8px 12px; border-radius: 12px; border: 1px solid var(--ok); color: var(--ok); font-size: var(--fs-sm); }
+.sv-notes li[data-rare="true"] { border-color: var(--danger); color: var(--danger); }
+.sv-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-size: var(--fs-sm); }
 .sv-timeline li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
 .sv-timeline li:first-child { border-top: 0; padding-top: 0; }
 .sv-timeline p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

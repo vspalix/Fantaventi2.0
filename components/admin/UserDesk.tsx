@@ -28,9 +28,11 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
   const roleMissing = users.length > 0 && users.every((user) => user.platformRole === "unknown");
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
+  // I più recenti per primi.
+  const byNewest = [...users].sort((left, right) => (right.createdAt ?? "").localeCompare(left.createdAt ?? ""));
   const found = needle
-    ? users.filter((user) => [user.firstName, user.lastName, user.displayName, user.email, user.phone, ...user.teamNames].join(" ").toLowerCase().includes(needle))
-    : users;
+    ? byNewest.filter((user) => [user.firstName, user.lastName, user.displayName, user.email, user.phone, ...user.teamNames].join(" ").toLowerCase().includes(needle))
+    : byNewest;
   const realCount = users.filter((user) => !isTest(user)).length;
   const tests = found.filter(isTest);
   const { shown, more } = useShown(found.filter((user) => !isTest(user)), 50, "altri");
@@ -143,7 +145,7 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
             <strong>{name}</strong>
             {user.platformRole === "super_admin" ? <span className="user-tag">super admin</span> : null}
           </span>
-          <span className="user-mail">{user.email || "—"}</span>
+          <span className="user-mail">{user.email || "—"}{user.createdAt ? ` · iscritto il ${new Date(user.createdAt).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}` : ""}</span>
           {matches ? <span className="user-mail">{matches}</span> : null}
         </button>
         {open ? (

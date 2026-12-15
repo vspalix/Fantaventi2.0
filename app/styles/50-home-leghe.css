@@ -246,7 +246,7 @@ button.adl-swap { cursor: pointer; }
 
 /* Dashboard admin: filtro per gioco, riquadro grande degli iscritti e una scheda per gioco. */
 .db.dh { gap: 10px; }
-.dh-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
+.dh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -2px; padding: 2px; }
 .dh-chips::-webkit-scrollbar { display: none; }
 .sa-root .dh-chips button { flex: 1 0 auto; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255, 240, 210, 0.14); background: #1a1815; color: #ada594; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .sa-root .dh-chips button[aria-pressed="true"] { border-color: #d8b66a; background: #d8b66a; color: #1b1406; }

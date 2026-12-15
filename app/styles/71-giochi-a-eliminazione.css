@@ -78,6 +78,9 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-todo strong { overflow-wrap: anywhere; }
 .sv-todo small { color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .sv-todo button { min-height: 40px; padding: 6px 16px; }
+.sv-todo .sv-todo-group { display: grid; justify-content: stretch; }
+.sv-todo-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sv-todo-row > small { flex: 1 1 100%; }
 .sv-names { overflow-wrap: anywhere; }
 .sv-path p.sv-free { display: flex; justify-content: space-between; gap: 10px; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--ok-line); background: var(--ok-soft); color: var(--text); }
 .sv-free strong { color: var(--ok); }

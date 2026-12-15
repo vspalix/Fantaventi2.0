@@ -137,14 +137,19 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         {due.length === 0 ? <p className="sv-alive">{view.players.length === 0 ? "Ancora nessun iscritto." : "Hanno pagato tutti."}</p> : null}
         {due.length > 6 ? <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(20); }} placeholder="Cerca per nome o email" aria-label="Cerca chi deve pagare" /> : null}
         <ul className="sv-todo">
-          {shown.slice(0, limit).map((item) => (
-            <li key={item.key}>
+          {groupByPlayer(shown.slice(0, limit)).map((group) => (
+            <li key={group.player.id} className="sv-todo-group">
               <span>
-                <strong>{item.player.name}</strong>
-                <small>{item.what}{item.player.email ? ` · ${item.player.email}` : ""}</small>
+                <strong>{group.player.name}</strong>
+                {group.player.email ? <small>{group.player.email}</small> : null}
               </span>
-              <button type="button" className="primary" disabled={busy} onClick={() => void act(item.body, `${item.player.name}: pagato`)}>Pagato</button>
-              <button type="button" className="danger" disabled={busy} onClick={() => void act({ action: "exclude", pathId: item.path.id, excluded: true }, "Escluso", `Escludere ${item.player.name} (${item.path.label})? Potrai riammetterlo da Iscritti.`)}>Escludi</button>
+              {group.items.map((item) => (
+                <div key={item.key} className="sv-todo-row">
+                  <small>{item.what}</small>
+                  <button type="button" className="primary" disabled={busy} onClick={() => void act(item.body, `${item.player.name}: pagato`)}>Pagato</button>
+                  <button type="button" className="danger" disabled={busy} onClick={() => void act({ action: "exclude", pathId: item.path.id, excluded: true }, "Escluso", `Escludere ${item.player.name} (${item.path.label})? Potrai riammetterlo da Iscritti.`)}>Escludi</button>
+                </div>
+              ))}
             </li>
           ))}
         </ul>
@@ -155,10 +160,15 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         <section className="card stack">
           <h2>Possono rientrare ({rebuys.length})</h2>
           <ul className="sv-todo">
-            {rebuys.map(({ player, path }) => (
-              <li key={path.id}>
-                <span><strong>{player.name}</strong><small>{path.label} · fuori al turno {path.eliminatedTurn}</small></span>
-                <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "rebuy", pathId: path.id }, "Rientro registrato", `Far rientrare ${player.name} (${path.label})?`)}>Fai rientrare</button>
+            {groupByPlayer(rebuys.map((item) => ({ ...item, key: item.path.id }))).map((group) => (
+              <li key={group.player.id} className="sv-todo-group">
+                <span><strong>{group.player.name}</strong></span>
+                {group.items.map(({ path, player }) => (
+                  <div key={path.id} className="sv-todo-row">
+                    <small>{path.label} · fuori al turno {path.eliminatedTurn}</small>
+                    <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "rebuy", pathId: path.id }, "Rientro registrato", `Far rientrare ${player.name} (${path.label})?`)}>Fai rientrare</button>
+                  </div>
+                ))}
               </li>
             ))}
           </ul>
@@ -520,6 +530,17 @@ function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
       ) : null}
     </>
   );
+}
+
+/** Una riga per persona, con sotto i suoi percorsi: il nome non si ripete. */
+function groupByPlayer<T extends { player: { id: string } }>(items: T[]) {
+  const groups = new Map<string, { player: T["player"]; items: T[] }>();
+  for (const item of items) {
+    const group: { player: T["player"]; items: T[] } = groups.get(item.player.id) ?? { player: item.player, items: [] };
+    group.items.push(item);
+    groups.set(item.player.id, group);
+  }
+  return [...groups.values()];
 }
 
 /** Un nome per persona: chi ha più percorsi da scegliere dice quali, «Mario (percorsi 1 e 3)». */

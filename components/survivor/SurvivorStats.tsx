@@ -9,7 +9,7 @@ import type { Board } from "@/lib/survivor/board";
 // chi ha ancora chi, il torneo turno per turno e le squadre che hanno eliminato più gente.
 
 const TRAITORS = 3;
-const paths = (count: number) => (count === 1 ? "percorso" : "percorsi");
+const players = (count: number) => (count === 1 ? "giocatore" : "giocatori");
 
 export function SurvivorStats({ board }: { board: Board }) {
   if (!board.round) return <section className="card stack"><h2>Statistiche</h2><p className="muted">Arrivano alla prima chiusura delle scelte.</p></section>;
@@ -22,11 +22,11 @@ export function SurvivorStats({ board }: { board: Board }) {
   );
 }
 
-/** Per ogni squadra, quanti percorsi ancora in gioco possono sceglierla (o l'hanno già usata). E se ce l'hai tu. */
+/** Per ogni squadra, quanti giocatori ancora in gioco possono sceglierla (o l'hanno già usata). E se ce l'hai tu. */
 function Holders({ board }: { board: Board }) {
   const [picked, setPicked] = useState("");
   const [mode, setMode] = useState<"free" | "used">("free");
-  const mine = board.insights.mine.filter((path) => path.alive);
+  const mine = board.insights.mine.filter((path) => path.alive).sort((left, right) => left.label.localeCompare(right.label, "it", { numeric: true }));
   const path = mine.find((item) => item.label === picked) ?? mine[0] ?? null;
   const total = board.usage.paths;
   if (total === 0) return null;
@@ -49,7 +49,7 @@ function Holders({ board }: { board: Board }) {
   }) : [];
   return (
     <section className="card stack">
-      <div className="sv-card-head"><h3>Le squadre nei percorsi</h3><small>{total} {paths(total)} in gioco</small></div>
+      <div className="sv-card-head"><h3>Le squadre dei giocatori</h3><small>{total} {players(total)} in gioco</small></div>
       {mine.length > 1 ? (
         <div className="sv-strip" role="tablist" aria-label="Il tuo percorso">
           {mine.map((item) => (
@@ -63,7 +63,7 @@ function Holders({ board }: { board: Board }) {
         </ul>
       ) : null}
       {flat ? (
-        <p className="muted">Nessuna squadra è stata ancora usata: tutti i percorsi le hanno tutte.</p>
+        <p className="muted">Nessuna squadra è stata ancora usata: tutti i giocatori le hanno tutte.</p>
       ) : (
         <>
           <div className="sv-strip" role="tablist" aria-label="Come ordinarle">
@@ -84,7 +84,7 @@ function Holders({ board }: { board: Board }) {
               </li>
             ))}
           </ul>
-          {path ? <p className="muted sv-legend"><i /> ce l'hai ancora tu · il numero dice quanti percorsi {mode === "free" ? "possono ancora sceglierle" : "le hanno già usate"}</p> : null}
+          {path ? <p className="muted sv-legend"><i /> ce l'hai ancora tu · il numero dice quanti giocatori {mode === "free" ? "possono ancora sceglierle" : "le hanno già usate"}</p> : null}
         </>
       )}
     </section>
@@ -126,7 +126,7 @@ function renderTurn(turn: Board["insights"]["turns"][number]) {
   );
 }
 
-/** Le squadre che da inizio torneo hanno eliminato più percorsi. */
+/** Le squadre che da inizio torneo hanno eliminato più giocatori. */
 function Traitors({ board }: { board: Board }) {
   const traitors = board.favourites.filter((team) => team.out > 0)
     .sort((left, right) => right.out - left.out || left.name.localeCompare(right.name, "it"))
@@ -134,7 +134,7 @@ function Traitors({ board }: { board: Board }) {
   if (traitors.length === 0) return null;
   return (
     <section className="card stack">
-      <div className="sv-card-head"><h3>Le traditrici</h3><small>da inizio torneo</small></div>
+      <div className="sv-card-head"><h3>Le squadre che eliminano di più</h3><small>da inizio torneo</small></div>
       <ul className="sv-traitors">
         {traitors.map((team) => (
           <li key={team.id}>

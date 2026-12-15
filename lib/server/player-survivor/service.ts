@@ -83,6 +83,7 @@ export async function playerScreen(userId: string, superAdmin: boolean, wanted: 
       turn: turn && week ? { number: turn.number, matchday: week.number, deadline: turn.deadline_at, closed, settled: Boolean(turn.settled_at) } : null,
       me: entry && turn && week ? {
         alive: entry.status === "alive",
+        winner: Boolean(row.winners?.includes(entry.id)),
         eliminatedTurn: entry.eliminated_turn,
         fourth: fourthFor(state, entry.id, turn),
         picks: state.picks.filter((pick) => pick.turn_id === turn.id && pick.entry_id === entry.id).sort((a, b) => a.slot - b.slot)

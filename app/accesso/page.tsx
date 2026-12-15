@@ -12,7 +12,7 @@ import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { safeVenuePath } from "@/lib/survivor/venue";
 import { safeGamePath } from "@/lib/games";
 
-type Query = Promise<{ next?: string; nuovo?: string }>;
+type Query = Promise<{ next?: string; nuovo?: string; registrati?: string }>;
 
 function inviteCodeOf(next: string | null) {
   return next ? normalizeInviteCode(new URLSearchParams(next.slice(next.indexOf("?") + 1)).get("code")) : null;
@@ -54,7 +54,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
         </div>
       ) : null}
       {hasPublicSupabaseEnv()
-        ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" ? "sign-up" : "sign-in"} rulesHref={gameRules(query.next)} /></div>
+        ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" || query.registrati === "1" ? "sign-up" : "sign-in"} rulesHref={gameRules(query.next)} /></div>
         : <SetupNotice />}
     </section>
   );

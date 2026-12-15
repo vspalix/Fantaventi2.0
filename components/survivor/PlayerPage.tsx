@@ -29,6 +29,7 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     }) : null;
     const status = entryLabel(entry?.[competition]);
     const back = `next=${encodeURIComponent(game.path)}`;
+    const started = entry?.[competition] === "closed";
     return (
       <section className="card stack survivor-hero">
         <CompetitionLogo competition={competition} className="game-logo" />
@@ -36,7 +37,13 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
         <em className="game-slogan">{game.slogan}</em>
         <p>Una squadra di {game.league} a turno: se vince vai avanti, se pareggia o perde sei fuori. L&apos;ultimo che resta, vince.</p>
         {status ? <p className="survivor-landing__status">{status}</p> : null}
-        <Link className="primary" href={`/accesso?nuovo=1&${back}`}>Crea il tuo account</Link>
+        {started ? (
+          <p className="muted">
+            Questo torneo è già partito e non si può più entrare. Crea l&apos;account adesso: sei pronto per il prossimo
+            e intanto leggi come funziona.
+          </p>
+        ) : null}
+        <Link className="primary" href={`/accesso?nuovo=1&${back}`}>{started ? "Crea l'account per il prossimo torneo" : "Crea il tuo account"}</Link>
         <Link className="ghost" href={`/accesso?${back}`}>Ho già un account</Link>
         <Link href={`${game.path}/regolamento`}>Regolamento</Link>
         <Link href={`${game.path}/faq`}>FAQ</Link>

@@ -12,9 +12,17 @@ export function TournamentPicker({ path, current, tournaments }: { path: string;
     <label className="adm-field">
       <span>Torneo</span>
       <select value={current} onChange={(event) => router.push(`${path}/${event.target.value}`)}>
-        {tournaments.map((item) => (
-          <option key={item.id} value={item.id}>{item.name}{item.isTest ? " (prova)" : ""} · {STATUS_LABEL[item.status]}</option>
+        {/* I tornei veri per primi, quelli di prova in un gruppo a parte. */}
+        {tournaments.filter((item) => !item.isTest).map((item) => (
+          <option key={item.id} value={item.id}>{item.name} · {STATUS_LABEL[item.status]}</option>
         ))}
+        {tournaments.some((item) => item.isTest) ? (
+          <optgroup label="Prove">
+            {tournaments.filter((item) => item.isTest).map((item) => (
+              <option key={item.id} value={item.id}>{item.name} · {STATUS_LABEL[item.status]}</option>
+            ))}
+          </optgroup>
+        ) : null}
       </select>
     </label>
   );

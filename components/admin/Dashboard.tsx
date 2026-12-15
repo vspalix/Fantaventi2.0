@@ -92,7 +92,7 @@ export function Dashboard({ data, games, overview, hidden, general, initial }: P
             <Tiles items={[
               { value: people.playing, total: people.users, label: `Attivi (${PLAYING_DAYS} gg)` },
               { value: people.withPush, total: people.users, label: "Notifiche attive" },
-              { value: people.withoutGame, label: "Senza un gioco" },
+              { value: people.withoutGame, label: "In nessun gioco" },
             ]} />
           </>
         ) : <p className="sa-muted">I numeri sulle persone non si sono caricati. Ricarica tra poco.</p>}

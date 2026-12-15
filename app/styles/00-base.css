@@ -766,3 +766,10 @@ label.check-line { display: flex; align-items: center; gap: 10px; color: var(--t
   font-size: 17px;
 }
 .rosa-info { margin-top: 12px; }
+
+/* Suggerimento sotto un campo: diventa rosso se il valore scritto non va. */
+label small[data-bad="true"] { color: var(--danger); }
+/* Come si gioca, nella home di chi non è entrato. */
+.how-to { display: grid; gap: 8px; }
+.how-to ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.how-to__links { display: flex; flex-wrap: wrap; gap: 16px; }

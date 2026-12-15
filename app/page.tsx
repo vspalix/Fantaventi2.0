@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RememberBoard } from "@/components/home/HomeCache";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
@@ -59,6 +60,9 @@ export default async function HomePage() {
     }) : Promise.resolve(null),
   ]);
 
+  // Se tutti i tornei visibili sono già partiti, chi arriva non deve restare con un vicolo cieco.
+  const tournaments = [shown.includes("survivor") ? entry?.["serie-a"] : null, shown.includes("lms") ? entry?.premier : null].filter(Boolean);
+  const tournamentsStarted = tournaments.length > 0 && tournaments.every((status) => status === "closed");
   return (
     <div className="survivor-landing">
       <header className="survivor-landing__hero">
@@ -101,6 +105,24 @@ export default async function HomePage() {
           href={GAME_HOMES["player-survivor"]}
         /> : null}
       </section>
+      <section className="card how-to" aria-label="Come si gioca">
+        <h2>Come si gioca</h2>
+        <ol>
+          <li>A ogni turno scegli una squadra.</li>
+          <li>Se vince vai avanti, se pareggia o perde sei fuori.</li>
+          <li>L&apos;ultimo che resta, vince.</li>
+        </ol>
+        <p className="how-to__links">
+          <Link href="/survivor/regolamento">Regolamento</Link>
+          <Link href="/survivor/faq">FAQ</Link>
+        </p>
+      </section>
+      {tournamentsStarted ? (
+        <p className="muted survivor-landing__note">
+          I tornei in corso sono già partiti. Crea l&apos;account adesso: ti fai trovare pronto quando ne apriamo uno nuovo.
+          {" "}<Link href="/accesso?nuovo=1">Crea il tuo account</Link>
+        </p>
+      ) : null}
       <LegalLinks />
     </div>
   );

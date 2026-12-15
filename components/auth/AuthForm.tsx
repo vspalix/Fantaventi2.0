@@ -155,7 +155,11 @@ export function AuthForm({ initialMode = "sign-in", rulesHref = "/regolamento" }
         </label>
         <label>
           Password
-          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" minLength={6} required />
+          <input type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
+          <span>Mostra la password</span>
         </label>
         {error ? <p className="banner">{error}</p> : null}
         <button className="primary" type="submit" disabled={pending}>{pending ? "Accedo…" : "Accedi"}</button>
@@ -173,6 +177,7 @@ export function AuthForm({ initialMode = "sign-in", rulesHref = "/regolamento" }
       <label>
         Username
         <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="nickname" autoCapitalize="none" minLength={3} maxLength={20} pattern="[A-Za-z0-9_.\-]{3,20}" title="Da 3 a 20 lettere, numeri, punti, trattini o underscore" required />
+        <small className="muted" data-bad={username !== "" && !/^[A-Za-z0-9_.\-]{3,20}$/.test(username)}>Da 3 a 20 caratteri: lettere, numeri, punto, trattino o underscore.</small>
       </label>
       <label>
         Email

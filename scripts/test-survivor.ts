@@ -96,6 +96,16 @@ export function runSurvivorChecks() {
     same("Rinviata prima della chiusura: non si passa gratis", settlement(early, early.turns[0], 200)?.eliminated, ["p"]);
     same("Rinviata dopo la chiusura: la scelta resta", missingPicks(late, late.turns[0]), []);
     same("Rinviata dopo la chiusura: si passa", settlement(late, late.turns[0], 200), { outcomes: [{ pickId: "k", outcome: "postponed" }], eliminated: [] });
+
+    // Ultima partita finita ma ancora senza dato ufficiale: il risultato letto subito basta per chiudere la giornata.
+    const provisional = (score: [number, number] | null): Snapshot => {
+      const base = snapshotWith([]);
+      const matches = [{ id: "m3", homeClubId: "c1", awayClubId: "c2", homeGoals: null, awayGoals: null, finished: false, held: false, kickoffAt: 100, live: score }];
+      return { ...base, turns: [{ ...base.turns[0], matches }] };
+    };
+    same("Risultato letto a fine partita: la giornata si chiude", settlement(provisional([2, 0]), provisional([2, 0]).turns[0], 200), { outcomes: [{ pickId: "k", outcome: "won" }], eliminated: [] });
+    same("Risultato letto a fine partita: chi perde cade", settlement(provisional([0, 1]), provisional([0, 1]).turns[0], 200)?.eliminated, ["p"]);
+    same("Nessun risultato: si aspetta", settlement(provisional(null), provisional(null).turns[0], 200), null);
   }
 
   same("Squadre usate: non tornano", clubChoices(CLUBS, ["c1", "c2"]).available.length, 18);

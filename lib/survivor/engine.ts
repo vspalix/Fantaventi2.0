@@ -232,13 +232,17 @@ export function withAutoPicks(snapshot: Snapshot, now: number): Snapshot {
  */
 export function settlement(snapshot: Snapshot, turn: Turn, now: number) {
   if (turn.settledAt !== null || !turnClosed(turn, now)) return null;
+  // Appena la partita è finita vale il risultato letto subito (`live`): non si aspetta il dato ufficiale del giorno dopo.
+  const matches = turn.matches.map((match) => (
+    match.finished || match.held || !match.live ? match : { ...match, homeGoals: match.live[0], awayGoals: match.live[1], finished: true }
+  ));
   const outcomes: { pickId: string; outcome: PickOutcome }[] = [];
   const eliminated: string[] = [];
   for (const path of snapshot.paths) {
     if (path.status !== "alive" || path.excluded) continue;
     const pick = snapshot.picks.find((item) => item.pathId === path.id && item.turnId === turn.id);
     // Su una rinviata nota prima della chiusura non si passa: resta solo chi non aveva altre squadre libere.
-    const outcome = !pick ? null : heldTooEarly(turn, pick.clubId) ? "lost" as const : pickOutcome(pick.clubId, turn.matches);
+    const outcome = !pick ? null : heldTooEarly(turn, pick.clubId) ? "lost" as const : pickOutcome(pick.clubId, matches);
     const survives = survivesTurn(outcome);
     if (survives === "pending") return null;
     if (pick && outcome) outcomes.push({ pickId: pick.id, outcome });

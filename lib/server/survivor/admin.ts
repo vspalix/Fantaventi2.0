@@ -77,12 +77,15 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
   if (input.action === "create" || input.action === "createTest") {
     const season = await getCurrentSeason(createAdminSupabase());
     const isTest = input.action === "createTest";
+    const competition = competitionOf(input.competition);
+    // I tornei di prova si distinguono dal numero: «Torneo di prova 1», «2», «3»…
+    const testName = isTest && !input.name ? `Torneo di prova ${await nextTestNumber(competition)}` : "";
     const created = await service.createTournament(actorId, {
-      name: input.name || (isTest ? "Torneo di prova" : ""),
+      name: input.name || testName,
       isTest,
       seasonId: season.id,
       startMatchday: input.startMatchday ?? null,
-      competition: competitionOf(input.competition),
+      competition,
     });
     if (isTest) await service.addFakePlayers(created, 6);
     return created;
@@ -124,4 +127,11 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
   else if (input.action === "randomResults") await service.randomResults(id);
   else throw fail("Azione non prevista.", 400);
   return id;
+}
+
+/** Il numero dopo il più alto già usato dai tornei di prova di questo campionato. */
+async function nextTestNumber(competition: Competition) {
+  const rows = await listTournamentRows(competition);
+  const used = rows.filter((row) => row.is_test).map((row) => Number(/(\d+)\s*$/.exec(row.name)?.[1] ?? 0));
+  return Math.max(0, ...used) + 1;
 }

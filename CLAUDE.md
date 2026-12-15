@@ -90,6 +90,10 @@ Vanno aggiornati insieme: il codice, la prova in `scripts/`, le FAQ (`lib/faq.ts
 - I file di emergenza dei voti (CSV/JSON) non dicono la giornata: controllarla a mano.
 - Provare cose che scrivono senza toccare il database vero: `docs/COPIA_LOCALE.md`.
 
+## Rimandati per scelta (non sono difetti)
+
+Decisi dal proprietario: titolare nella privacy, verifica legale dei montepremi in denaro, dominio proprio, email confermata e limite alle iscrizioni. Nel codice sono segnati con «RIMANDATO».
+
 ## Tenere aggiornata questa guida
 
 - Si aggiorna **nella stessa Pull request** che cambia una regola, un comando o una cartella.

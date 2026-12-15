@@ -58,6 +58,8 @@ export function SurvivorDesk({ initial, initialTab, settings }: { initial: Admin
       if (data.detail) setView(data.detail);
       if (done) pushToast("ok", done);
       if (body.action === "delete") router.push(COMPETITIONS[tournament.competition ?? "serie-a"].adminPath);
+      // Il nome compare anche nell'elenco dei tornei in alto, che arriva dalla pagina: si rilegge.
+      else if (body.action === "update") router.refresh();
     } catch (error) {
       pushToast("err", (error as Error).message);
     } finally {
@@ -490,6 +492,7 @@ function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} required />
         </label>
         <label>
+          {/* RIMANDATO, deciso dal proprietario il 14/12/2026: da fare più avanti, non è un difetto da segnalare nei controlli. Montepremi in denaro con quota d'iscrizione: va verificato con un esperto prima di crescere. */}
           Montepremi (scritto da te, lo vedono i giocatori)
           <textarea value={prize} onChange={(event) => setPrize(event.target.value)} maxLength={300} rows={2} placeholder="Es. 500 € al vincitore" />
         </label>
@@ -524,7 +527,7 @@ function namesWithPaths(items: { id: string; name: string; label: string }[]) {
   const byPlayer = new Map<string, { name: string; numbers: string[] }>();
   for (const item of items) {
     const kept = byPlayer.get(item.id) ?? { name: item.name, numbers: [] };
-    kept.numbers.push(item.label.replace(/^\D+/, "") || item.label);
+    kept.numbers.push(/\d+/.exec(item.label)?.[0] ?? item.label);
     byPlayer.set(item.id, kept);
   }
   return [...byPlayer.values()].map(({ name, numbers }) => {

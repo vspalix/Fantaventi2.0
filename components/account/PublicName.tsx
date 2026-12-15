@@ -39,7 +39,7 @@ export function PublicName({ current }: { current: string }) {
 
   return (
     <form className="card stack" onSubmit={(event) => void save(event)}>
-      <h2 id="ac-username">Username</h2>
+      <h2 id="ac-username">Nome pubblico</h2>
       <div className="ac-row">
         <input
           aria-labelledby="ac-username"
@@ -53,7 +53,7 @@ export function PublicName({ current }: { current: string }) {
         />
         <button className="primary" type="submit" disabled={pending || !isPublicHandle(username.trim())}>Salva</button>
       </div>
-      <p className="small muted">È il nome che gli altri vedono nelle classifiche e nelle liste dei giochi.</p>
+      <p className="small muted">È il nome che gli altri vedono nelle classifiche e nelle liste dei giochi. Meglio non usare l'email o il cognome.</p>
       {error ? <p className="banner">{error}</p> : null}
       {notice ? <p className="banner ok">{notice}</p> : null}
     </form>

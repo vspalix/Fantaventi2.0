@@ -97,7 +97,7 @@ export function TurnPicks({ round, onOpen }: { round: RoundBoard; onOpen: () => 
       <RoundTitle round={round} />
       <TurnBar round={round} />
       {round.teams.length === 0 ? <span className="muted">Nessuno ha scelto in questo turno.</span> : null}
-      {round.noPick > 0 ? <span className="sv-dead">{round.noPick === 1 ? "1 percorso non ha scelto e non aveva squadre libere: eliminato." : `${round.noPick} percorsi non hanno scelto e non avevano squadre libere: eliminati.`}</span> : null}
+      {round.noPick > 0 ? <span className="sv-dead">{round.noPick === 1 ? "1 giocatore non ha scelto e non aveva squadre libere: eliminato." : `${round.noPick} giocatori non hanno scelto e non avevano squadre libere: eliminati.`}</span> : null}
       <span className="sv-turn-go">Vedi le scelte squadra per squadra ›</span>
     </button>
   );
@@ -112,13 +112,13 @@ export const NO_PICK = "nessuna";
  */
 export function ClubChips({ teams, noPick = 0, onTeam }: {
   teams: BoardTeam[];
-  /** Percorsi senza scelta: hanno una pillola a parte. */
+  /** Giocatori senza scelta: hanno una pillola a parte. */
   noPick?: number;
   onTeam: (clubId: string) => void;
 }) {
   const sorted = [...teams].sort((a, b) => b.paths - a.paths || a.name.localeCompare(b.name, "it"));
   return (
-    <ul className="sv-clubchips" aria-label="Squadre scelte e quanti percorsi">
+    <ul className="sv-clubchips" aria-label="Squadre scelte e quanti giocatori">
       {sorted.map((team) => {
         const mood = teamMood(team);
         const inner = (

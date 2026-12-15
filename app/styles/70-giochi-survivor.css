@@ -211,7 +211,9 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-legend i { flex: none; width: 12px; height: 12px; border: 1px solid var(--ok); border-radius: 4px; }
 .sv-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sv-notes li { padding: 8px 12px; border-radius: 12px; border: 1px solid var(--ok); color: var(--ok); font-size: var(--fs-sm); }
-.sv-notes li[data-rare="true"] { border-color: var(--danger); color: var(--danger); }
+.sv-notes li[data-rare="true"] { border-color: var(--accent); color: var(--accent); }
+/* Sul computer la schermata di gioco resta una colonna comoda, al centro. */
+@media (min-width: 900px) { .sv { max-width: 720px; margin-inline: auto; width: 100%; } }
 .sv-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-size: var(--fs-sm); }
 .sv-timeline li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
 .sv-timeline li:first-child { border-top: 0; padding-top: 0; }

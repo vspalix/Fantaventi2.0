@@ -202,7 +202,21 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
   const open = (next: Tab) => {
     setTab(next);
     window.scrollTo(0, 0);
+    // Ogni scheda ha il suo indirizzo: «Indietro» torna alla scheda di prima e il link si può condividere.
+    const url = new URL(window.location.href);
+    if (next === "home") url.searchParams.delete("scheda");
+    else url.searchParams.set("scheda", next);
+    window.history.pushState(null, "", url);
   };
+  useEffect(() => {
+    const read = () => {
+      const wanted = new URLSearchParams(window.location.search).get("scheda");
+      setTab(TABS.find((item) => item.id === wanted)?.id ?? "home");
+    };
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
 
   return (
     <div className="stack sv">

@@ -95,7 +95,7 @@ export function SurvivorTurns({ tournamentId, latest, onBack }: {
             {chosen ? <SurvivorBadge teamName={chosen.name} size={40} /> : <Skull className="sv-skull" />}
             <div>
               <h2>{chosen?.name ?? "Senza scelta"}</h2>
-              <p>{chosen ? teamNote(chosen) : "eliminati"} · {shown.length} {shown.length === 1 ? "percorso" : "percorsi"}</p>
+              <p>{chosen ? teamNote(chosen) : "eliminati"} · {shown.length} {shown.length === 1 ? "giocatore" : "giocatori"}</p>
             </div>
           </div>
           {list}

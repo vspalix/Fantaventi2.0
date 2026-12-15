@@ -126,7 +126,7 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   return (
     <>
       <div className="sv-tiles">
-        {([["Iscritti", view.players.length], ["Percorsi in gioco", view.standing.alive], ["Percorsi eliminati", view.standing.out], ["Da incassare", due.length]] as const).map(([label, value]) => (
+        {([["Iscritti", view.players.length], ["Giocatori in gioco", view.standing.alive], ["Giocatori eliminati", view.standing.out], ["Da incassare", due.length]] as const).map(([label, value]) => (
           <div key={label}><strong>{value}</strong><small>{label}</small></div>
         ))}
       </div>

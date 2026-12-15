@@ -689,7 +689,7 @@ function checkHtml(html: string, view: View, nameOfUser: (id: string) => string,
     else if (view.isTest) check(html.includes("Torneo di prova: le scelte le chiude l'admin."), "scritta del torneo di prova mancante");
     else check(/Si sceglie entro (lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica) \d{1,2} \S+ alle ore \d{2}:\d{2}\./.test(html), `scadenza non leggibile: ${html.slice(html.indexOf("Si sceglie"), html.indexOf("Si sceglie") + 80)} / ${html.slice(0, 200)}`);
   }
-  if (view.me && !view.me.alive) check(html.includes(`Sei fuori dal turno ${view.me.eliminatedTurn}.`), "scritta 'Sei fuori' mancante");
+  if (view.me && !view.me.alive) check(html.includes(view.me.winner ? `vinci a pari merito` : `Sei fuori dal turno ${view.me.eliminatedTurn}.`), "scritta 'Sei fuori' o del pari merito mancante");
   if (view.me?.alive && view.turn && !view.turn.closed && view.status === "open") {
     check(html.includes("La tua scelta") && html.includes("Salva la scelta"), "sezione di scelta mancante");
     check(html.includes("Difensore") && html.includes("Centrocampista") && html.includes("Attaccante"), "ruoli mancanti");

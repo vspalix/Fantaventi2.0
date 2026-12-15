@@ -65,7 +65,7 @@ export function PlayerSurvivorGame({ initial }: { initial: PlayerScreen }) {
           <p>{turn.closed ? "Scelte chiuse: si aspettano i risultati." : view.isTest ? "Torneo di prova: le scelte le chiude l'admin." : `Si sceglie entro ${WHEN.format(new Date(turn.deadline))}.`}</p>
         ) : null}
         {view.canEnter ? <button type="button" className="primary" disabled={busy} onClick={() => void send({ action: "enter" })}><BusyLabel pending={busy} idle="Entra nel torneo" busy="Entro…" /></button> : null}
-        {me && !me.alive ? <p className="banner">Sei fuori dal turno {me.eliminatedTurn}.</p> : null}
+        {me && !me.alive ? <p className="banner">{me.winner ? `Siete usciti tutti insieme al turno ${me.eliminatedTurn}: vinci a pari merito.` : `Sei fuori dal turno ${me.eliminatedTurn}.`}</p> : null}
       </section>
 
       {picking ? (
@@ -74,6 +74,11 @@ export function PlayerSurvivorGame({ initial }: { initial: PlayerScreen }) {
           {me?.fourth ? <p>Hai la <strong>quarta scelta</strong>: un centrocampista in più.</p> : null}
           {slots.map((item) => {
             const player = chosen[item.slot] ? nameOf(chosen[item.slot]) : null;
+            const options = open === item.slot
+              ? view.pool
+                .filter((option) => option.role === item.role && (!taken.has(option.id) || chosen[item.slot] === option.id))
+                .filter((option) => !query || `${option.name} ${option.club}`.toLowerCase().includes(query))
+              : [];
             return (
               <div key={item.slot} className="stack">
                 <button type="button" className="ghost ps-slot" aria-expanded={open === item.slot} onClick={() => { setOpen(open === item.slot ? null : item.slot); setSearch(""); }}>
@@ -82,12 +87,10 @@ export function PlayerSurvivorGame({ initial }: { initial: PlayerScreen }) {
                 </button>
                 {open === item.slot ? (
                   <div className="stack">
-                    <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cerca nome o squadra" aria-label="Cerca" />
+                    <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cerca nome o squadra" aria-label="Cerca" autoFocus />
                     <ul className="ps-list">
-                      {view.pool
-                        .filter((option) => option.role === item.role && (!taken.has(option.id) || chosen[item.slot] === option.id))
-                        .filter((option) => !query || `${option.name} ${option.club}`.toLowerCase().includes(query))
-                        .map((option) => (
+                      {options.length === 0 ? <li className="muted">Nessun calciatore trovato.</li> : null}
+                      {options.map((option) => (
                           <li key={option.id}>
                             <button type="button" className="text-button" onClick={() => { setChosen({ ...chosen, [item.slot]: option.id }); setOpen(null); }}>
                               <strong>{option.name}</strong>

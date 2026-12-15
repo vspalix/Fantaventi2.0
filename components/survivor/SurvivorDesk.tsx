@@ -58,6 +58,8 @@ export function SurvivorDesk({ initial, initialTab, settings }: { initial: Admin
       if (data.detail) setView(data.detail);
       if (done) pushToast("ok", done);
       if (body.action === "delete") router.push(COMPETITIONS[tournament.competition ?? "serie-a"].adminPath);
+      // Il nome compare anche nell'elenco dei tornei in alto, che arriva dalla pagina: si rilegge.
+      else if (body.action === "update") router.refresh();
     } catch (error) {
       pushToast("err", (error as Error).message);
     } finally {
@@ -525,7 +527,7 @@ function namesWithPaths(items: { id: string; name: string; label: string }[]) {
   const byPlayer = new Map<string, { name: string; numbers: string[] }>();
   for (const item of items) {
     const kept = byPlayer.get(item.id) ?? { name: item.name, numbers: [] };
-    kept.numbers.push(item.label.replace(/^\D+/, "") || item.label);
+    kept.numbers.push(/\d+/.exec(item.label)?.[0] ?? item.label);
     byPlayer.set(item.id, kept);
   }
   return [...byPlayer.values()].map(({ name, numbers }) => {

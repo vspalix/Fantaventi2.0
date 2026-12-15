@@ -28,18 +28,18 @@
     "docx": "^9.15.3",
     "exceljs": "^4.4.0",
     "jpeg-js": "^0.4.4",
-    "next": "^15.5.6",
+    "next": "^16.5.1",
     "postgres": "^4.1.0",
     "qrcode-generator": "2.0.4",
-    "react": "^19.1.1",
-    "react-dom": "^19.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
     "@types/node": "^22.19.0",
-    "@types/react": "^19.1.16",
-    "@types/react-dom": "^19.1.9",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   },

@@ -58,7 +58,7 @@ Nelle home di Survivor e Last Man Standing c’è anche il «Pronostico gratis»
 
 I «Locali col QR» (Admin › Utenti › Ambassador) portano iscritti senza avere un account: il QR apre `app/qr/` e il codice del locale arriva già scritto quando si entra in Survivor o Last Man Standing (`lib/server/survivor/venues.ts`). L’indirizzo nel QR è `SITE_URL` in `lib/social.ts`: se cambia il dominio, il vecchio deve continuare a portare al nuovo.
 
-- **Tecnologie:** Next.js 15, React 19, TypeScript, stili in `app/styles/` e `app/globals.css`.
+- **Tecnologie:** Next.js 16, React 19, TypeScript, stili in `app/styles/` e `app/globals.css`.
 - **Database e accessi:** Supabase (Irlanda). **Pubblicazione:** Vercel, funzioni a Dublino; `vercel.json` resta `{}`.
 - **Attività automatiche:** `.github/workflows/` (voti, indisponibili).
 - **Cartelle:** `app/` pagine e API, `components/` interfaccia, `lib/` regole, `lib/server/` logica del server, `scripts/` prove, `supabase/` database, `docs/` approfondimenti.
@@ -68,7 +68,7 @@ Le regole tecniche dettagliate (voti, sveglie, notifiche, leghe, coppa, admin) s
 ## Regole tecniche da ricordare
 
 - **Errori:** mai ignorarli in silenzio. Nelle API `apiError(...)`, nelle schermate `publicError(...)` (`lib/server/api-error.ts`). Niente dati personali o chiavi negli avvisi.
-- **Accessi:** ogni pagina e API con dati riservati controlla da sola l'utente. `middleware.ts` non autorizza niente. Sotto `/admin` sempre `requireSuperAdmin()`.
+- **Accessi:** ogni pagina e API con dati riservati controlla da sola l'utente. `proxy.ts` (il vecchio `middleware`) non autorizza niente. Sotto `/admin` sempre `requireSuperAdmin()`.
 - **Velocità** (requisito forte): letture indipendenti insieme (`Promise.all`), non in fila.
 - **Memoria condivisa** (`lib/server/shared-cache.ts`): solo dati uguali per tutti. Chi scrive calciatori, club o annunci la svuota con `forgetShared`.
 - **Supabase taglia a 1000 righe** senza errore: usare `readAllRows` (`lib/server/read-all.ts`).

@@ -145,7 +145,8 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
             <strong>{name}</strong>
             {user.platformRole === "super_admin" ? <span className="user-tag">super admin</span> : null}
           </span>
-          <span className="user-mail">{user.email || "—"}{user.createdAt ? ` · iscritto il ${new Date(user.createdAt).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}` : ""}</span>
+          <span className="user-mail">{user.email || "—"}</span>
+          {user.createdAt ? <span className="user-mail">Iscritto il {new Date(user.createdAt).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}</span> : null}
           {matches ? <span className="user-mail">{matches}</span> : null}
         </button>
         {open ? (

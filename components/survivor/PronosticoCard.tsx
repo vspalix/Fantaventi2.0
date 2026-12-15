@@ -9,7 +9,7 @@ import { pushToast } from "@/lib/toast";
 
 const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
 
-/** Il pronostico gratis: lo stato sta in chi lo mostra, così resta anche cambiando scheda. */
+/** Il gioco bonus: lo stato sta in chi lo mostra, così resta anche cambiando scheda. */
 export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onChange: (next: PronosticoScreen) => void }) {
   /** La risposta appena toccata si vede subito, mentre si salva. */
   const [pending, setPending] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
       const data = await response.json() as { pronostico?: PronosticoScreen | null; error?: string };
       if (!response.ok || !data.pronostico) throw new Error(data.error || "Operazione non riuscita.");
       onChange(data.pronostico);
-      pushToast("ok", `Pronostico salvato: ${choiceLabel(item.market, item.line, choice)}`);
+      pushToast("ok", `Risposta salvata: ${choiceLabel(item.market, item.line, choice)}`);
     } catch (error) {
       pushToast("err", requestErrorText(error));
     } finally {
@@ -37,7 +37,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
 
   const head = (
     <div className="sv-guess-head">
-      <h2>Pronostico gratis</h2>
+      <h2><b>GRATIS</b>Gioco bonus</h2>
       <span aria-label={`${formatNumber(item.alive)} ancora vivi nel gioco bonus`}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.5M18 14.5c1.8.8 3 2.8 3 5.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {formatNumber(item.alive)}
@@ -47,7 +47,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
 
   if (item.late) {
     return (
-      <section className="card stack sv-guess" aria-label="Pronostico gratis">
+      <section className="card stack sv-guess" aria-label="Gioco bonus">
         {head}
         <p className="muted">Il gioco bonus è già iniziato. Entri quando parte il prossimo.</p>
       </section>
@@ -57,7 +57,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
   const out = item.eliminated;
   if (out) {
     return (
-      <section className="card stack sv-guess" aria-label="Pronostico gratis">
+      <section className="card stack sv-guess" aria-label="Gioco bonus">
         {head}
         <p className="sv-guess-end">Sei stato eliminato dal gioco bonus</p>
         <p className="muted">
@@ -71,11 +71,11 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
   }
 
   return (
-    <section className="card stack sv-guess" aria-label="Pronostico gratis">
+    <section className="card stack sv-guess" data-live="true" aria-label="Gioco bonus">
       {head}
       <p className="sv-guess-match">{item.home} - {item.away}</p>
-      <p className="muted">
-        {item.open ? `${questionFor(item.market, item.line)} Rispondi entro ${WHEN.format(item.closesAt)}.` : questionFor(item.market, item.line)}
+      <p className="sv-guess-ask">
+        {questionFor(item.market, item.line)}{item.open ? <small>Gratis · rispondi entro {WHEN.format(item.closesAt)}</small> : null}
       </p>
       <div className="sv-guess-choices">
         {choicesFor(item.market, item.line).map((choice) => (
@@ -92,13 +92,13 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
         ))}
       </div>
       {item.voided ? (
-        <p className="muted">Partita rinviata: non conta. Aspetta il prossimo pronostico.</p>
+        <p className="muted">Partita rinviata: non conta. Aspetta il prossimo.</p>
       ) : item.outcome ? (
         <p className="sv-guess-end" data-right="true">
-          {item.mine ? "Hai indovinato! Aspetta il prossimo pronostico." : `È uscito ${choiceLabel(item.market, item.line, item.outcome)}. Aspetta il prossimo pronostico.`}
+          {item.mine ? "Hai indovinato! Aspetta il prossimo." : `È uscito ${choiceLabel(item.market, item.line, item.outcome)}. Aspetta il prossimo.`}
         </p>
       ) : !item.open ? (
-        <p className="muted">{item.mine ? "Risposta registrata. L'esito arriva dopo il fischio finale." : "Tempo scaduto. Aspetta il prossimo pronostico."}</p>
+        <p className="muted">{item.mine ? "Risposta registrata. L'esito arriva dopo il fischio finale." : "Tempo scaduto. Aspetta il prossimo."}</p>
       ) : (
         <p className="muted">{item.right > 0 ? `Indovinati di fila: ${item.right}. ` : ""}Se sbagli o salti un turno esci dal gioco bonus.</p>
       )}

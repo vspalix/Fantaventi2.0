@@ -43,7 +43,7 @@ export async function loadTurnGames(now = Date.now()): Promise<{ games: GameSumm
     attempt("Admin: numeri di Survivor", survivorViews("serie-a")),
     attempt("Admin: numeri di Last Man Standing", survivorViews("premier")),
     attempt("Admin: numeri di Player Survivor", playerSurvivorViews(now)),
-    attempt("Admin: pronostico gratis", adminPronostici(now)),
+    attempt("Admin: gioco bonus", adminPronostici(now)),
   ]);
   const survivor = (game: "survivor" | "lms", competition: Competition, views: Awaited<ReturnType<typeof survivorViews>> | null): GameSummary => {
     if (!views) return { game, status: "Dati non disponibili", tiles: [], todos: [] };

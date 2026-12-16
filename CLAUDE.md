@@ -60,6 +60,8 @@ Nelle home di Survivor e Last Man Standing c’è anche il «Gioco bonus»: una 
 
 I «Locali col QR» (Admin › Utenti › Ambassador) portano iscritti senza avere un account: il QR apre `app/qr/` e il codice del locale arriva già scritto quando si entra in Survivor o Last Man Standing (`lib/server/survivor/venues.ts`). L’indirizzo nel QR è `SITE_URL` in `lib/social.ts`: se cambia il dominio, il vecchio deve continuare a portare al nuovo.
 
+Il tasto «Invita un amico» manda un link (`/survivor/invito/CODICE`, o lo stesso sotto `/last-man-standing`) che ricorda il codice durante la registrazione e lo fa trovare già scritto (`lib/survivor/invite.ts`).
+
 - **Tecnologie:** Next.js 16, React 19, TypeScript, stili in `app/styles/` e `app/globals.css`.
 - **Database e accessi:** Supabase (Irlanda). **Pubblicazione:** Vercel, funzioni a Dublino; `vercel.json` resta `{}`.
 - **Attività automatiche:** `.github/workflows/` (voti, indisponibili).

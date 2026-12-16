@@ -5,6 +5,7 @@ import { gameLanding } from "../lib/game-choice";
 import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, safeGamePath, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { requestErrorText } from "../lib/request-error";
 import { untilText } from "../lib/survivor/when";
+import { cleanLinkCode, friendCookie, friendHref } from "../lib/survivor/invite";
 import { boardView, matchViews, pathHistory } from "../lib/survivor/board";
 import { playersOf } from "../lib/survivor/players";
 import { autoClub, missingPicks, settlement, withAutoPicks, type Snapshot, type Turn } from "../lib/survivor/engine";
@@ -160,6 +161,11 @@ export function runSurvivorChecks() {
   same("Referral: un regalo già avuto, il secondo si sblocca", referralUnlocks({ ...invite, inviterSlots: [1, 4] }), true);
   same("Referral: i due regali già avuti", referralUnlocks({ ...invite, inviterSlots: [1, 4, 5] }), false);
   same("Referral: nessuno invita se stesso", referralUnlocks({ ...invite, inviteeUserId: "a" }), false);
+  same("Link d'invito: il codice viaggia con l'indirizzo", friendHref("serie-a", "MARIOROSSI-1"), "/survivor/invito/MARIOROSSI-1");
+  same("Link d'invito: Last Man ha il suo", friendHref("premier", "MARIOROSSI-1"), "/last-man-standing/invito/MARIOROSSI-1");
+  same("Link d'invito: codice ripulito", cleanLinkCode(" mariorossi-1 "), "MARIOROSSI-1");
+  same("Link d'invito: codice strano ignorato", cleanLinkCode("a;b=c"), null);
+  same("Link d'invito: un cookie per gioco", friendCookie("serie-a") === friendCookie("premier"), false);
 
   same("Due giocatori vivi: si continua", tournamentVerdict([path_("1", "a"), path_("2", "b")], false), { state: "running" });
   same("Un solo vivo ma c'è chi può rientrare: si aspetta", tournamentVerdict([path_("1", "a"), out("2", "b", 2, true)], false), { state: "waiting_rebuys" });

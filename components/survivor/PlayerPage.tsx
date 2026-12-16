@@ -13,6 +13,7 @@ import { venueByCode } from "@/lib/server/survivor/venues";
 import { readEntryStatus } from "@/lib/server/survivor/entry-status";
 import { reportError } from "@/lib/server/error-report";
 import { VENUE_COOKIE } from "@/lib/survivor/venue";
+import { cleanLinkCode, friendCookie } from "@/lib/survivor/invite";
 import { hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
@@ -30,6 +31,7 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     const status = entryLabel(entry?.[competition]);
     const back = `next=${encodeURIComponent(game.path)}`;
     const started = entry?.[competition] === "closed";
+    const invited = cleanLinkCode((await cookies()).get(friendCookie(competition))?.value);
     return (
       <section className="card stack survivor-hero">
         <CompetitionLogo competition={competition} className="game-logo" />
@@ -37,6 +39,7 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
         <em className="game-slogan">{game.slogan}</em>
         <p>Una squadra di {game.league} a turno: se vince vai avanti, se pareggia o perde sei fuori. L&apos;ultimo che resta, vince.</p>
         {status ? <p className="survivor-landing__status">{status}</p> : null}
+        {invited && !started ? <p>Hai un invito: il codice <strong>{invited}</strong> è salvato e lo trovi già scritto dopo la registrazione.</p> : null}
         {started ? (
           <p className="muted">
             Questo torneo è già partito e non si può più entrare. Crea l&apos;account adesso: sei pronto per il prossimo
@@ -72,7 +75,7 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
     ]);
     return (
       <div className="stack">
-        <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} pronostico={pronostico} venue={venue} />
+        <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} pronostico={pronostico} venue={venue} invited={cleanLinkCode(jar.get(friendCookie(competition))?.value)} />
       </div>
     );
   } catch (error) {

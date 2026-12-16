@@ -122,7 +122,7 @@ No. Devi entrare e premere «Ho pagato» prima del calcio d'inizio del primo tur
 
 ## Come ottengo un percorso in regalo?
 
-Dai il tuo codice invito a un amico nuovo. Se entra scrivendo il codice e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (fino a ${gifts} in tutto).
+Manda il tuo invito a un amico nuovo col tasto «Invita un amico»: il link porta già il codice. Se entra col tuo codice e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (fino a ${gifts} in tutto).
 
 Il codice si può usare con quante persone vuoi: teniamo il conto di tutte quelle che porti, anche dopo i percorsi in regalo. Conta solo chi è nuovo nel torneo, una volta a persona, quando il suo pagamento è confermato.
 

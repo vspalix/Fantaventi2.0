@@ -23,6 +23,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <div className="sa-root">
       <header className="sa-top">
         <Link href="/admin" className="sa-brand">
+          <img src="/brand/mark.svg" alt="" width={30} height={30} />
           <span className="sa-brand-name">Kickoff Community</span>
           <span className="sa-chip">Admin</span>
         </Link>

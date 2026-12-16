@@ -12,6 +12,6 @@ export function socialPreview(title: string, description: string) {
     siteName: "Kickoff Community",
     locale: "it_IT",
     type: "website" as const,
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Kickoff Community" }],
+    images: [{ url: "/og.png?v=2", width: 1200, height: 630, alt: "Kickoff Community" }],
   };
 }

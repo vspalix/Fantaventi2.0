@@ -5,7 +5,6 @@ import { AuthForm } from "@/components/auth/AuthForm";
 import { SetupNotice } from "@/components/SetupNotice";
 import { socialPreview } from "@/lib/social";
 import { loadInvitePreview } from "@/lib/server/invite-preview";
-import { readBrand } from "@/lib/server/brand";
 import { INVITE_COOKIE, joinHref, normalizeInviteCode, safeJoinPath } from "@/lib/invite";
 import { getSessionUser } from "@/lib/server/session";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
@@ -32,10 +31,10 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
   const next = safeJoinPath(query.next);
   const cookieCode = normalizeInviteCode((await cookies()).get(INVITE_COOKIE)?.value);
   if (hasPublicSupabaseEnv() && await getSessionUser()) redirect(next ?? safeVenuePath(query.next) ?? safeGamePath(query.next) ?? (cookieCode ? joinHref(cookieCode) : "/"));
-  const [brand, invite] = await Promise.all([readBrand(), loadInvitePreview(inviteCodeOf(next))]);
+  const invite = await loadInvitePreview(inviteCodeOf(next));
   return (
     <section className="stack" style={{ maxWidth: 480 }}>
-      {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="Kickoff Community" /> : null}
+      <img className="brand-logo" src="/brand/logo.svg" alt="Kickoff Community" />
       {invite ? (
         <div className="card invite-card">
           <p className="small muted">Hai un invito</p>

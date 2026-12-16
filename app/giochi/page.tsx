@@ -28,7 +28,7 @@ export default async function GamesPage() {
     <div className="stack">
       <h1 className="section-title">Scegli il gioco</h1>
       {games.visible.length > 0
-        ? <GameChooser fantaventiLogo={brand.logoUrl || "/icons/icon-192.png"} visible={games.visible} hidden={games.hidden} entry={entry} />
+        ? <GameChooser fantaventiLogo={brand.logoUrl || "/icons/fantaventi.png"} visible={games.visible} hidden={games.hidden} entry={entry} />
         : <p className="card">Al momento non ci sono giochi aperti. Torna a trovarci presto.</p>}
       <Link className="card games-account" href="/account">
         <strong>Il tuo account</strong>

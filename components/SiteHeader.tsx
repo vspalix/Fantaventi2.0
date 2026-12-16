@@ -198,6 +198,7 @@ export function SiteHeader({
     return (
       <header className="site-header">
         <div className="shell dash-shell">
+          <Link href="/" className="head-mark" aria-label="Kickoff Community, inizio"><img src="/brand/mark.svg" alt="" width={34} height={34} /></Link>
           <span className="league-current game-name">{survivorName ?? (pathname === "/account" ? "Account" : "I tuoi giochi")}</span>
           <div className="head-tools">
             {survivor && canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
@@ -219,6 +220,7 @@ export function SiteHeader({
     <>
     <header className="site-header" ref={bar}>
       <div className="shell dash-shell">
+        <Link href="/" className="head-mark" aria-label="Kickoff Community, inizio"><img src="/brand/mark.svg" alt="" width={34} height={34} /></Link>
         {email && squads.length > 1 && current ? (
           <LeagueSwitcher
             leagues={squads}

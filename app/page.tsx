@@ -66,6 +66,7 @@ export default async function HomePage() {
   return (
     <div className="survivor-landing">
       <header className="survivor-landing__hero">
+        <img className="brand-logo" src="/brand/logo.svg" alt="Kickoff Community" />
         <h1>Un solo vincitore!</h1>
         <p>Scegli, resisti, sopravvivi.</p>
       </header>
@@ -89,7 +90,7 @@ export default async function HomePage() {
           href={GAME_HOMES.lms}
         /> : null}
         {shown.includes("fantaventi") ? <GameCard
-          logo={<img className="game-logo survivor-landing__logo" src={brand.logoUrl || "/icons/icon-192.png"} alt="" />}
+          logo={<img className="game-logo survivor-landing__logo" src={brand.logoUrl || "/icons/fantaventi.png"} alt="" />}
           title="FantaVenti"
           subtitle={FANTAVENTI_TAGLINE}
           chips={FANTAVENTI_CHIPS}

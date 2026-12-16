@@ -1,5 +1,5 @@
 // Il sito vero dopo una pubblicazione: solo richieste senza accesso, non cambia niente.
-const SITE = process.env.SITE_URL || "https://fantaventi2-0.vercel.app";
+const SITE = process.env.SITE_URL || "https://kickoffcommunity.vercel.app";
 const failures = [];
 
 async function check(label, path, expected, init, inspect) {

@@ -24,7 +24,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Query }
   if (!invite) return { title: "Accedi" };
   const title = invite.closed ? `La lega «${invite.name}»` : `Ti hanno invitato nella lega «${invite.name}»`;
   const description = "Fantacalcio gratuito tra amici: 20 calciatori, uno per ogni club di Serie A.";
-  return { title: `${title} · FantaVenti`, description, openGraph: socialPreview(title, description) };
+  return { title: `${title} · Kickoff Community`, description, openGraph: socialPreview(title, description) };
 }
 
 export default async function AccessPage({ searchParams }: { searchParams: Query }) {
@@ -35,7 +35,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
   const [brand, invite] = await Promise.all([readBrand(), loadInvitePreview(inviteCodeOf(next))]);
   return (
     <section className="stack" style={{ maxWidth: 480 }}>
-      {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="FantaVenti" /> : null}
+      {brand.logoUrl ? <img className="round-logo" src={brand.logoUrl} alt="Kickoff Community" /> : null}
       {invite ? (
         <div className="card invite-card">
           <p className="small muted">Hai un invito</p>

@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Jost } from "next/font/google";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { MaintenanceBanner } from "@/components/MaintenanceBanner";
 import { TelegramGroupCard } from "@/components/TelegramGroupCard";
 import { ToastHost } from "@/components/ToastHost";
@@ -29,6 +30,7 @@ import { readMaintenanceBanner } from "@/lib/server/maintenance";
 import { readHiddenGames, readTelegramGroup } from "@/lib/server/platform-settings";
 import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
 import { early } from "@/lib/server/early";
+import { recordVisit } from "@/lib/server/access-log";
 import { reportError } from "@/lib/server/error-report";
 import { getSessionUser, SESSION_UNAVAILABLE, sessionUnavailable } from "@/lib/server/session";
 import { hostAccess } from "@/lib/server/view-mode";
@@ -46,15 +48,15 @@ const sans = Jost({
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  // Ogni pagina mette il suo nome davanti: «Survivor · FantaVenti».
-  title: { default: "FantaVenti", template: "%s · FantaVenti" },
+  // Ogni pagina mette il suo nome davanti: «Survivor · Kickoff Community».
+  title: { default: "Kickoff Community", template: "%s · Kickoff Community" },
   description: "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League.",
-  openGraph: socialPreview("FantaVenti", "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League."),
+  openGraph: socialPreview("Kickoff Community", "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League."),
   twitter: { card: "summary_large_image" },
-  applicationName: "FantaVenti",
+  applicationName: "Kickoff Community",
   appleWebApp: {
     capable: true,
-    title: "FantaVenti",
+    title: "Kickoff",
     statusBarStyle: "black-translucent",
   },
   other: {
@@ -83,6 +85,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const service = hasServiceSupabaseEnv();
   const user = hasPublicSupabaseEnv() ? await getSessionUser() : null;
   const authDown = await sessionUnavailable();
+  // Dopo la risposta: non rallenta la pagina.
+  if (user && service) after(() => recordVisit(user));
   // La parte comune non deve mai bloccare la pagina: se una lettura utile manca, lo si dice.
   let incomplete = false;
   const orElse = <T,>(where: string, read: Promise<T>, fallback: T) => read.catch((error: unknown) => {

@@ -8,7 +8,7 @@ import type { GameId } from "@/lib/games";
 import { reportIfTechnical } from "@/lib/server/error-report";
 import { previewLineupReminder } from "@/lib/server/lineup-reminder";
 import { loadAutoAlerts } from "@/lib/server/messages";
-import { readGamePay, readHiddenGames, readSurvivorAlerts } from "@/lib/server/platform-settings";
+import { readGameFee, readGamePay, readHiddenGames, readSurvivorAlerts } from "@/lib/server/platform-settings";
 import type { Competition } from "@/lib/survivor/competition";
 
 /** Una parte che non si legge non spegne le altre. */
@@ -23,15 +23,16 @@ const READS = shared("/admin/laboratorio/sincronizzazioni");
 
 /** Survivor e Last Man Standing: stessi riquadri, valori separati per ciascuno. */
 async function survivorBlocks(game: "survivor" | "lms", competition: Competition): Promise<ReactNode> {
-  const [hidden, pay, alerts] = await Promise.all([
+  const [hidden, pay, fee, alerts] = await Promise.all([
     readHiddenGames(),
     readGamePay(competition),
+    readGameFee(competition),
     attempt("avvisi", readSurvivorAlerts(competition)),
   ]);
   return (
     <>
       <h2 className="sa-cap">Il gioco</h2>
-      <GameSettings game={game} hidden={hidden} competition={competition} pay={pay} />
+      <GameSettings game={game} hidden={hidden} competition={competition} pay={pay} fee={fee} />
       <div className="db gd adm">
         {/* Il riquadro mostra solo il gioco chiesto: l'altro valore non viene letto né toccato. */}
         <SurvivorAlertsPanel only={competition} setup={alerts ? { "serie-a": alerts, premier: alerts } : null} />

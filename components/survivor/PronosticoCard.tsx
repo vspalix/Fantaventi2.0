@@ -45,11 +45,22 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
     </div>
   );
 
+  /** A partita iniziata: quanti hanno scelto ogni risposta. */
+  const counts = item.counts;
+  const tally = counts ? (
+    <ul className="sv-guess-tally" aria-label={`Come hanno risposto su ${item.home} - ${item.away}`}>
+      {choicesFor(item.market, item.line).map((choice) => (
+        <li key={choice.id}><span>{choice.label}</span><b>{formatNumber(counts[choice.id] ?? 0)}</b></li>
+      ))}
+    </ul>
+  ) : null;
+
   if (item.late) {
     return (
       <section className="card stack sv-guess" aria-label="Gioco bonus">
         {head}
         <p className="muted">Il gioco bonus è già iniziato. Entri quando parte il prossimo.</p>
+        {tally ? <><p className="sv-guess-match">{item.home} - {item.away}</p>{tally}</> : null}
       </section>
     );
   }
@@ -66,6 +77,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
             : `avevi detto ${choiceLabel(out.market, out.line, out.mine)}, è uscito ${choiceLabel(out.market, out.line, out.outcome ?? "")}.`}
         </p>
         <p className="muted">Torni in gioco quando parte il prossimo gioco bonus.</p>
+        {tally ? <><p className="sv-guess-match">{item.home} - {item.away}</p>{tally}</> : null}
       </section>
     );
   }
@@ -91,6 +103,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
           </button>
         ))}
       </div>
+      {tally}
       {item.voided ? (
         <p className="muted">Partita rinviata: non conta. Aspetta il prossimo.</p>
       ) : item.outcome ? (

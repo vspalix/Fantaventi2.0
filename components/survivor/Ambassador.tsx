@@ -10,9 +10,8 @@ type Request = { firstName: string; lastName: string; phone: string; code: strin
 export function AmbassadorOffer({ ambassador, busy, onSend }: { ambassador: AmbassadorView; busy: boolean; onSend: (request: Request) => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Request>({ firstName: "", lastName: "", phone: "", code: "", ...ambassador.form });
-  const [accepted, setAccepted] = useState(false);
   const set = (patch: Partial<Request>) => setForm((current) => ({ ...current, ...patch }));
-  const complete = accepted && Object.values(form).every((value) => value.trim().length > 0);
+  const complete = Object.values(form).every((value) => value.trim().length > 0);
 
   // La finestra sta fuori dalla scheda: dentro, la scheda successiva le passerebbe sopra.
   return (
@@ -37,7 +36,7 @@ export function AmbassadorOffer({ ambassador, busy, onSend }: { ambassador: Amba
             }}
           >
             <h2 id="amb-title">Diventa Ambassador</h2>
-            <p>Ricevi {AMBASSADOR_FEE_EUR} € per ogni iscritto che entra col tuo codice e paga la quota. In cambio rinunci ai percorsi in regalo: conviene se pensi di portare più di 2 persone.</p>
+            <p>Ricevi {AMBASSADOR_FEE_EUR} € per ogni iscritto che entra col tuo codice e paga la quota.</p>
             <label>
               Nome
               <input type="text" value={form.firstName} onChange={(event) => set({ firstName: event.target.value })} autoComplete="given-name" maxLength={40} required />
@@ -52,14 +51,10 @@ export function AmbassadorOffer({ ambassador, busy, onSend }: { ambassador: Amba
             </label>
             <p className="small muted">Nome e cellulare servono all&apos;organizzatore per sapere chi sei.</p>
             <label>
-              Il tuo codice
+              Scegli il tuo codice ambassador
               <input type="text" value={form.code} onChange={(event) => set({ code: event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })} placeholder="MARCOBAR" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={20} required />
             </label>
             <p className="small muted">Da 4 a 20 lettere o numeri. Dopo l&apos;approvazione vale solo questo.</p>
-            <label className="check-line">
-              <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
-              <span>Rinuncio ai percorsi in regalo</span>
-            </label>
             <button type="submit" className="primary sv-big" disabled={busy || !complete}>
               <BusyLabel pending={busy} idle="Invia richiesta" busy="Invio…" />
             </button>

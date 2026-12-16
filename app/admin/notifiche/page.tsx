@@ -21,7 +21,7 @@ const attempt = <T,>(where: string, read: Promise<T>): Promise<T | null> => read
   return null;
 });
 
-export default async function AdminMessagesPage({ searchParams }: { searchParams: Promise<{ scheda?: string }> }) {
+export default async function AdminMessagesPage({ searchParams }: { searchParams: Promise<{ scheda?: string; gruppo?: string }> }) {
   const gate = await checkAdminPage();
   if (!gate.ok) return gate.screen;
   if (!hasPublicSupabaseEnv() || !hasServiceSupabaseEnv()) return <SetupNotice />;
@@ -45,7 +45,7 @@ export default async function AdminMessagesPage({ searchParams }: { searchParams
       </header>
       <MessagesDesk
         initialTab={messageTab(query.scheda)}
-        send={{ audience, leagues: leagues ?? [], pushReady: webPushReady(), emailReady: emailReady() }}
+        send={{ audience, leagues: leagues ?? [], pushReady: webPushReady(), emailReady: emailReady(), preset: query.gruppo ?? null }}
         inApp={{ announcements, news, promo, sponsors }}
         reminder={reminder}
         alerts={alerts}

@@ -3,7 +3,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 
 export const metadata: Metadata = {
   title: "Privacy",
-  description: "Informativa sul trattamento dei dati personali di FantaVenti.",
+  description: "Informativa sul trattamento dei dati personali di Kickoff Community.",
 };
 
 export default function PrivacyPage() {
@@ -11,12 +11,13 @@ export default function PrivacyPage() {
     <article className="stack legal-page">
       <header>
         <h1 className="section-title">Informativa privacy</h1>
-        <p className="lede">Come FantaVenti tratta i dati di chi crea un account. FantaVenti è gratuito. Survivor e Last Man Standing possono prevedere una quota, che si paga fuori dall'app: l'app non incassa denaro e non raccoglie dati di pagamento.</p>
+        <p className="lede">Come Kickoff Community tratta i dati di chi crea un account. FantaVenti è gratuito. Survivor e Last Man Standing possono prevedere una quota, che si paga fuori dall'app: l'app non incassa denaro e non raccoglie dati di pagamento.</p>
       </header>
       <section className="card stack">
         {/* RIMANDATO, deciso dal proprietario il 14/12/2026: da fare più avanti, non è un difetto da segnalare nei controlli. Manca il nome (o ragione sociale) e un contatto del titolare. */}
         <h2>Titolare</h2>
-        <p>Il titolare del trattamento è chi gestisce FantaVenti. I diritti si esercitano dall&apos;account, con la cancellazione, oppure scrivendo dall&apos;email usata per la registrazione.</p>
+        <p>L&apos;app registra anche in quali giorni la apri, per capire chi la sta usando.</p>
+        <p>Il titolare del trattamento è chi gestisce Kickoff Community. I diritti si esercitano dall&apos;account, con la cancellazione, oppure scrivendo dall&apos;email usata per la registrazione.</p>
         <h2>Dati trattati</h2>
         <p>Alla registrazione chiediamo username, email e password; nome, cognome e telefono sono facoltativi. Poi salviamo la squadra, la rosa, le formazioni, le iscrizioni alle leghe e, se le attivi, le notifiche sul dispositivo.</p>
         <h2>Perché li usiamo</h2>

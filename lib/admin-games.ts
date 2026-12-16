@@ -1,5 +1,5 @@
 // I numeri e le cose da fare di ogni gioco nell'area admin. Solo calcoli: niente database né rete.
-import { SIGNUP_WEEKS, type DashboardProblem } from "@/lib/admin-dashboard";
+import { signupSeries, type DashboardProblem, type SignupSeries } from "@/lib/admin-dashboard";
 import { ADMIN_GAME_PAGES, ADMIN_LINKS } from "@/lib/admin-area";
 import type { GameId } from "@/lib/games";
 
@@ -49,6 +49,17 @@ export type SurvivorNumbersView = {
 export function pathDue(path: SurvivorPath) {
   if (path.excluded || path.missed) return 0;
   return (!path.referral && !path.paid ? 1 : 0) + path.rebuys.filter((rebuy) => !rebuy.paid).length;
+}
+
+/** Quante quote ha già pagato su un percorso: l'iscrizione e ogni rientro segnati «Pagato». */
+export function pathPaid(path: Pick<SurvivorPath, "paid" | "referral" | "rebuys">) {
+  return (!path.referral && path.paid ? 1 : 0) + path.rebuys.filter((rebuy) => rebuy.paid).length;
+}
+
+/** «30 €»; senza quota impostata si contano le quote: «3 quote». */
+export function spentText(count: number, fee: number | null) {
+  if (fee === null) return `${count} ${count === 1 ? "quota" : "quote"}`;
+  return `${(Math.round(count * fee * 100) / 100).toLocaleString("it-IT")} €`;
 }
 
 export function survivorSummary(game: "survivor" | "lms", views: SurvivorNumbersView[], now: number): GameSummary {
@@ -152,28 +163,22 @@ export type GamePeople = {
   joined: number;
   active: number;
   newThisWeek: number;
-  /** Nuovi iscritti per settimana, dalla più vecchia a quella in corso. */
-  weekly: number[];
+  signups: SignupSeries;
 };
 
 /** Persone vere di un gioco: ognuna conta una volta, dal primo giorno in cui è entrata. */
-export function gamePeople(game: GameId, joined: Joined[], active: Iterable<string>, real: ReadonlySet<string>, now: number): GamePeople {
+export function gamePeople(game: GameId, joined: Joined[], active: Iterable<string>, real: ReadonlySet<string>, now: number, openedAt: number | null = null): GamePeople {
   const first = new Map<string, number>();
   for (const item of joined) {
     if (!real.has(item.user)) continue;
     const at = new Date(item.at).getTime();
     first.set(item.user, Math.min(first.get(item.user) ?? Infinity, at));
   }
-  const weekly = new Array<number>(SIGNUP_WEEKS).fill(0);
-  for (const at of first.values()) {
-    const age = Math.floor(Math.max(0, now - at) / (7 * DAY));
-    if (age < SIGNUP_WEEKS) weekly[SIGNUP_WEEKS - 1 - age] += 1;
-  }
   return {
     game,
     joined: first.size,
     active: new Set([...active].filter((id) => first.has(id))).size,
-    newThisWeek: weekly[SIGNUP_WEEKS - 1],
-    weekly,
+    newThisWeek: [...first.values()].filter((at) => now - at < 7 * DAY).length,
+    signups: signupSeries([...first.values()], openedAt, now),
   };
 }

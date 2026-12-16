@@ -7,6 +7,7 @@ import { SurvivorTournaments } from "@/components/survivor/SurvivorTournaments";
 import { TournamentPicker } from "@/components/survivor/TournamentPicker";
 import { gameTab } from "@/lib/admin-game-tabs";
 import { publicError } from "@/lib/server/api-error";
+import { readGameFee } from "@/lib/server/platform-settings";
 import { adminDetail, adminList } from "@/lib/server/survivor/admin";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
@@ -15,7 +16,7 @@ export async function AdminGame({ competition, id, tab }: { competition: Competi
   if (!gate.ok) return gate.screen;
   const game = COMPETITIONS[competition];
   try {
-    const [data, blocks] = await Promise.all([adminList(competition), gameSettingsBlocks(game.game)]);
+    const [data, blocks, fee] = await Promise.all([adminList(competition), gameSettingsBlocks(game.game), readGameFee(competition)]);
     // Il torneo chiesto; se non c'è, quello vero aperto, poi uno aperto, poi l'ultimo.
     const chosen = id
       ?? (data.tournaments.find((item) => !item.isTest && item.status === "open")
@@ -45,6 +46,7 @@ export async function AdminGame({ competition, id, tab }: { competition: Competi
               initial={detail}
               initialTab={gameTab(tab, detail.players.length === 0 ? "impostazioni" : "riepilogo")}
               settings={settings}
+              fee={fee}
             />
           </>
         ) : settings}

@@ -1,6 +1,6 @@
 // Gioco bonus: esito dal risultato, chiusura al calcio d'inizio ed eliminazione di chi sbaglia o salta.
 import { pathToFileURL } from "node:url";
-import { choiceLabel, isOpen, outcomeOf, standingOf, viewFor, type PronosticoItem } from "../lib/pronostico";
+import { choiceLabel, isOpen, outcomeOf, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem } from "../lib/pronostico";
 
 export function runPronosticoChecks() {
   const cases: { name: string; pass: boolean }[] = [];
@@ -30,6 +30,8 @@ export function runPronosticoChecks() {
   add("Alla prima partita entrano tutti", viewFor([item("a", null)], answers(), 99)?.open === true);
   const table = standingOf([item("a", "1"), item("b", null)], [answers(["a", "1"]), answers(["a", "2"]), answers()], 99);
   add("Si contano solo i vivi", table.players === 2 && table.alive === 1);
+  add("Si conta chi ha detto cosa", JSON.stringify(tallyOf("a", [answers(["a", "1"]), answers(["a", "1"]), answers(["a", "X"]), answers()])) === JSON.stringify({ "1": 2, X: 1 }));
+  add("Le risposte degli altri si vedono solo dal calcio d'inizio", !tallyVisible({ closesAt: 100, outcome: null, voided: false }, 99) && tallyVisible({ closesAt: 100, outcome: null, voided: false }, 100));
   const again = viewFor([item("a", "1"), item("b", null, false, 2)], answers(["a", "2"]), 1);
   add("Con un nuovo gioco bonus tornano tutti", again?.open === true && !again.eliminated && again.right === 0);
   add("La partita rinviata non elimina", !viewFor([item("a", "1", true)], answers(["a", "2"]), 1)?.eliminated);

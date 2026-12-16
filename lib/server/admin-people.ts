@@ -18,7 +18,9 @@ export type PeopleData = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-type Ids = { joined: Joined[]; active: string[] };
+type Ids = { joined: Joined[]; active: string[]; /** Quando è stato aperto il gioco in corso, se si sa. */ openedAt?: number | null };
+
+const earliest = (dates: string[]) => (dates.length > 0 ? Math.min(...dates.map((date) => Date.parse(date))) : null);
 
 /** L'elenco degli account sta nel sistema di accesso di Supabase, a pagine. */
 async function readAccounts(): Promise<DashboardAccount[]> {
@@ -66,7 +68,8 @@ async function fantaIds(since: string): Promise<Ids> {
 /** Survivor e Last Man Standing: iscritti ai tornei veri aperti; attivo chi ha scelto una squadra di recente. */
 async function survivorIds(competition: Competition, since: string): Promise<Ids> {
   const admin = createAdminSupabase();
-  const open = (await listTournamentRows(competition)).filter((row) => !row.is_test && row.status === "open").map((row) => row.id);
+  const rows = (await listTournamentRows(competition)).filter((row) => !row.is_test && row.status === "open");
+  const open = rows.map((row) => row.id);
   const players = rowsOrThrow(await readAllChunks<{ id: string; user_id: string | null; entered_at: string }>(open, (ids, from, to) => admin
     .from("survivor_players").select("id, user_id, entered_at").in("tournament_id", ids).order("id").range(from, to)));
   const paths = rowsOrThrow(await readAllChunks<{ id: string; player_id: string }>(players.map((player) => player.id), (ids, from, to) => admin
@@ -78,18 +81,20 @@ async function survivorIds(competition: Competition, since: string): Promise<Ids
   return {
     joined: players.flatMap((player) => (player.user_id ? [{ user: player.user_id, at: player.entered_at }] : [])),
     active: picks.flatMap((pick) => user.get(playerOf.get(pick.path_id) ?? "") ?? []),
+    openedAt: earliest(rows.map((row) => row.created_at)),
   };
 }
 
 async function playerSurvivorIds(since: string): Promise<Ids> {
   const admin = createAdminSupabase();
-  const open = (await listTournaments()).filter((row) => !row.is_test && row.status === "open").map((row) => row.id);
+  const rows = (await listTournaments()).filter((row) => !row.is_test && row.status === "open");
+  const open = rows.map((row) => row.id);
   const entries = rowsOrThrow(await readAllChunks<{ id: string; user_id: string; created_at: string }>(open, (ids, from, to) => admin
     .from("ps_entries").select("id, user_id, created_at").in("tournament_id", ids).order("id").range(from, to)));
   const picks = rowsOrThrow(await readAllChunks<{ entry_id: string }>(entries.map((entry) => entry.id), (ids, from, to) => admin
     .from("ps_picks").select("entry_id").in("entry_id", ids).gte("saved_at", since).order("id").range(from, to)));
   const user = new Map(entries.map((entry) => [entry.id, entry.user_id]));
-  return { joined: entries.map((entry) => ({ user: entry.user_id, at: entry.created_at })), active: picks.flatMap((pick) => user.get(pick.entry_id) ?? []) };
+  return { joined: entries.map((entry) => ({ user: entry.user_id, at: entry.created_at })), active: picks.flatMap((pick) => user.get(pick.entry_id) ?? []), openedAt: earliest(rows.map((row) => row.created_at)) };
 }
 
 export async function loadPeople(): Promise<PeopleData> {
@@ -120,7 +125,7 @@ export async function loadPeople(): Promise<PeopleData> {
   const real = new Set(accounts.filter((account) => !account.email.toLowerCase().endsWith(TEST_EMAIL_SUFFIX)).map((account) => account.id));
   const games = (["fantaventi", "survivor", "lms", "player-survivor"] as const).map((game, index) => {
     const ids = read[index];
-    return ids ? gamePeople(game, ids.joined, ids.active, real, now) : { game, joined: null };
+    return ids ? gamePeople(game, ids.joined, ids.active, real, now, ids.openedAt ?? null) : { game, joined: null };
   });
   return { people, games };
 }

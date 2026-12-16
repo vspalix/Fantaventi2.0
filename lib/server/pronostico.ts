@@ -1,5 +1,5 @@
 // Gioco bonus: scrive solo nelle sue due tabelle. Partite e risultati li legge dai calendari che ci sono già.
-import { choicesFor, isMarket, isOpen, outcomeOf, OU_LINES, standingOf, viewFor, type PronosticoItem, type PronosticoView } from "@/lib/pronostico";
+import { choicesFor, isMarket, isOpen, outcomeOf, OU_LINES, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem, type PronosticoView } from "@/lib/pronostico";
 import { writeAdminAudit } from "@/lib/server/audit";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
@@ -87,8 +87,8 @@ async function answersByUser(ids: string[]) {
   return people;
 }
 
-/** Quanti sono ancora vivi: uguale per tutti, quindi si conta una volta ogni tanto e non a ogni visita. */
-const aliveCount = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition) => {
+/** Quanti sono ancora vivi e come si è diviso l'ultimo pronostico: uguale per tutti, quindi non si conta a ogni visita. */
+const crowd = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition) => {
   const db = createAdminSupabase();
   const rows = must(await db.from("pronostici").select(COLUMNS).eq("competition", competition).order("created_at").order("id")) as Row[];
   const current = rows.filter((row) => row.edition === rows.at(-1)?.edition);
@@ -96,11 +96,16 @@ const aliveCount = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competi
     loadMatches(competition, current.map((row) => row.match_id)),
     answersByUser(current.map((row) => row.id)),
   ]);
-  return standingOf(current.map((row) => itemOf(row, matches.get(row.match_id))), people.values(), Date.now()).alive;
+  const last = current.at(-1)?.id ?? "";
+  return {
+    alive: standingOf(current.map((row) => itemOf(row, matches.get(row.match_id))), people.values(), Date.now()).alive,
+    last,
+    counts: tallyOf(last, people.values()),
+  };
 });
 
-/** Quello che va a schermo: il proprio gioco bonus e quanti sono ancora vivi. */
-export type PronosticoScreen = PronosticoView & { alive: number };
+/** Quello che va a schermo: il proprio gioco bonus, quanti sono ancora vivi e, a partita iniziata, chi ha detto cosa. */
+export type PronosticoScreen = PronosticoView & { alive: number; counts: Record<string, number> | null };
 
 /** Il gioco bonus di chi guarda, per Survivor o per Last Man. Null se non c'è niente da mostrare. */
 export async function pronosticoFor(userId: string, competition: Competition, now = Date.now()): Promise<PronosticoScreen | null> {
@@ -113,13 +118,15 @@ export async function pronosticoFor(userId: string, competition: Competition, no
   const rows = must(listed) as Row[];
   const answers = must(answered) as AnswerRow[];
   if (rows.length === 0) return null;
-  const [matches, alive] = await Promise.all([loadMatches(competition, rows.map((row) => row.match_id)), aliveCount(competition)]);
+  const [matches, others] = await Promise.all([loadMatches(competition, rows.map((row) => row.match_id)), crowd(competition)]);
   const view = viewFor(
     rows.map((row) => itemOf(row, matches.get(row.match_id))),
     new Map(answers.map((answer) => [answer.pronostico_id, answer.choice])),
     now,
   );
-  return view ? { ...view, alive } : null;
+  if (!view) return null;
+  const counts = others.last === view.id && tallyVisible(view, now) ? others.counts : null;
+  return { ...view, alive: others.alive, counts };
 }
 
 export async function saveAnswer(userId: string, id: string, choice: string, now = Date.now()) {

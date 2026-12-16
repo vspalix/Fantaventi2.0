@@ -230,7 +230,7 @@ button.adl-swap { cursor: pointer; }
   .sa-actions .sa-btn { flex: 1 1 calc(50% - 5px); padding: 0 10px; }
   .sa-actions .sa-btn-gold, .sa-actions .sa-btn-danger { flex-basis: 100%; }
   .sa-brand { gap: 8px; }
-  .sa-brand-name { font-size: 15px; letter-spacing: 0.14em; }
+  .sa-brand-name { font-size: 14px; letter-spacing: 0.03em; white-space: nowrap; }
   .sa-brand .sa-chip { height: 20px; padding: 0 7px; font-size: 10px; }
 }
 /* Barra Salva: su schermi stretti i due pulsanti restano su una riga */
@@ -270,12 +270,17 @@ button.adl-swap { cursor: pointer; }
 .dh-figure b { font-size: 54px; font-weight: 500; line-height: 0.95; font-variant-numeric: tabular-nums; }
 .dh-figure span { padding: 4px 10px; border-radius: 999px; background: #24211c; color: #ada594; font-size: 12px; font-weight: 500; }
 .dh-figure span[data-up="true"] { background: rgba(127, 216, 196, 0.12); color: #7fd8c4; }
-.dh-chart { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end; }
+.dh-chart { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(34px, 1fr); gap: 4px; align-items: end; overflow-x: auto; scrollbar-width: none; }
+.dh-chart em { color: #ada594; font-size: 10px; font-style: normal; white-space: nowrap; }
 .dh-chart li { display: grid; gap: 3px; justify-items: stretch; text-align: center; }
 .dh-chart small { min-height: 14px; color: #ada594; font-size: 11px; font-variant-numeric: tabular-nums; }
 .dh-chart span { display: block; border-radius: 6px 6px 2px 2px; background: rgba(216, 182, 106, 0.28); }
 .dh-chart li[data-now="true"] span { background: #d8b66a; }
 .dh-hero footer small { color: #ada594; font-size: 11px; }
+.dh-hero footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.dh-steps { display: flex; gap: 4px; }
+.sa-root .dh-steps button { min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(255, 240, 210, 0.14); background: #1a1815; color: #ada594; font: inherit; font-size: 12px; cursor: pointer; }
+.sa-root .dh-steps button[aria-pressed="true"] { border-color: #d8b66a; background: #d8b66a; color: #1b1406; }
 .dh-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; }
 .sa-root .db .sa-card.dh-game { display: grid; justify-items: start; align-content: start; gap: 3px; padding: 13px; border-radius: 18px; color: #f4efe4; font: inherit; text-align: left; cursor: pointer; }
 .dh-game-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }

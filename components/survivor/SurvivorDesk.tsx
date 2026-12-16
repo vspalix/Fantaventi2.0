@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { GameTabs, useGameTab, type GameTab } from "@/components/admin/GameTabs";
 import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { pathPaid, spentText } from "@/lib/admin-games";
 import { candidatesFor } from "@/lib/survivor/labels";
 import { COMPETITIONS } from "@/lib/survivor/competition";
 import { pushToast } from "@/lib/toast";
@@ -32,7 +34,6 @@ const FILTERS = [
   { id: "unpaid", label: "Da pagare", match: (player: Player) => player.paths.some(unpaid) },
   { id: "alive", label: "In gioco", match: (player: Player) => player.paths.some(playing) },
   { id: "out", label: "Fuori", match: (player: Player) => player.paths.every((path) => !playing(path) && (!path.unclaimed || path.missed)) },
-  { id: "rebuy", label: "Possono rientrare", match: (player: Player) => player.paths.some((path) => path.canRebuy) },
   { id: "nopick", label: "Senza scelta", match: (player: Player) => player.paths.some((path) => path.options.length > 0 && !path.pickClubId) },
 ] as const;
 
@@ -43,7 +44,7 @@ const INVITE_STATE = {
 } as const;
 
 /** Il torneo scelto, nelle quattro schede di ogni gioco. `settings` è ciò che vale per il gioco, non per il torneo. */
-export function SurvivorDesk({ initial, initialTab, settings }: { initial: AdminView; initialTab: GameTab; settings: ReactNode }) {
+export function SurvivorDesk({ initial, initialTab, settings, fee }: { initial: AdminView; initialTab: GameTab; settings: ReactNode; fee: number | null }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
   const [tab, setTab] = useGameTab(initialTab);
@@ -83,10 +84,10 @@ export function SurvivorDesk({ initial, initialTab, settings }: { initial: Admin
 
       <GameTabs tab={tab} onChange={setTab} />
 
-      {tab === "riepilogo" ? <Overview view={view} busy={busy} act={act} /> : null}
+      {tab === "riepilogo" ? <Overview view={view} busy={busy} act={act} fee={fee} /> : null}
       {tab === "iscritti" ? (
         <>
-          <Players view={view} busy={busy} act={act} />
+          <Players view={view} busy={busy} act={act} fee={fee} />
           {view.ranking.length > 0 ? <InviteRanking rows={view.ranking} /> : null}
         </>
       ) : null}
@@ -102,8 +103,18 @@ export function SurvivorDesk({ initial, initialTab, settings }: { initial: Admin
   );
 }
 
-/** Chi deve ancora pagare, chi può rientrare, chi non ha scelto. */
-function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Act }) {
+/** Quante quote ha già pagato una persona, su tutti i suoi percorsi. */
+const paidBy = (player: Player) => player.paths.reduce((sum, path) => sum + pathPaid(path), 0);
+
+/** Porta a «Messaggi» con chi non ha scelto già spuntato e il testo pronto: l'invio resta da confermare. */
+function NotifyMissing({ view }: { view: AdminView }) {
+  if (view.tournament.isTest || view.tournament.status !== "open" || !view.turn || view.turn.closed) return null;
+  const group = view.tournament.competition === "premier" ? "lms-todo" : "survivor-todo";
+  return <Link className="sa-btn sa-btn-gold" href={`/admin/notifiche?gruppo=${group}`}>Invia notifica a chi non ha scelto</Link>;
+}
+
+/** Chi deve ancora pagare e chi non ha scelto. */
+function Overview({ view, busy, act, fee }: { view: AdminView; busy: boolean; act: Act; fee: number | null }) {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(20);
   const all = view.players.flatMap((player) => player.paths.map((path) => ({ player, path })));
@@ -119,7 +130,6 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
   ]);
   const needle = query.trim().toLowerCase();
   const shown = due.filter((item) => !needle || `${item.player.name} ${item.player.email ?? ""}`.toLowerCase().includes(needle));
-  const rebuys = all.filter((item) => item.path.canRebuy);
   const missing = all.filter((item) => item.path.options.length > 0 && !item.path.pickClubId);
   const missingNames = namesWithPaths(missing.map((item) => ({ name: item.player.name, id: item.player.id, label: item.path.label })));
 
@@ -135,12 +145,13 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
       <section className="card stack">
         <h2>Chi deve pagare</h2>
         {due.length === 0 ? <p className="sv-alive">{view.players.length === 0 ? "Ancora nessun iscritto." : "Hanno pagato tutti."}</p> : null}
-        {due.length > 6 ? <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(20); }} placeholder="Cerca per nome o email" aria-label="Cerca chi deve pagare" /> : null}
+        {due.length > 0 ? <input type="search" className="sv-search" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(20); }} placeholder="Cerca per nome o email" aria-label="Cerca chi deve pagare" /> : null}
+        {due.length > 0 && shown.length === 0 ? <p className="muted">Nessuno da incassare con questo nome.</p> : null}
         <ul className="sv-todo">
           {groupByPlayer(shown.slice(0, limit)).map((group) => (
             <li key={group.player.id} className="sv-todo-group">
               <span>
-                <strong>{group.player.name}</strong>
+                <strong>{group.player.name} <em className="sv-spent">ha pagato {spentText(paidBy(group.player), fee)}</em></strong>
                 {group.player.email ? <small>{group.player.email}</small> : null}
               </span>
               {group.items.map((item) => (
@@ -156,30 +167,12 @@ function Overview({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
         {shown.length > limit ? <button type="button" className="ghost" onClick={() => setLimit(limit + 20)}>Mostra altri ({shown.length - limit})</button> : null}
       </section>
 
-      {rebuys.length > 0 ? (
-        <section className="card stack">
-          <h2>Possono rientrare ({rebuys.length})</h2>
-          <ul className="sv-todo">
-            {groupByPlayer(rebuys.map((item) => ({ ...item, key: item.path.id }))).map((group) => (
-              <li key={group.player.id} className="sv-todo-group">
-                <span><strong>{group.player.name}</strong></span>
-                {group.items.map(({ path, player }) => (
-                  <div key={path.id} className="sv-todo-row">
-                    <small>{path.label} · fuori al turno {path.eliminatedTurn}</small>
-                    <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "rebuy", pathId: path.id }, "Rientro registrato", `Far rientrare ${player.name} (${path.label})?`)}>Fai rientrare</button>
-                  </div>
-                ))}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {view.turn && !view.turn.closed && view.tournament.status === "open" ? (
         <section className="card stack">
           <h2>Devono ancora scegliere ({missing.length})</h2>
           <p>{view.turn.deadlineAt ? `Si chiude ${WHEN.format(view.turn.deadlineAt)}.` : "Chiudi tu le scelte da «Turno»."}</p>
           {missingNames.length > 0 ? <p className="sv-names">{missingNames.slice(0, 40).join(", ")}{missingNames.length > 40 ? ` e altri ${missingNames.length - 40}` : ""}</p> : null}
+          {missing.length > 0 ? <NotifyMissing view={view} /> : null}
         </section>
       ) : null}
     </>
@@ -213,7 +206,7 @@ function InviteRanking({ rows }: { rows: AdminView["ranking"] }) {
   );
 }
 
-function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act }) {
+function Players({ view, busy, act, fee }: { view: AdminView; busy: boolean; act: Act; fee: number | null }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const [open, setOpen] = useState<string | null>(null);
@@ -237,6 +230,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
           </button>
         ))}
       </div>
+      {filter === "nopick" && shown.length > 0 ? <NotifyMissing view={view} /> : null}
       {shown.length === 0 ? <p className="muted">{view.players.length === 0 ? "Ancora nessun iscritto." : "Nessuno con questi filtri."}</p> : null}
       <ul className="user-list">
         {shown.slice(0, limit).map((player) => (
@@ -248,6 +242,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                   {player.paths.map((path) => <i key={path.id} data-state={path.excluded || path.unclaimed ? "excluded" : path.alive ? "alive" : "out"} />)}
                 </span>
                 {player.paths.some(unpaid) ? <span className="user-tag">Da pagare</span> : null}
+                <span className="sv-spent">{spentText(paidBy(player), fee)}</span>
               </span>
               <span className="user-mail">{player.email ?? "Giocatore finto"}</span>
             </button>
@@ -285,6 +280,7 @@ function Players({ view, busy, act }: { view: AdminView; busy: boolean; act: Act
                       </span>
                     </p>
 
+                    <p className="muted">Speso su questo percorso: {spentText(pathPaid(path), fee)}</p>
                     {path.referral ? (
                       <p className="sv-free"><span>Da referral</span><strong>Gratis, già a posto</strong></p>
                     ) : (

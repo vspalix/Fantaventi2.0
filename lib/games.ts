@@ -83,6 +83,12 @@ export function cleanBank(value: unknown): string {
 
 export type PayInfo = { paypalUrl: string; bank: string };
 
+/** La quota d'iscrizione in euro, al massimo coi centesimi. Vuota o non valida = non impostata. */
+export function cleanFee(value: unknown): number | null {
+  const amount = typeof value === "string" ? Number(value.trim().replace(",", ".")) : typeof value === "number" ? value : NaN;
+  return Number.isFinite(amount) && amount > 0 && amount <= 10_000 ? Math.round(amount * 100) / 100 : null;
+}
+
 /** Sull'account (app_metadata, lo scrive solo il server): il gruppo in cui si è già toccato «Entra». */
 export const TELEGRAM_JOINED_KEY = "telegram_group_joined";
 

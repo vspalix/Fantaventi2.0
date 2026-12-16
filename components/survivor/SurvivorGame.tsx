@@ -20,6 +20,7 @@ import type { PayInfo } from "@/lib/games";
 import type { PronosticoScreen } from "@/lib/server/pronostico";
 import type { Board } from "@/lib/survivor/board";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
+import { friendHref } from "@/lib/survivor/invite";
 import { LAST_REBUY_TURN } from "@/lib/survivor/rules";
 import { untilText } from "@/lib/survivor/when";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
@@ -59,13 +60,13 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]["id"];
 
-export function SurvivorGame({ initial, pronostico, venue = null }: { initial: Screen; pronostico: PronosticoScreen | null; venue?: { name: string; code: string } | null }) {
+export function SurvivorGame({ initial, pronostico, venue = null, invited = null }: { initial: Screen; pronostico: PronosticoScreen | null; venue?: { name: string; code: string } | null; invited?: string | null }) {
   const [screen, setScreen] = useState(initial);
   const [guess, setGuess] = useState(pronostico);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  // Chi arriva dal QR di un locale trova il codice già scritto, e può cambiarlo.
-  const [code, setCode] = useState(venue?.code ?? "");
+  // Chi arriva dal link di un amico o dal QR di un locale trova il codice già scritto, e può cambiarlo.
+  const [code, setCode] = useState(invited ?? venue?.code ?? "");
   /** La scelta appena toccata si vede subito, mentre si salva. */
   const [pending, setPending] = useState<Record<string, string>>({});
   const turnOfRequest = useRef(0);
@@ -154,8 +155,9 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
   }
 
   async function share() {
-    const url = `${window.location.origin}${game.path}`;
-    const text = `Entra in ${game.name} con me. Quando premi «Entra nella competizione» scrivi il mio codice: ${view!.inviteCode}`;
+    // Il link porta già il codice; scritto nel messaggio resta per chi apre il sito da un'altra parte.
+    const url = `${window.location.origin}${friendHref(competition, view!.inviteCode!)}`;
+    const text = `Entra in ${game.name} con me. Apri il link: il mio codice ${view!.inviteCode} è già dentro.`;
     try {
       if (navigator.share) await navigator.share({ title: game.name, text, url });
       else {
@@ -378,6 +380,7 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
                 Codice invito (se ce l&apos;hai)
                 <input type="text" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="MARIOROSSI-1" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={40} />
               </label>
+              {invited && code === invited ? <p className="muted small">È il codice di chi ti ha invitato.</p> : null}
               {venue && code === venue.code ? <p className="muted small">È il codice di {venue.name}, preso dal QR.</p> : null}
               <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void send({ action: "enter", code }, "enter")}>
                 <BusyLabel pending={busy === "enter"} idle="Entra nella competizione" busy="Entro…" />
@@ -494,7 +497,7 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
               <p>
                 {view.giftsDone
                   ? "Hai già i tuoi due percorsi in regalo."
-                  : "Dai il tuo codice a un amico: se entra scrivendolo e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (max 2)."}
+                  : "Invita un amico col tasto qui sotto: il link porta già il tuo codice. Se entra e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (max 2)."}
               </p>
               <p className="sv-code">{view.inviteCode}</p>
               <button type="button" className="primary" onClick={() => void share()}>Invita un amico</button>

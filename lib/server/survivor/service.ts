@@ -34,7 +34,7 @@ import { playerView } from "@/lib/survivor/views";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { remembered } from "./screen-cache";
 import { ambassadorScreen, ambassadorStatusOf } from "./ambassador";
-import { recordVenueInvite, venueByCode } from "./venues";
+import { recordVenueInvite, reservedCodes, venueByCode } from "./venues";
 import { fail, heldRow, listTournamentRows, loadClubs, loadRealMatches, loadSnapshot, movedMatches, must } from "./store";
 
 const SEASON_LAST_MATCHDAY = 38;
@@ -569,9 +569,10 @@ async function readableCode(userId: string, current: string) {
   if (isReadableCode(current)) return current;
   const db = createAdminSupabase();
   const profile = must(await db.from("profiles").select("first_name, last_name, display_name").eq("id", userId).maybeSingle()) as { first_name?: string | null; last_name?: string | null; display_name: string | null } | null;
+  const reserved = await reservedCodes();
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const taken = must(await readAllRows<{ invite_code: string }>((from, to) => db.from("survivor_players").select("invite_code").order("id").range(from, to)));
-    const code = nextCode({ firstName: profile?.first_name, lastName: profile?.last_name, username: profile?.display_name }, taken.map((row) => row.invite_code));
+    const code = nextCode({ firstName: profile?.first_name, lastName: profile?.last_name, username: profile?.display_name }, [...reserved, ...taken.map((row) => row.invite_code)]);
     const { error } = await db.from("survivor_players").update({ invite_code: code }).eq("invite_code", current);
     if (!error) return code;
     // Un omonimo ha preso lo stesso numero nello stesso istante: si riprova.

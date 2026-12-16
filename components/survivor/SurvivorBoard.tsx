@@ -32,7 +32,7 @@ export function SurvivorTotals({ board }: { board: Board }) {
   return (
     <section className="card sv-life">
       <div className="sv-life-numbers">
-        <p data-kind="alive"><strong>{board.alive}</strong> <small>in gioco</small></p>
+        <p data-kind="alive"><Heart className="sv-heart" /><strong>{board.alive}</strong> <small>in gioco</small></p>
         <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "eliminato" : "eliminati"}</small></p>
       </div>
       {total > 0 ? (

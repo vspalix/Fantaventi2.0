@@ -53,6 +53,25 @@ export type RoundBoard = {
 /** Quante volte una squadra è stata scelta nei turni chiusi, e quante è costata l'eliminazione. */
 export type BoardFavourite = { id: string; name: string; short: string; picks: number; out: number; pending: number };
 
+export type TeamRecord = BoardFavourite & { /** Volte in cui è passata. */ alive: number; /** Percentuale di passaggi sulle scelte già decise. */ rate: number };
+
+/**
+ * Le squadre più e meno affidabili: quante volte chi le ha scelte è passato, sulle scelte già decise.
+ * Una squadra non sta mai in tutti e due gli elenchi.
+ */
+export function reliability(teams: readonly BoardFavourite[], size = 5): { best: TeamRecord[]; worst: TeamRecord[] } {
+  const rows = teams.flatMap((team) => {
+    const alive = team.picks - team.out - team.pending;
+    const decided = alive + team.out;
+    return decided > 0 ? [{ ...team, alive, rate: Math.round((alive / decided) * 100) }] : [];
+  });
+  const byName = (left: TeamRecord, right: TeamRecord) => left.name.localeCompare(right.name, "it");
+  const best = [...rows].sort((a, b) => b.rate - a.rate || b.alive - a.alive || byName(a, b)).slice(0, Math.min(size, Math.ceil(rows.length / 2)));
+  const taken = new Set(best.map((team) => team.id));
+  const worst = rows.filter((team) => !taken.has(team.id)).sort((a, b) => a.rate - b.rate || b.out - a.out || byName(a, b)).slice(0, size);
+  return { best, worst };
+}
+
 /** Un turno visto dall'alto: quanti sono passati o caduti, chi era il gregge, chi ha fatto strage. */
 export type TurnDigest = {
   turn: number;

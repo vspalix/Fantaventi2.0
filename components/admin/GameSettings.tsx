@@ -1,24 +1,26 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Switch } from "@/components/admin/AdminSheet";
 import { json, request, useSave } from "@/components/admin/save";
 import { DEFAULT_PAYPAL_URL, GAME_NAMES, type GameId, type PayInfo } from "@/lib/games";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
-type State = { hidden: GameId[]; pay: Record<Competition, PayInfo>; telegram: string };
-type Change = { hidden?: GameId[]; game?: Competition; paypalUrl?: string; bank?: string; telegramUrl?: string };
+type State = { hidden: GameId[]; pay: Record<Competition, PayInfo>; telegram: string; fee: Record<Competition, number | null> };
+type Change = { hidden?: GameId[]; game?: Competition; paypalUrl?: string; bank?: string; telegramUrl?: string; fee?: string };
 type Save = (body: Change, done: string) => Promise<void>;
 
 /**
  * Le impostazioni di un gioco solo: se gli utenti lo vedono e, per Survivor e Last Man Standing,
  * come si paga. Ogni gioco ha le sue: cambiarne uno non tocca gli altri.
  */
-export function GameSettings({ game, hidden: initialHidden, competition, pay: initialPay }: {
+export function GameSettings({ game, hidden: initialHidden, competition, pay: initialPay, fee = null }: {
   game: GameId;
   hidden: GameId[];
   competition?: Competition;
   pay?: PayInfo;
+  fee?: number | null;
 }) {
   const [hidden, setHidden] = useState(initialHidden);
   const [pay, setPay] = useState(initialPay);
@@ -58,7 +60,12 @@ export function GameSettings({ game, hidden: initialHidden, competition, pay: in
           <Switch label={`${GAME_NAMES[game]} visibile agli utenti`} checked={visible} disabled={pending} onChange={(next) => void toggle(next)} />
         </div>
       </section>
-      {competition && pay ? <PayForm competition={competition} pay={pay} pending={pending} save={save} /> : null}
+      {competition && pay ? (
+        <>
+          <FeeForm competition={competition} fee={fee} pending={pending} save={save} />
+          <PayForm competition={competition} pay={pay} pending={pending} save={save} />
+        </>
+      ) : null}
     </div>
   );
 }
@@ -89,6 +96,31 @@ export function TelegramForm({ link: initial }: { link: string }) {
       <small className="muted">Con il link, gli iscritti vedono il tasto Telegram finché non lo toccano. Lasciandolo vuoto sparisce per tutti.</small>
       {text.trim() !== link ? (
         <button className="sa-btn sa-btn-gold" type="button" disabled={pending} onClick={() => void save()}>Salva il link</button>
+      ) : null}
+    </section>
+  );
+}
+
+/** Quanto costa una vita (e un rientro): serve ai conti di «quanto ha speso» nel pannello. */
+function FeeForm({ competition, fee, pending, save }: { competition: Competition; fee: number | null; pending: boolean; save: Save }) {
+  const router = useRouter();
+  const [text, setText] = useState(fee === null ? "" : String(fee).replace(".", ","));
+  const [stored, setStored] = useState(text);
+  return (
+    <section className="sa-card db-panel" aria-label="Quota">
+      <label className="adm-field">
+        <span>Quota di iscrizione in euro (vale anche per un rientro)</span>
+        <input inputMode="decimal" autoComplete="off" value={text} placeholder="Es. 10" onChange={(event) => setText(event.target.value)} />
+      </label>
+      {text.trim() !== stored ? (
+        <button
+          className="sa-btn sa-btn-gold"
+          type="button"
+          disabled={pending}
+          onClick={() => void save({ game: competition, fee: text }, "Quota salvata.").then(() => { setStored(text.trim()); router.refresh(); })}
+        >
+          Salva la quota
+        </button>
       ) : null}
     </section>
   );

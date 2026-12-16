@@ -7,6 +7,7 @@ import {
   MESSAGE_LINKS,
   messageIssue,
   messageLimits,
+  messagePreset,
   reachText,
   resultText,
   selectedAudience,
@@ -24,6 +25,8 @@ export type MessageSetup = {
   leagues: { id: string; name: string }[];
   pushReady: boolean;
   emailReady: boolean;
+  /** Il gruppo già spuntato quando si arriva da «chi non ha scelto». */
+  preset?: string | null;
 };
 
 const CHANNELS: { id: keyof MessageChannels; label: string }[] = [
@@ -34,15 +37,16 @@ const CHANNELS: { id: keyof MessageChannels; label: string }[] = [
 
 /** Scrivi una volta, scegli a chi e dove: notifica, campanella ed email partono insieme. */
 export function MessageComposer({ setup }: { setup: MessageSetup }) {
-  const [scope, setScope] = useState<"all" | "league" | "pick">("all");
+  const [preset] = useState(() => messagePreset(setup.preset));
+  const [scope, setScope] = useState<"all" | "league" | "pick">(preset ? "pick" : "all");
   const [list, setList] = useState<RecipientList | null>(null);
   const [listFailed, setListFailed] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [leagueId, setLeagueId] = useState(setup.leagues[0]?.id ?? "");
   const [channels, setChannels] = useState<MessageChannels>({ push: setup.pushReady, inbox: true, email: false });
-  const [link, setLink] = useState<string>(DEFAULT_MESSAGE_LINK);
-  const [title, setTitle] = useState("");
-  const [message, setMessage] = useState("");
+  const [link, setLink] = useState<string>(preset?.link ?? DEFAULT_MESSAGE_LINK);
+  const [title, setTitle] = useState(preset?.title ?? "");
+  const [message, setMessage] = useState(preset?.message ?? "");
   const [pending, setPending] = useState<"test" | "send" | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [fetched, setFetched] = useState<{ key: string; audience: Audience | null }>({ key: "", audience: setup.audience });
@@ -73,13 +77,15 @@ export function MessageComposer({ setup }: { setup: MessageSetup }) {
       .catch(() => null)
       .then((found) => {
         if (cancelled) return;
-        if (found) setList(found);
-        else setListFailed(true);
+        if (found) {
+          setList(found);
+          if (preset) setSelected(new Set(found.people.filter((person) => person[preset.flag]).map((person) => person.id)));
+        } else setListFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [wantsList]);
+  }, [wantsList, preset]);
 
   const audience = scope === "pick"
     ? list ? selectedAudience(list.people, selected) : null

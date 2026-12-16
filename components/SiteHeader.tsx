@@ -234,7 +234,7 @@ export function SiteHeader({
           <span className="league-current" aria-hidden="true" />
         ) : (
           <Link href={email ? (current ? `/leghe/${current.id}` : "/leghe") : "/"} className="league-current">
-            {email ? (current?.leagueName ?? "Le tue leghe") : "FantaVenti"}
+            {email ? (current?.leagueName ?? "Le tue leghe") : "Kickoff Community"}
           </Link>
         )}
 

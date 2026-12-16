@@ -1,10 +1,12 @@
 // La Dashboard admin: quali problemi segnala e come conta le persone. Solo calcoli, con dati inventati.
 import { pathToFileURL } from "node:url";
 import { activeAdminTab, ADMIN_GROUPS, ADMIN_TABS } from "../lib/admin-area";
-import { gamePeople, pathDue, playerSurvivorSummary, pronosticoTodo, survivorSummary, type SurvivorPath } from "../lib/admin-games";
+import { gamePeople, pathDue, pathPaid, spentText, playerSurvivorSummary, pronosticoTodo, survivorSummary, type SurvivorPath } from "../lib/admin-games";
 import { adminDestination, gameSection, gameSectionHref, playerDestination } from "../lib/admin-switch";
 import { auditArea, auditText } from "../lib/admin-audit-labels";
-import { findProblems, matchProgress, summarizePeople, type DashboardRead, type ProblemInput } from "../lib/admin-dashboard";
+import { nextVisit, visitDays } from "../lib/access-days";
+import { queryUsers } from "../lib/user-query";
+import { findProblems, signupBars, signupSeries, matchProgress, summarizePeople, type DashboardRead, type ProblemInput } from "../lib/admin-dashboard";
 import { matchBadge, matchState, nextStep, officialVotesFrom, overdueWeeks, pickCurrentWeek, voteState, weekStatusLabel, type MatchHold } from "../lib/admin-matchday";
 
 type Case = { name: string; pass: boolean; detail: string };
@@ -84,7 +86,16 @@ export function runAdminDashboardChecks() {
     NOW,
   );
   add("Gli account di prova non sono persone", people.users === 3 && people.testUsers === 1, JSON.stringify(people));
-  add("Nuovi della settimana e per settimana", people.newThisWeek === 1 && people.weekly.join() === "0,0,0,0,0,0,1,1", people.weekly.join());
+  add("Nuovi della settimana e giorno per giorno", people.newThisWeek === 1 && people.signups.daily.reduce((sum, count) => sum + count, 0) === 3 && people.signups.daily.length > 1, JSON.stringify(people.signups));
+  const series = signupSeries([Date.parse("2026-11-30T23:30:00Z"), Date.parse("2026-12-03T10:00:00Z")], Date.parse("2026-11-29T10:00:00Z"), Date.parse("2026-12-04T10:00:00Z"));
+  add("Grafico iscritti: dal giorno di apertura, con il giorno italiano", series.since === "2026-11-29" && series.daily.join() === "0,0,1,0,1,0", JSON.stringify(series));
+  add("Grafico iscritti: per settimana dal lunedì e per mese", signupBars(series, "week").map((bar) => bar.count).join() === "0,2" && signupBars(series, "month").map((bar) => bar.count).join() === "0,2" && signupBars(series, "day").length === 6);
+  const first = nextVisit(null, "2026-12-01")!;
+  const again = nextVisit(first, "2026-12-03")!;
+  add("Accessi: una riga al giorno, contati sugli ultimi 30", nextVisit(first, "2026-12-01") === null && visitDays(again, "2026-12-03") === 2 && visitDays(again, "2026-12-31") === 1 && visitDays(again, "2027-03-01") === 0);
+  const people3 = [{ id: "mai", lastAccess: null, visitDays: 0 }, { id: "ieri", lastAccess: "2026-12-14", visitDays: 9 }, { id: "vecchio", lastAccess: "2026-12-01", visitDays: 1 }];
+  add("Utenti: chi non entra da 10 giorni e i più assidui", queryUsers(people3, "inactive", 10, "2026-12-15").map((one) => one.id).join() === "mai,vecchio" && queryUsers(people3, "frequent", 10, "2026-12-15").map((one) => one.id).join() === "ieri,vecchio");
+  add("Quote pagate e totale speso", pathPaid({ paid: true, referral: false, rebuys: [{ paid: true }, { paid: false }] }) === 2 && pathPaid({ paid: true, referral: true, rebuys: [] }) === 0 && spentText(3, 10) === "30 €" && spentText(1, null) === "1 quota");
   add("Ogni persona conta una volta", people.playing === 1 && people.withPush === 2 && people.withoutGame === 1, JSON.stringify(people));
 
   const weeks = [{ number: 11, status: "final" }, { number: 12, status: "scored" }, { number: 13, status: "locked" }, { number: 14, status: "open" }];

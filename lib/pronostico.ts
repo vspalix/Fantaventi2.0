@@ -86,6 +86,21 @@ export function standingOf(items: readonly PronosticoItem[], people: Iterable<Re
   return { edition: edition ?? 1, players, alive };
 }
 
+/** Quanti hanno dato ogni risposta a quel pronostico. */
+export function tallyOf(id: string, people: Iterable<ReadonlyMap<string, string>>) {
+  const counts: Record<string, number> = {};
+  for (const answers of people) {
+    const choice = answers.get(id);
+    if (choice) counts[choice] = (counts[choice] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Le risposte degli altri restano segrete fino al calcio d'inizio; di una partita rinviata non si mostrano. */
+export function tallyVisible(item: Pick<PronosticoItem, "closesAt" | "outcome" | "voided">, now: number) {
+  return !item.voided && !isOpen(item, now);
+}
+
 /**
  * `items` dal primo pubblicato all'ultimo. Contano solo quelli dell'ultimo gioco bonus.
  * Si entra solo rispondendo alla prima partita: chi arriva dopo aspetta il gioco bonus successivo.

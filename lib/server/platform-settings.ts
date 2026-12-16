@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_PAYPAL_URL, GAME_IDS, LIST_VERSION, parseHidden, type GameId, type PayInfo } from "@/lib/games";
+import { cleanBank, cleanFee, cleanPayLink, cleanTelegramLink, DEFAULT_PAYPAL_URL, GAME_IDS, LIST_VERSION, parseHidden, type GameId, type PayInfo } from "@/lib/games";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
 import { alertsIssue, cleanAlerts, type SurvivorAlertSettings } from "@/lib/survivor/alerts";
 import type { Competition } from "@/lib/survivor/competition";
@@ -29,6 +29,20 @@ const readAll = cache(async (): Promise<Map<string, unknown>> => {
 
 export async function readHiddenGames(): Promise<GameId[]> {
   return parseHidden((await readAll()).get(HIDDEN_KEY));
+}
+
+const FEE_KEYS: Record<Competition, string> = { "serie-a": "survivor_fee", premier: "lms_fee" };
+
+/** La quota d'iscrizione di un gioco, usata solo dal pannello admin per i conti. Null se non è stata scritta. */
+export async function readGameFee(competition: Competition): Promise<number | null> {
+  return cleanFee((await readAll()).get(FEE_KEYS[competition]));
+}
+
+export async function setGameFee(actorId: string, competition: Competition, input: unknown) {
+  const raw = typeof input === "string" ? input.trim() : "";
+  const fee = cleanFee(raw);
+  if (raw && fee === null) throw Object.assign(new Error("Scrivi la quota in euro, per esempio 10."), { status: 400 });
+  await save(FEE_KEYS[competition], fee ?? 0, actorId);
 }
 
 /** Come si paga un gioco. Il link di PayPal ha sempre un valore (quello di partenza); il bonifico solo se l'admin ha messo le coordinate. */

@@ -40,6 +40,16 @@ export async function venueHasCode(code: string) {
   return Boolean(must(result));
 }
 
+/** I codici già scelti dai locali e dagli Ambassador: quelli automatici dei giocatori non li devono ripetere. */
+export async function reservedCodes(): Promise<string[]> {
+  const db = createAdminSupabase();
+  const found = await Promise.all([
+    db.from("survivor_venues").select("code"),
+    db.from("survivor_ambassadors").select("code").neq("status", "rejected"),
+  ]);
+  return found.flatMap((result) => (result.error && missingTables(result.error.message) ? [] : (must(result) as { code: string }[]).map((row) => row.code)));
+}
+
 // ---------- Pannello admin ----------
 
 export type VenueTournament = {

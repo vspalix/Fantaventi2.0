@@ -53,7 +53,7 @@ const TABS = [
   { id: "home", label: "Home", icon: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" },
   { id: "turni", label: "Giornate", icon: "M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" },
   { id: "giocatori", label: "Giocatori", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.5M18 14.5c1.8.8 3 2.8 3 5.5" },
-  { id: "statistiche", label: "Statistiche", icon: "M5 20v-7M12 20V4M19 20v-11M3 20h18" },
+  { id: "statistiche", label: "Strategia", icon: "M5 20v-7M12 20V4M19 20v-11M3 20h18" },
   { id: "campionato", label: "Campionato", icon: "M4 6.5h16V20H4zM8 4v4M16 4v4M4 11h16" },
 ] as const;
 
@@ -231,7 +231,7 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
 
       {tab === "turni" ? <SurvivorTurns key={tournament.id} tournamentId={tournament.id} latest={latest} onBack={() => open("home")} /> : null}
       {tab === "giocatori" ? <SurvivorPlayers key={tournament.id} tournamentId={tournament.id} board={latest} /> : null}
-      {tab === "statistiche" ? <SurvivorStats board={latest} /> : null}
+      {tab === "statistiche" ? <SurvivorStats board={latest} paths={view.paths} turn={turn && !tournament.finished ? turn.number : null} /> : null}
       {tab === "campionato" ? <SurvivorSerieA key={tournament.id} calendar={view.calendar} current={turn?.number ?? null} latest={latest} /> : null}
 
       {tab !== "home" ? null : <>
@@ -421,13 +421,13 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
                               aria-pressed={choice.id === chosen}
                               disabled={choice.blocked !== null || busy !== null}
                               data-blocked={choice.blocked !== null}
+                              data-used={choice.blocked?.includes("già usato") ?? false}
                               title={choice.blocked ?? undefined}
                               onClick={() => {
                                 if (choice.id !== chosen) setAsking({ pathId: path.id, clubId: choice.id, name: choice.name, previous: path.pick?.name ?? null });
                               }}
                             >
                               {content}
-                              {choice.blocked?.includes("già usato") ? <small>usata</small> : null}
                             </button>
                           );
                         }}
@@ -493,8 +493,8 @@ export function SurvivorGame({ initial, pronostico, venue = null }: { initial: S
             <>
               <p>
                 {view.giftsDone
-                  ? "Hai già i tuoi due percorsi in regalo. Il codice vale ancora: ogni persona che porti viene contata."
-                  : "Dai il tuo codice a un amico: se entra scrivendolo e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (fino a due in tutto). Puoi usarlo con quante persone vuoi: le contiamo tutte."}
+                  ? "Hai già i tuoi due percorsi in regalo."
+                  : "Dai il tuo codice a un amico: se entra scrivendolo e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (max 2)."}
               </p>
               <p className="sv-code">{view.inviteCode}</p>
               <button type="button" className="primary" onClick={() => void share()}>Invita un amico</button>

@@ -1,5 +1,7 @@
 # FantaVenti: la guida del progetto
 
+L'app si chiama **Kickoff Community** (nome generale, in alto e nelle anteprime); FantaVenti è uno dei suoi giochi. Il link del sito è ancora quello vecchio: si cambia più avanti.
+
 Vale per tutti: persone e assistenti come Claude, su qualsiasi PC. Claude Code la legge da solo all'apertura della cartella.
 
 Il repository è **pubblico**: qui non vanno mai chiavi, password, token, indirizzi email, nomi utente o dati di persone.
@@ -92,7 +94,7 @@ Vanno aggiornati insieme: il codice, la prova in `scripts/`, le FAQ (`lib/faq.ts
 
 ## Rimandati per scelta (non sono difetti)
 
-Decisi dal proprietario: titolare nella privacy, verifica legale dei montepremi in denaro, dominio proprio, email confermata e limite alle iscrizioni. Nel codice sono segnati con «RIMANDATO».
+Decisi dal proprietario: titolare nella privacy, verifica legale dei montepremi in denaro, dominio proprio e nuovo link del sito (con il nome Kickoff Community), email confermata e limite alle iscrizioni. Nel codice sono segnati con «RIMANDATO».
 
 ## Tenere aggiornata questa guida
 

@@ -13,6 +13,18 @@ export function messageTab(value: unknown): MessageTab {
   return MESSAGE_TABS.find((tab) => tab.id === value)?.id ?? MESSAGE_TABS[0].id;
 }
 
+/** «Invia notifica a chi non ha scelto»: il gruppo da spuntare e il testo di partenza, da confermare a mano. */
+export function messagePreset(group: unknown) {
+  if (group !== "survivor-todo" && group !== "lms-todo") return null;
+  const lms = group === "lms-todo";
+  return {
+    flag: lms ? "lmsTodo" as const : "survivorTodo" as const,
+    link: lms ? "/last-man-standing" : "/survivor",
+    title: "Manca la tua scelta",
+    message: `Non hai ancora scelto la squadra in ${lms ? "Last Man Standing" : "Survivor"}: fallo prima della chiusura.`,
+  };
+}
+
 export type MessageChannels = { push: boolean; inbox: boolean; email: boolean };
 
 export type MessageDraft = {

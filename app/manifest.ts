@@ -15,8 +15,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const icon192 = iconSrc(brand.icon192Url, DEFAULT_ICON_192);
   const icon512 = iconSrc(brand.icon512Url, DEFAULT_ICON_512);
   return {
-    name: "FantaVenti",
-    short_name: "FantaVenti",
+    name: "Kickoff Community",
+    short_name: "Kickoff",
     description: "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League.",
     start_url: "/",
     display: "standalone",

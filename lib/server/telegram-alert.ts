@@ -113,7 +113,7 @@ export type SyncDetail = {
 
 function summary(job: SyncLogEntry["jobType"], detail: SyncDetail, now: Date) {
   const lines = [
-    "<b>Fantaventi — sync riuscito</b>",
+    "<b>Kickoff Community — sync riuscito</b>",
     `Job: ${jobLabel(job)}`,
     `Quando: ${escapeHtml(romeStamp(now))}`,
     `Aggiornati: ${detail.changed}`,
@@ -129,7 +129,7 @@ async function successEnabled() {
 
 export async function sendSyncTestAlert() {
   const text = [
-    "<b>Fantaventi — messaggio di prova</b>",
+    "<b>Kickoff Community — messaggio di prova</b>",
     "Il canale di allerta dei sync è collegato.",
     `Quando: ${escapeHtml(romeStamp())}`,
   ].join("\n");
@@ -139,7 +139,7 @@ export async function sendSyncTestAlert() {
 /** Errore dell'app. `where` e `detail` arrivano già ripuliti da password, chiavi e dati personali. */
 export async function alertAppError(input: { where: string; detail: string; repeats: number }, now = new Date()) {
   const lines = [
-    "<b>Fantaventi — errore nell'app</b>",
+    "<b>Kickoff Community — errore nell'app</b>",
     `Dove: ${escapeHtml(input.where)}`,
     `Cosa: ${escapeHtml(input.detail)}`,
     `Quando: ${escapeHtml(romeStamp(now))} (ora di Roma)`,
@@ -153,7 +153,7 @@ export async function alertAppError(input: { where: string; detail: string; repe
 /** La classifica salvata di una lega non coincide con il calcolo delle schermate. */
 export async function alertStandingsMismatch(league: string, differences: string[], now = new Date()) {
   const lines = [
-    "<b>Fantaventi — classifica salvata diversa</b>",
+    "<b>Kickoff Community — classifica salvata diversa</b>",
     `Lega: ${escapeHtml(league)}`,
     `Quando: ${escapeHtml(romeStamp(now))} (ora di Roma)`,
     ...differences.slice(0, 5).map((line) => `• ${escapeHtml(line)}`),
@@ -179,7 +179,7 @@ export async function alertVoteSync(entry: SyncLogEntry, force: boolean, now = n
     const kind = voteAlertKind({ ...base, morningClosing: false, playedDayStillOpen: false });
     if (kind === "error") {
       await sendTelegramMessage([
-        "<b>Fantaventi — sync in errore</b>",
+        "<b>Kickoff Community — sync in errore</b>",
         `Job: ${jobLabel(entry.jobType)}`,
         `Quando: ${escapeHtml(romeStamp(now))}`,
         `Dettaglio: ${escapeHtml(entry.message || "Errore senza dettaglio.")}`,
@@ -213,7 +213,7 @@ export async function alertUnmatchedAvailability(
     });
     const rest = rows.length > shown.length ? [`… e altri ${rows.length - shown.length}`] : [];
     await sendTelegramMessage([
-      "<b>Fantaventi — indisponibili non abbinati</b>",
+      "<b>Kickoff Community — indisponibili non abbinati</b>",
       `Giornata ${matchday}: ${rows.length} da associare nel Laboratorio.`,
       ...shown,
       ...rest,
@@ -233,7 +233,7 @@ export async function alertAvailabilityWrites(input: {
     if (availabilityWriteKind(input.changed) === "none") return;
     const shown = input.samples.slice(0, 5).map((sample) => `• ${escapeHtml(sample)}`);
     await sendTelegramMessage([
-      "<b>Fantaventi — indisponibili aggiornati</b>",
+      "<b>Kickoff Community — indisponibili aggiornati</b>",
       `Giornata ${input.matchday}`,
       `Righe scritte: ${input.written}`,
       `Variate: ${input.changed}`,
@@ -251,7 +251,7 @@ export async function alertAvailabilitySync(entry: SyncLogEntry, detail?: SyncDe
     const kind = availabilitySummaryKind({ status: entry.status, changed, successEnabled: successOn });
     if (kind === "error") {
       await sendTelegramMessage([
-        "<b>Fantaventi — sync in errore</b>",
+        "<b>Kickoff Community — sync in errore</b>",
         "Job: Indisponibili",
         `Quando: ${escapeHtml(romeStamp(now))}`,
         `Dettaglio: ${escapeHtml(entry.message || "Errore senza dettaglio.")}`,
@@ -270,7 +270,7 @@ export async function alertKickoffSync(input: { status: "success" | "error"; mes
     const kind = kickoffAlertKind({ status: input.status, changed: input.changed, successEnabled: successOn });
     if (kind === "error") {
       await sendTelegramMessage([
-        "<b>Fantaventi — sync in errore</b>",
+        "<b>Kickoff Community — sync in errore</b>",
         "Job: Orari",
         `Quando: ${escapeHtml(romeStamp(now))}`,
         `Dettaglio: ${escapeHtml(input.message || "Errore senza dettaglio.")}`,
@@ -296,7 +296,7 @@ export async function alertLineupReminder(input: {
 }, now = new Date()) {
   try {
     await sendTelegramMessage([
-      "<b>Fantaventi — promemoria formazioni</b>",
+      "<b>Kickoff Community — promemoria formazioni</b>",
       `Giornata ${input.gameweek}, chiude ${escapeHtml(input.closing)}.`,
       `Quando: ${escapeHtml(romeStamp(now))}${input.late ? " (in ritardo: sveglia persa)" : ""}`,
       `Squadre senza formazione: ${input.teams}`,

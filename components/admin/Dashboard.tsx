@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Leagues, Matchday, Tiles, Todos } from "@/components/admin/DashboardView";
 import { ADMIN_GAME_PAGES, ADMIN_LINKS, ADMIN_USERS } from "@/lib/admin-area";
-import { PLAYING_DAYS, type DashboardProblem } from "@/lib/admin-dashboard";
+import { PLAYING_DAYS, signupBars, type DashboardProblem, type SignupSeries, type SignupStep } from "@/lib/admin-dashboard";
 import type { GameSummary } from "@/lib/admin-games";
 import { GAME_IDS, GAME_NAMES, GAME_SHORT_NAMES, type GameId } from "@/lib/games";
 import type { DashboardData } from "@/lib/server/admin-dashboard";
@@ -25,8 +25,15 @@ type Props = {
 };
 
 /** Iscritti, nuovi della settimana e andamento: il riquadro grande in alto. */
-function Hero({ label, total, fresh, weekly, link }: { label: string; total: number; fresh: number; weekly: number[]; link: { href: string; label: string } }) {
-  const top = Math.max(1, ...weekly);
+function Hero({ label, total, fresh, signups, link }: { label: string; total: number; fresh: number; signups: SignupSeries; link: { href: string; label: string } }) {
+  const [step, setStep] = useState<SignupStep>("day");
+  const bars = signupBars(signups, step);
+  const top = Math.max(1, ...bars.map((bar) => bar.count));
+  // Si apre sugli ultimi giorni: il passato si raggiunge scorrendo.
+  const chart = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (chart.current) chart.current.scrollLeft = chart.current.scrollWidth;
+  }, [step, signups.since]);
   return (
     <section className="sa-card dh-hero" aria-label={label}>
       <header>
@@ -37,19 +44,26 @@ function Hero({ label, total, fresh, weekly, link }: { label: string; total: num
         <b>{total}</b>
         <span data-up={fresh > 0}>{fresh > 0 ? `+${fresh} in 7 giorni` : "Nessun nuovo in 7 giorni"}</span>
       </div>
-      <ol className="dh-chart" aria-label={`Nuovi iscritti nelle ultime ${weekly.length} settimane`}>
-        {weekly.map((count, index) => {
-          const ago = weekly.length - 1 - index;
-          const name = ago === 0 ? "Ultimi 7 giorni" : `${ago} ${ago === 1 ? "settimana" : "settimane"} fa`;
+      <ol className="dh-chart" ref={chart} aria-label="Nuovi iscritti">
+        {bars.map((bar, index) => {
+          const name = step === "week" ? `Settimana dal ${bar.label}` : bar.label;
           return (
-            <li key={ago} data-now={ago === 0} title={`${name}: ${count}`} aria-label={`${name}: ${count}`}>
-              <small aria-hidden="true">{count > 0 ? count : ""}</small>
-              <span style={{ height: `${Math.round((count / top) * 52) + 4}px` }} />
+            <li key={bar.key} data-now={index === bars.length - 1} title={`${name}: ${bar.count}`} aria-label={`${name}: ${bar.count}`}>
+              <small aria-hidden="true">{bar.count > 0 ? bar.count : ""}</small>
+              <span style={{ height: `${Math.round((bar.count / top) * 52) + 4}px` }} />
+              <em aria-hidden="true">{bar.label}</em>
             </li>
           );
         })}
       </ol>
-      <footer><small>Nuovi iscritti, {weekly.length} settimane</small></footer>
+      <footer>
+        <small>Nuovi iscritti</small>
+        <div className="dh-steps" role="group" aria-label="Raggruppa il grafico">
+          {([["day", "Giorni"], ["week", "Settimane"], ["month", "Mesi"]] as const).map(([id, text]) => (
+            <button key={id} type="button" aria-pressed={step === id} onClick={() => setStep(id)}>{text}</button>
+          ))}
+        </div>
+      </footer>
     </section>
   );
 }
@@ -88,7 +102,7 @@ export function Dashboard({ data, games, overview, hidden, general, initial }: P
         <Todos todos={todos} />
         {people ? (
           <>
-            <Hero label="Iscritti all'app" total={people.users} fresh={people.newThisWeek} weekly={people.weekly} link={ADMIN_USERS} />
+            <Hero label="Iscritti all'app" total={people.users} fresh={people.newThisWeek} signups={people.signups} link={ADMIN_USERS} />
             <Tiles items={[
               { value: people.playing, total: people.users, label: `Attivi (${PLAYING_DAYS} gg)` },
               { value: people.withPush, total: people.users, label: "Notifiche attive" },
@@ -142,7 +156,7 @@ export function Dashboard({ data, games, overview, hidden, general, initial }: P
             label={`Iscritti a ${GAME_NAMES[filter]}`}
             total={mine.joined}
             fresh={mine.newThisWeek}
-            weekly={mine.weekly}
+            signups={mine.signups}
             link={filter === "fantaventi" ? ADMIN_LINKS.leagues : { href: `${ADMIN_GAME_PAGES[filter]}?scheda=iscritti`, label: "Iscritti" }}
           />
           <Tiles items={[

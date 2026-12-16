@@ -56,7 +56,7 @@ export function AnnounceModal({ items }: { items: Announcement[] }) {
             onClick={() => {
               void (async () => {
                 const result = await nativeShare({
-                  title: current.title || "FantaVenti",
+                  title: current.title || "Kickoff Community",
                   text: current.body ?? undefined,
                   url: current.imageUrl ?? undefined,
                 });

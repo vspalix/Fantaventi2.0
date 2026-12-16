@@ -12,8 +12,49 @@ export const AVAILABILITY_STALE_AFTER = 36 * HOUR;
 /** Account di prova creati dagli strumenti di collaudo: non sono persone. */
 export const TEST_EMAIL_SUFFIX = "@fantaventi.test";
 /** Entro quanti giorni dall'ultima formazione o scelta salvata una persona sta giocando. */
-export const PLAYING_DAYS = 14;
-export const SIGNUP_WEEKS = 8;
+export const PLAYING_DAYS = 5;
+/** Il grafico degli iscritti parte al massimo da qui indietro. */
+const CHART_MAX_DAYS = 730;
+
+/** I nuovi iscritti giorno per giorno: `since` è il primo giorno («2026-12-01», ora italiana). */
+export type SignupSeries = { since: string; daily: number[] };
+export type SignupStep = "day" | "week" | "month";
+
+const ROME_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" });
+export const romeDay = (time: number) => ROME_DAY.format(time);
+/** Il giorno come numero: si conta sul calendario, così il cambio dell'ora non sposta niente. */
+const dayNumber = (day: string) => Math.floor(Date.parse(`${day}T12:00:00Z`) / DAY);
+const dayText = (number: number) => new Date(number * DAY + DAY / 2).toISOString().slice(0, 10);
+
+/** `start`: quando è stato aperto il gioco; senza, o se qualcuno è entrato prima, vale il primo iscritto. */
+export function signupSeries(times: number[], start: number | null, now: number): SignupSeries {
+  const today = dayNumber(romeDay(now));
+  const days = times.map((time) => Math.min(today, dayNumber(romeDay(time))));
+  const opened = start === null ? today : dayNumber(romeDay(start));
+  const first = Math.max(today - CHART_MAX_DAYS + 1, days.reduce((low, day) => Math.min(low, day), Math.min(today, opened)));
+  const daily = new Array<number>(today - first + 1).fill(0);
+  for (const day of days) if (day >= first) daily[day - first] += 1;
+  return { since: dayText(first), daily };
+}
+
+const DAY_LABEL = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "numeric", timeZone: "UTC" });
+const MONTH_LABEL = new Intl.DateTimeFormat("it-IT", { month: "short", year: "2-digit", timeZone: "UTC" });
+
+/** Le barre del grafico: una per giorno, per settimana (dal lunedì) o per mese. */
+export function signupBars(series: SignupSeries, step: SignupStep): { key: string; label: string; count: number }[] {
+  const bars: { key: string; label: string; count: number }[] = [];
+  const first = dayNumber(series.since);
+  series.daily.forEach((count, index) => {
+    const day = first + index;
+    const date = new Date(day * DAY + DAY / 2);
+    const start = step === "week" ? day - ((date.getUTCDay() + 6) % 7) : day;
+    const key = step === "month" ? dayText(day).slice(0, 7) : dayText(start);
+    const last = bars.at(-1);
+    if (last?.key === key) last.count += count;
+    else bars.push({ key, label: step === "month" ? MONTH_LABEL.format(date) : DAY_LABEL.format(start * DAY + DAY / 2), count });
+  });
+  return bars;
+}
 
 export type DashboardProblem = { id: string; tone: "bad" | "warn"; title: string; detail: string; href: string };
 
@@ -162,8 +203,7 @@ export type PeopleSummary = {
   users: number;
   testUsers: number;
   newThisWeek: number;
-  /** Nuovi iscritti per settimana, dalla più vecchia a quella in corso. */
-  weekly: number[];
+  signups: SignupSeries;
   /** Hanno salvato una formazione negli ultimi giorni. */
   playing: number;
   withPush: number;
@@ -181,16 +221,12 @@ export function summarizePeople(
   const people = accounts.filter((account) => !account.email.toLowerCase().endsWith(TEST_EMAIL_SUFFIX));
   const real = new Set(people.map((account) => account.id));
   const countReal = (ids: Iterable<string>) => [...new Set(ids)].filter((id) => real.has(id)).length;
-  const weekly = new Array<number>(SIGNUP_WEEKS).fill(0);
-  for (const account of people) {
-    const age = Math.floor(Math.max(0, now - new Date(account.createdAt).getTime()) / (7 * DAY));
-    if (age < SIGNUP_WEEKS) weekly[SIGNUP_WEEKS - 1 - age] += 1;
-  }
+  const times = people.map((account) => new Date(account.createdAt).getTime());
   return {
     users: people.length,
     testUsers: accounts.length - people.length,
-    newThisWeek: weekly[SIGNUP_WEEKS - 1],
-    weekly,
+    newThisWeek: times.filter((time) => now - time < 7 * DAY).length,
+    signups: signupSeries(times, null, now),
     playing: countReal(playingIds),
     withPush: countReal(pushIds),
     withoutGame: people.length - countReal(joinedIds),

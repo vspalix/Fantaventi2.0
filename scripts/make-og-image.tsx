@@ -20,8 +20,8 @@ const picture = h(
   h(
     "div",
     { style: { display: "flex", flexDirection: "column", width: 700 } },
-    h("div", { style: { display: "flex", fontSize: 104, color: GOLD } }, "FantaVenti"),
-    h("div", { style: { display: "flex", fontSize: 44, marginTop: 24, lineHeight: 1.35 } }, "Il fantacalcio gratuito tra amici: un calciatore per ogni club di Serie A."),
+    h("div", { style: { display: "flex", fontSize: 104, color: GOLD } }, "Kickoff Community"),
+    h("div", { style: { display: "flex", fontSize: 44, marginTop: 24, lineHeight: 1.35 } }, "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League."),
   ),
   h("div", { style: { display: "flex" } }, jersey),
 );

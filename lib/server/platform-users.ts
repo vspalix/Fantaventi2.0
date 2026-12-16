@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { seenDay, visitDays } from "@/lib/access-days";
+import { romeDay } from "@/lib/admin-dashboard";
 import { readAllRows } from "@/lib/server/read-all";
 import { leaguesOfTeams, markLeagueStandingsStale } from "@/lib/server/standings-stale";
 import { reportError } from "@/lib/server/error-report";
@@ -15,6 +17,9 @@ export type PlatformUserRow = {
   displayName: string;
   teamNames: string[];
   createdAt: string | null;
+  /** L'ultimo giorno in cui è entrata; null = mai. */
+  lastAccess: string | null;
+  visitDays: number;
   mustResetPassword: boolean;
   platformRole: "member" | "super_admin" | "unknown";
 };
@@ -36,7 +41,7 @@ async function quietDelete(admin: SupabaseClient, table: string, column: string,
 
 export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
   const admin = createAdminSupabase();
-  const authUsers: { id: string; email?: string; created_at?: string }[] = [];
+  const authUsers: { id: string; email?: string; created_at?: string; last_sign_in_at?: string; app_metadata?: Record<string, unknown> }[] = [];
   // Tutte le pagine; il limite è solo un fermo di sicurezza (200.000 persone).
   for (let page = 1; page <= 1000; page += 1) {
     const listed = await admin.auth.admin.listUsers({ page, perPage: 200 });
@@ -85,8 +90,12 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
     teamsByUser.set(owner, names);
   }
 
+  const today = romeDay(Date.now());
   return authUsers
     .map((user) => {
+      // Il più recente tra l'ultima apertura dell'app e l'ultimo accesso con password.
+      const signedIn = user.last_sign_in_at ? romeDay(Date.parse(user.last_sign_in_at)) : null;
+      const lastAccess = [seenDay(user.app_metadata), signedIn].filter((day): day is string => Boolean(day)).sort().at(-1) ?? null;
       const profile = byId.get(user.id);
       const platformRole = !roleKnown
         ? "unknown" as const
@@ -101,6 +110,8 @@ export async function listPlatformUsers(): Promise<PlatformUserRow[]> {
         teamNames: [...(teamsByUser.get(user.id) ?? [])],
         createdAt: profile?.created_at ?? user.created_at ?? null,
         mustResetPassword: profile?.must_reset_password === true,
+        lastAccess,
+        visitDays: visitDays(user.app_metadata, today),
         platformRole,
       };
     })

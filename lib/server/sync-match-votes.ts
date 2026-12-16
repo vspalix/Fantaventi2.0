@@ -276,7 +276,7 @@ export async function importPublishedWeekVotes(gameweekId: string) {
 
 function voteMessage(message: string) {
   const safe = message.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return sendTelegramMessage(`<b>Fantaventi — voti</b>\n${safe}`);
+  return sendTelegramMessage(`<b>Kickoff Community — voti</b>\n${safe}`);
 }
 
 /** L'avviso di controllo non ferma mai la lettura: se non riesce, si segnala e si va avanti. */

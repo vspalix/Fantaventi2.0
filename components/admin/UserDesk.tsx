@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { BusyLabel } from "@/components/BusyLabel";
 import { useShown } from "@/components/ShowMore";
-import { TEST_EMAIL_SUFFIX } from "@/lib/admin-dashboard";
+import { romeDay, TEST_EMAIL_SUFFIX } from "@/lib/admin-dashboard";
+import { daysSince, queryUsers, type UserQuery } from "@/lib/user-query";
 import { adminRecoveryLink } from "@/lib/password-recovery";
 import type { PlatformUserRow } from "@/lib/server/platform-users";
 
@@ -11,6 +12,12 @@ async function readJson<T>(response: Response): Promise<T> {
   const body = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(body.error ?? "Richiesta non riuscita.");
   return body;
+}
+
+function accessText(user: PlatformUserRow, today: string) {
+  const ago = daysSince(user.lastAccess, today);
+  if (ago === null) return "Mai entrato";
+  return ago <= 0 ? "Ultimo accesso oggi" : ago === 1 ? "Ultimo accesso ieri" : `Ultimo accesso ${ago} giorni fa`;
 }
 
 function isTest(user: PlatformUserRow) {
@@ -28,6 +35,9 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
   const roleMissing = users.length > 0 && users.every((user) => user.platformRole === "unknown");
   const [search, setSearch] = useState("");
   const needle = search.trim().toLowerCase();
+  const [query, setQuery] = useState<UserQuery>("all");
+  const [days, setDays] = useState("10");
+  const today = romeDay(Date.now());
   // I più recenti per primi.
   const byNewest = [...users].sort((left, right) => (right.createdAt ?? "").localeCompare(left.createdAt ?? ""));
   const found = needle
@@ -35,7 +45,9 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
     : byNewest;
   const realCount = users.filter((user) => !isTest(user)).length;
   const tests = found.filter(isTest);
-  const { shown, more } = useShown(found.filter((user) => !isTest(user)), 50, "altri");
+  const wantedDays = Math.max(1, Math.floor(Number(days)) || 1);
+  const listed = queryUsers(found.filter((user) => !isTest(user)), query, wantedDays, today);
+  const { shown, more } = useShown(listed, 50, "altri");
   const shownTests = useShown(tests, 50, "altri");
   // Chi cerca un utente di test lo vede senza aprire l'elenco a mano.
   const showTests = testsOpen || (needle !== "" && tests.length > 0);
@@ -147,6 +159,7 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
           </span>
           <span className="user-mail">{user.email || "—"}</span>
           {user.createdAt ? <span className="user-mail">Iscritto il {new Date(user.createdAt).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" })}</span> : null}
+          <span className="user-mail">{accessText(user, today)}{user.visitDays > 0 ? ` · ${user.visitDays} ${user.visitDays === 1 ? "giorno" : "giorni"} su 30` : ""}</span>
           {matches ? <span className="user-mail">{matches}</span> : null}
         </button>
         {open ? (
@@ -200,11 +213,27 @@ export function UserDesk({ initial, currentUserId }: { initial: PlatformUserRow[
       {users.length > 8 ? (
         <input type="search" aria-label="Cerca un utente" placeholder="Nome utente, squadra o email" value={search} onChange={(event) => setSearch(event.target.value)} />
       ) : null}
-      <p className="small muted user-count">{realCount === 1 ? "1 utente" : `${realCount} utenti`}. Tocca un nome per le azioni.</p>
+      <div className="sv-chips" role="group" aria-label="Filtra gli utenti">
+        {([["all", "Tutti"], ["inactive", "Non entrano da…"], ["frequent", "I più assidui"]] as const).map(([id, text]) => (
+          <button key={id} type="button" className="chip" aria-pressed={query === id} data-active={query === id} onClick={() => setQuery(id)}>{text}</button>
+        ))}
+      </div>
+      {query === "inactive" ? (
+        <div className="sv-chips" role="group" aria-label="Da quanto">
+          {[["10", "10 giorni"], ["30", "30 giorni"], ["180", "6 mesi"]].map(([value, text]) => (
+            <button key={value} type="button" className="chip" data-active={days === value} onClick={() => setDays(value)}>{text}</button>
+          ))}
+          <label className="user-days">
+            <input inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value.replace(/\D/g, ""))} aria-label="Numero di giorni" />
+            giorni
+          </label>
+        </div>
+      ) : null}
+      <p className="small muted user-count">{query === "all" ? (realCount === 1 ? "1 utente" : `${realCount} utenti`) : `${listed.length} su ${realCount}`}. Tocca un nome per le azioni.</p>
       {shown.length > 0 ? (
         <ul className="user-list">{shown.map(row)}</ul>
       ) : (
-        <p className="muted">{needle ? "Nessun utente vero con questo nome." : "Nessun utente registrato."}</p>
+        <p className="muted">{needle ? "Nessun utente vero con questo nome." : query === "all" ? "Nessun utente registrato." : "Nessuno corrisponde."}</p>
       )}
       {more}
       {users.length > realCount ? (

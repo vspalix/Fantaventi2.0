@@ -23,7 +23,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     <div className="sa-root">
       <header className="sa-top">
         <Link href="/admin" className="sa-brand">
-          <span className="sa-brand-name">FantaVenti</span>
+          <span className="sa-brand-name">Kickoff Community</span>
           <span className="sa-chip">Admin</span>
         </Link>
         <span className="sa-spacer" />

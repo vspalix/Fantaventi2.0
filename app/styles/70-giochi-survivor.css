@@ -105,21 +105,15 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 /* I nomi lunghi vanno a capo: tagliati, due squadre della stessa città sembrano uguali. */
 .sv-pick button.cs-team span { flex: 1; min-width: 0; font-size: 13px; line-height: 1.15; overflow-wrap: break-word; }
 .sv-pick button.cs-team .team-badge + span { max-width: none; }
-/* «Usata» sta sotto il nome: di fianco gli toglieva posto e lo spezzava. */
-.sv-pick button.cs-team small { position: absolute; bottom: 1px; left: 35px; color: var(--muted); font-size: 9px; line-height: 1; text-transform: uppercase; }
-.sv-pick button.cs-team[data-side="away"] small { left: auto; right: 35px; }
-.sv-pick button.cs-team[data-blocked="true"] span { padding-bottom: 6px; }
 @media (max-width: 340px) {
   .sv-pick button.cs-team .sv-shield { width: 20px; height: 20px; }
   .sv-pick button.cs-team span { font-size: 11.5px; }
-  .sv-pick button.cs-team small { left: 29px; }
-  .sv-pick button.cs-team[data-side="away"] small { left: auto; right: 29px; }
 }
 .sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
 .sv-pick button.cs-team[data-blocked="true"] { cursor: not-allowed; }
-/* Si sbiadisce la squadra, non la scritta «usata», che deve restare leggibile. */
-.sv-pick button.cs-team[data-blocked="true"] > :not(small) { opacity: 0.35; }
-.sv-pick button.cs-team[data-blocked="true"] small { color: var(--text); }
+.sv-pick button.cs-team[data-blocked="true"] > * { opacity: 0.35; }
+/* Già usata: lo dice il contorno, senza scritte. */
+.sv-pick button.cs-team[data-used="true"] { border: 2px dashed var(--danger); background: transparent; }
 .sv-confirm { justify-items: center; text-align: center; }
 .sv-confirm h2 { text-wrap: balance; }
 .sv-confirm .team-badge { width: 56px; height: 56px; }
@@ -134,6 +128,7 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-life p { margin: 0; display: flex; align-items: baseline; gap: 6px; }
 .sv-life strong { font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
 .sv-life [data-kind="alive"] strong { color: var(--ok); }
+.sv-life [data-kind="alive"] .sv-heart { width: 20px; height: 20px; align-self: center; margin: 0; fill: var(--ok); stroke: var(--ok); }
 .sv-life [data-kind="out"] strong, .sv-life [data-kind="out"] .sv-skull { color: var(--danger); }
 .sv-life [data-kind="out"] .sv-skull { width: 20px; height: 20px; align-self: center; margin: 0; }
 .sv-life small { color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -186,9 +181,7 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-meter { height: 8px; border-radius: 999px; background: var(--surface-deep); overflow: hidden; }
 .sv-meter i { display: block; height: 100%; background: var(--accent); }
 .sv-meter i[data-tone="danger"] { background: var(--danger); }
-.sv-holders, .sv-timeline, .sv-traitors { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.sv-traitors li > span { display: grid; min-width: 0; line-height: 1.2; }
-.sv-traitors small { color: var(--muted); font-size: var(--fs-xs); }
+.sv-holders { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sv-holders li { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .sv-holders li > span { flex: 1; display: grid; gap: 3px; min-width: 0; }
 .sv-holders strong { font-size: var(--fs-sm); line-height: 1.2; overflow-wrap: break-word; }
@@ -205,23 +198,19 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-groups li > span { display: flex; flex-wrap: wrap; gap: 5px; }
 .sv-groups em { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 2px 10px 2px 6px; border: 1px solid var(--line); border-radius: 999px; font-style: normal; font-size: var(--fs-xs); }
 .sv-groups em[data-own="true"] { border-color: var(--ok); }
+/* Già usata dal percorso scelto: stesso segno della schermata delle scelte. */
+.sv-groups em[data-own="false"] { border: 2px dashed var(--danger); color: var(--muted); }
+.sv-groups em[data-own="false"] > * { opacity: 0.35; }
 .sv-groups li[data-none="true"] { opacity: 0.55; }
 .sv-groups li[data-none="true"] b { color: var(--danger); }
 .sv-legend { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
 .sv-legend i { flex: none; width: 12px; height: 12px; border: 1px solid var(--ok); border-radius: 4px; }
+.sv-legend i[data-used="true"] { margin-left: 8px; border: 2px dashed var(--danger); }
 .sv-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sv-notes li { padding: 8px 12px; border-radius: 12px; border: 1px solid var(--ok); color: var(--ok); font-size: var(--fs-sm); }
 .sv-notes li[data-rare="true"] { border-color: var(--accent); color: var(--accent); }
 /* Sul computer la schermata di gioco resta una colonna comoda, al centro. */
 @media (min-width: 900px) { .sv { max-width: 720px; margin-inline: auto; width: 100%; } }
-.sv-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-size: var(--fs-sm); }
-.sv-timeline li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--line); }
-.sv-timeline li:first-child { border-top: 0; padding-top: 0; }
-.sv-timeline p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.sv-timeline [data-kind="alive"] { color: var(--ok); }
-.sv-timeline [data-kind="out"] { color: var(--danger); }
-.sv-traitors li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 12px; }
-.sv-traitors b { display: flex; align-items: center; gap: 2px; color: var(--danger); font-size: 18px; }
 
 /* I tre numeri della Home: account, vivi, morti. */
 
@@ -267,5 +256,9 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-guess-choices button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .sv-guess-choices button[data-result="true"] { border: 2px solid var(--ok); }
 .sv-guess-choices button:disabled:not([aria-pressed="true"]):not([data-result="true"]) { opacity: 0.5; }
+.sv-guess-tally { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; text-align: center; }
+.sv-guess-tally li { display: grid; gap: 2px; }
+.sv-guess-tally span { color: var(--muted); font-size: var(--fs-xs); }
+.sv-guess-tally b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .sv-guess p.sv-guess-end { color: var(--danger); }
 .sv-guess p.sv-guess-end[data-right="true"] { color: var(--ok); font-weight: 600; }

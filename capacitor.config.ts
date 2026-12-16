@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: "FantaVenti",
   webDir: "public",
   server: {
-    url: "https://fantaventi2-0.vercel.app",
+    url: "https://kickoffcommunity.vercel.app",
     cleartext: false,
     androidScheme: "https",
   },

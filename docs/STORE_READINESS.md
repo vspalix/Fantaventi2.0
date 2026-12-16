@@ -1,6 +1,6 @@
 # Pacchettizzazione iOS, Android e PWA
 
-FantaVenti resta un'app Next.js. Il guscio nativo carica il sito pubblicato (`https://fantaventi2-0.vercel.app`) perché login, API e cron non stanno in un export statico. `webDir` è `public`: contiene icone e file statici, non il bundle Next. `npx cap sync` può avvisare che manca `index.html`; è atteso. Il sito vero arriva da `server.url`.
+FantaVenti resta un'app Next.js. Il guscio nativo carica il sito pubblicato (`https://kickoffcommunity.vercel.app`) perché login, API e cron non stanno in un export statico. `webDir` è `public`: contiene icone e file statici, non il bundle Next. `npx cap sync` può avvisare che manca `index.html`; è atteso. Il sito vero arriva da `server.url`.
 
 Bundle e package id: `it.fantaventi.app` (`capacitor.config.ts`).
 
@@ -62,8 +62,8 @@ Il bucket `brand-assets` per le icone esiste già sul database del sito; per un 
 - Nome: FantaVenti. Bundle ID: `it.fantaventi.app`.
 - Categoria: Sport o Giochi. Non è gambling e non è un'app di scommesse.
 - Nella descrizione e nelle note per la review: gioco gratuito di fantacalcio, nessun costo di iscrizione, nessun premio in denaro, nessuna puntata. Il testo pubblico è in `/termini` e `/privacy`.
-- Privacy Policy URL: `https://fantaventi2-0.vercel.app/privacy`.
-- Termini: `https://fantaventi2-0.vercel.app/termini`.
+- Privacy Policy URL: `https://kickoffcommunity.vercel.app/privacy`.
+- Termini: `https://kickoffcommunity.vercel.app/termini`.
 - Account: la cancellazione è dentro l'app, pagina Account, pulsante «Elimina definitivamente il mio account». Non rimandare solo a una mail.
 - Un presidente di lega con altri partecipanti non può cancellarsi finché non trasferisce la presidenza o scioglie la lega. La schermata lo dice.
 - Login obbligatorio per giocare. Prepara un utente di prova per il revisore (email e password nel campo Notes), più il percorso Account → elimina.
@@ -75,7 +75,7 @@ Il bucket `brand-assets` per le icone esiste già sul database del sito; per un 
 
 - Package name: `it.fantaventi.app`.
 - Stesse note: gratuito, niente soldi, niente scommesse. Data safety: account (email, nome, telefono se inserito), niente dati venduti.
-- Privacy: `https://fantaventi2-0.vercel.app/privacy`.
+- Privacy: `https://kickoffcommunity.vercel.app/privacy`.
 - Eliminazione account in-app, stesso pulsante. Play chiede anche un URL: indica la pagina Account dopo il login, oppure `/privacy` se il form lo accetta come spiegazione del percorso. Il requisito vero è il pulsante dentro l'app.
 - Content rating: questionario IARC. Rispondi che non c'è gambling.
 - Target API: quello richiesto da Play nel momento dell'invio (Android Studio propone il target del progetto Capacitor).

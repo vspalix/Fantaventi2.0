@@ -123,7 +123,7 @@ function Holders({ board, path }: { board: Board; path: Board["insights"]["mine"
         ))}
       </ul>
       <p className="muted sv-legend">Il numero dice quanti giocatori possono ancora sceglierle.</p>
-      {path ? <p className="muted sv-legend"><i /> {path.label}: ancora tua <i data-used="true" /> già usata</p> : null}
+      {path ? <p className="muted sv-legend"><i /> {path.label}: ancora tua <i data-used="true" /> <s>già usata</s></p> : null}
     </section>
   );
 }

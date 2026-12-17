@@ -112,8 +112,9 @@ img.league-logo { border-radius: 0; object-fit: contain; }
 .sv-pick button.cs-team[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); box-shadow: var(--glow); }
 .sv-pick button.cs-team[data-blocked="true"] { cursor: not-allowed; }
 .sv-pick button.cs-team[data-blocked="true"] > * { opacity: 0.35; }
-/* Già usata: lo dice il contorno, senza scritte. */
-.sv-pick button.cs-team[data-used="true"] { border: 2px dashed var(--danger); background: transparent; }
+/* Già usata: sbiadita e con il nome barrato, senza scritte. */
+.sv-pick button.cs-team[data-used="true"] { border-color: var(--line); background: var(--surface); }
+.sv-pick button.cs-team[data-used="true"] span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .sv-confirm { justify-items: center; text-align: center; }
 .sv-confirm h2 { text-wrap: balance; }
 .sv-confirm .team-badge { width: 56px; height: 56px; }
@@ -199,13 +200,14 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-groups em { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 2px 10px 2px 6px; border: 1px solid var(--line); border-radius: 999px; font-style: normal; font-size: var(--fs-xs); }
 .sv-groups em[data-own="true"] { border-color: var(--ok); }
 /* Già usata dal percorso scelto: stesso segno della schermata delle scelte. */
-.sv-groups em[data-own="false"] { border: 2px dashed var(--danger); color: var(--muted); }
+.sv-groups em[data-own="false"] { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .sv-groups em[data-own="false"] > * { opacity: 0.35; }
 .sv-groups li[data-none="true"] { opacity: 0.55; }
 .sv-groups li[data-none="true"] b { color: var(--danger); }
 .sv-legend { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
 .sv-legend i { flex: none; width: 12px; height: 12px; border: 1px solid var(--ok); border-radius: 4px; }
-.sv-legend i[data-used="true"] { margin-left: 8px; border: 2px dashed var(--danger); }
+.sv-legend i[data-used="true"] { margin-left: 8px; border-color: var(--line); opacity: 0.5; }
+.sv-legend s { text-decoration-thickness: 1.5px; }
 .sv-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sv-notes li { padding: 8px 12px; border-radius: 12px; border: 1px solid var(--ok); color: var(--ok); font-size: var(--fs-sm); }
 .sv-notes li[data-rare="true"] { border-color: var(--accent); color: var(--accent); }

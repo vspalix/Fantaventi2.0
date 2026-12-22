@@ -97,15 +97,17 @@ const crowd = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition)
     answersByUser(current.map((row) => row.id)),
   ]);
   const last = current.at(-1)?.id ?? "";
+  const { alive, players } = standingOf(current.map((row) => itemOf(row, matches.get(row.match_id))), people.values(), Date.now());
   return {
-    alive: standingOf(current.map((row) => itemOf(row, matches.get(row.match_id))), people.values(), Date.now()).alive,
+    alive,
+    players,
     last,
     counts: tallyOf(last, people.values()),
   };
 });
 
-/** Quello che va a schermo: il proprio gioco bonus, quanti sono ancora vivi e, a partita iniziata, chi ha detto cosa. */
-export type PronosticoScreen = PronosticoView & { alive: number; counts: Record<string, number> | null };
+/** Quello che va a schermo: il proprio gioco bonus, quanti sono ancora vivi su quanti hanno giocato e, a partita iniziata, chi ha detto cosa. */
+export type PronosticoScreen = PronosticoView & { alive: number; players: number; counts: Record<string, number> | null };
 
 /** Il gioco bonus di chi guarda, per Survivor o per Last Man. Null se non c'è niente da mostrare. */
 export async function pronosticoFor(userId: string, competition: Competition, now = Date.now()): Promise<PronosticoScreen | null> {
@@ -126,7 +128,7 @@ export async function pronosticoFor(userId: string, competition: Competition, no
   );
   if (!view) return null;
   const counts = others.last === view.id && tallyVisible(view, now) ? others.counts : null;
-  return { ...view, alive: others.alive, counts };
+  return { ...view, alive: others.alive, players: others.players, counts };
 }
 
 export async function saveAnswer(userId: string, id: string, choice: string, now = Date.now()) {

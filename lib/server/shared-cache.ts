@@ -7,7 +7,8 @@ import { reportError } from "@/lib/server/error-report";
 
 export const SHARED_TAGS = {
   announcements: "shared:announcements",
-  bonusGame: "shared:bonus-game",
+  // Il numero cambia quando cambia la forma del dato: così non si rilegge una copia vecchia dopo la pubblicazione.
+  bonusGame: "shared:bonus-game-2",
   brand: "shared:brand",
   clubBadges: "shared:club-badges",
   listone: "shared:listone",

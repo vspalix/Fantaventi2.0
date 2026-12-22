@@ -35,12 +35,15 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
     }
   }
 
+  /** «3 su 12»; finché non ha risposto nessuno solo «0». */
+  const standing = item.players > 0 ? `${formatNumber(item.alive)} su ${formatNumber(item.players)}` : formatNumber(item.alive);
+
   const head = (
     <div className="sv-guess-head">
       <h2><b>GRATIS</b>Gioco bonus</h2>
-      <span aria-label={`${formatNumber(item.alive)} ancora vivi nel gioco bonus`}>
+      <span aria-label={`${standing} ancora in gioco nel gioco bonus`}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.5M18 14.5c1.8.8 3 2.8 3 5.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        {formatNumber(item.alive)} in gioco
+        {standing} in gioco
       </span>
     </div>
   );

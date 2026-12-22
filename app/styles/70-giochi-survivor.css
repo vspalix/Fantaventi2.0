@@ -240,7 +240,7 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 
 /* Gioco bonus: in home deve saltare all'occhio, sopra «Scegli la squadra». */
 .sv-guess[data-live="true"] { position: relative; border: 2px solid #f0c36b; background: linear-gradient(160deg, rgba(240, 195, 107, 0.2), rgba(240, 195, 107, 0.04) 60%), var(--surface); box-shadow: 0 0 0 4px rgba(240, 195, 107, 0.12), 0 10px 32px rgba(240, 195, 107, 0.22); }
-.sv-guess[data-live="true"] .sv-guess-head h2 { display: flex; align-items: center; gap: 10px; font-size: 22px; letter-spacing: 0.01em; text-transform: uppercase; color: #f0c36b; }
+.sv-guess[data-live="true"] .sv-guess-head h2 { font-size: 22px; letter-spacing: 0.01em; text-transform: uppercase; color: #f0c36b; }
 .sv-guess-head h2 b { padding: 3px 9px; border-radius: 999px; background: #f0c36b; color: #1a1305; font-size: 12px; letter-spacing: 0.08em; }
 .sv-guess p.sv-guess-ask { display: grid; gap: 2px; color: var(--text); font-size: 17px; font-weight: 600; }
 .sv-guess p.sv-guess-ask small { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
@@ -248,7 +248,7 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 @media (prefers-reduced-motion: no-preference) { .sv-guess[data-live="true"] { animation: sv-guess-glow 2.8s ease-in-out infinite; } }
 @keyframes sv-guess-glow { 50% { box-shadow: 0 0 0 6px rgba(240, 195, 107, 0.2), 0 10px 40px rgba(240, 195, 107, 0.4); } }
 .sv-guess-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
-.sv-guess-head h2 { margin: 0; }
+.sv-guess-head h2 { display: flex; align-items: center; gap: 10px; margin: 0; }
 .sv-guess-head span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .sv-guess-head svg { width: 17px; height: 17px; }
 .sv-guess p { margin: 0; }

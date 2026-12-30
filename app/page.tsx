@@ -61,7 +61,7 @@ export default async function HomePage() {
   ]);
 
   // Se tutti i tornei visibili sono già partiti, chi arriva non deve restare con un vicolo cieco.
-  const tournaments = [shown.includes("survivor") ? entry?.["serie-a"] : null, shown.includes("lms") ? entry?.premier : null].filter(Boolean);
+  const tournaments = [shown.includes("survivor") ? entry?.["serie-a"] : null, shown.includes("lms") && !GAME_BADGES.lms ? entry?.premier : null].filter(Boolean);
   const tournamentsStarted = tournaments.length > 0 && tournaments.every((status) => status === "closed");
   return (
     <div className="survivor-landing">

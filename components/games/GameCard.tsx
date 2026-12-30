@@ -34,7 +34,7 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
   note?: string;
   /** Se ci si può ancora iscrivere, per esempio «Iscrizioni aperte». */
   status?: string;
-  /** Il bollino davanti alla scheda, che va in sottofondo (per esempio «Coming soon»): prende il posto di `status`. */
+  /** Il bollino davanti alla scheda, che va in sottofondo (per esempio «Coming soon»): prende il posto di `status` e la scheda non si tocca. */
   badge?: string;
   onClick?: () => void;
   /** Per chi non ha fatto l'accesso: la scheda porta alla pagina del gioco. */
@@ -45,7 +45,7 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
       {badge ? <span className="survivor-landing__badge">{badge}</span> : null}
       {logo}
       <div className="survivor-landing__competition-heading">
-        {onClick || href ? <strong className="survivor-landing__title">{title}</strong> : <h2>{title}</h2>}
+        {badge || onClick || href ? <strong className="survivor-landing__title">{title}</strong> : <h2>{title}</h2>}
         <p>{subtitle}</p>
         {status && !badge ? <small className="survivor-landing__status">{status}</small> : null}
       </div>
@@ -67,6 +67,7 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
       {note ? <small className="muted survivor-landing__note">{note}</small> : null}
     </>
   );
+  if (badge) return <article className="card survivor-landing__competition">{inner}</article>;
   if (href) return <Link className="card survivor-landing__competition survivor-landing__competition--button" href={href}>{inner}</Link>;
   return onClick
     ? <button type="button" className="card survivor-landing__competition survivor-landing__competition--button" onClick={onClick}>{inner}</button>

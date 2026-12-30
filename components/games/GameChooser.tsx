@@ -1,7 +1,7 @@
 "use client";
 
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
-import { entryLabel, FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
+import { entryLabel, FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GAME_BADGES, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
 import { GAME_COOKIE, type Game } from "@/lib/game-choice";
 import { GAME_HOMES, type GameId } from "@/lib/games";
 import { COMPETITIONS } from "@/lib/survivor/competition";
@@ -46,6 +46,7 @@ export function GameChooser({ fantaventiLogo, visible, hidden, entry = null }: {
         clubs={PREMIER_CLUBS}
         clubsLabel="Squadre della Premier League"
         status={entryLabel(entry?.premier)}
+        badge={GAME_BADGES.lms}
         note={note("lms")}
         onClick={() => open("lms")}
       /> : null}

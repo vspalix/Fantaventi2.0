@@ -40,6 +40,8 @@ const SURVIVOR_LABEL: Record<string, string | [string, string]> = {
   "tournament.updated": "Torneo modificato",
   "tournament.opened": "Torneo aperto alle iscrizioni",
   "tournament.finished": "Torneo chiuso con i vincitori",
+  "tournament.archived": "Torneo messo in archivio",
+  "tournament.restored": "Torneo tolto dall'archivio",
   "turn.reopened": "Turno riaperto",
   "path.paid": ["Segnato «Pagato»", "Tolto il «Pagato»"],
   "path.excluded": ["Percorso escluso", "Percorso riammesso"],

@@ -30,7 +30,16 @@ function tables(): Tables {
   return {
     clubs: PREMIER_CLUBS.map((club, index) => ({ id: clubId(index), code: club.code, competition_id: PREMIER_COMPETITION_ID })),
     club_translations: PREMIER_CLUBS.map((club, index) => ({ club_id: clubId(index), locale: "it", name: club.name, short_name: club.short })),
-    profiles: ["anna", "bruno"].map((name) => ({ id: name, display_name: name, email: `${name}@prova.test` })),
+    // Finché il gioco è «Coming soon» ci entrano solo i super admin: Carlo è un utente normale.
+    profiles: ["anna", "bruno", "carlo"].map((name) => ({ id: name, display_name: name, email: `${name}@prova.test`, platform_role: name === "carlo" ? "member" : "super_admin" })),
+    seasons: [{ id: SEASON, code: "2026-27", status: "running", ruleset_id: "ruleset-1", competition_id: "competition-1", starts_on: "2026-08-01" }],
+    season_clubs: [],
+    gameweeks: [],
+    real_matches: [],
+    vote_imports: [],
+    admin_audit_logs: [],
+    pronostici: [],
+    pronostico_risposte: [],
     platform_settings: [],
     premier_matches: [],
     survivor_tournaments: [],
@@ -109,6 +118,7 @@ async function main() {
   check("Survivor non vede il torneo di Premier", (await service.playerScreen("anna", null, NOW)).view, null);
   check("Gli elenchi dei due giochi sono separati", [(await listTournamentRows("serie-a")).length, (await listTournamentRows("premier")).length], [0, 1]);
 
+  check("«Coming soon»: un giocatore non entra", await service.enterTournament("carlo", real, NOW).then(() => "entrato", (error: Error) => error.message), "Last Man Standing non è ancora aperto.");
   await service.enterTournament("anna", real, NOW);
   const code = (await service.playerScreen("anna", real, NOW)).view?.inviteCode ?? "";
   await service.enterTournament("bruno", real, NOW, code);
@@ -175,6 +185,36 @@ async function main() {
   await setGamePay("admin", "premier", { paypalUrl: "https://paypal.me/lms" });
   check("I due conti restano separati", [(await readGamePay("serie-a")).paypalUrl, (await readGamePay("premier")).paypalUrl, (await readGamePay("serie-a")).bank], ["https://paypal.me/survivor", "https://paypal.me/lms", "Conto Survivor"]);
   check("La schermata di Last Man Standing mostra il suo", (await service.playerScreen("anna", real, NOW, "premier")).pay?.paypalUrl, "https://paypal.me/lms");
+
+  // ---------- Una partita di Premier nel gioco bonus di Survivor ----------
+  const bonus = await import("../lib/server/pronostico");
+  const LATER = lock + 4 * DAY;
+  check("Senza gioco bonus la Premier non serve", await bonus.bonusWaitsForPremier(), false);
+  const offered = (await bonus.adminPronostici(LATER)).matches["serie-a"];
+  check("Survivor propone anche le partite di Premier", [offered.length > 0, offered[0]?.league], [true, "Premier"]);
+  await bonus.runPronosticoAction("admin", { action: "create", competition: "serie-a", matchId: offered[0].id, market: "1x2", restart: true }, LATER);
+  const card = await bonus.pronosticoFor("carlo", "serie-a", LATER);
+  check("Si vede in Survivor, si può rispondere", [card?.home, card?.open, card?.closesAt], [offered[0].home, true, offered[0].kickoffAt]);
+  check("In Last Man Standing no", await bonus.pronosticoFor("carlo", "premier", LATER), null);
+  await bonus.saveAnswer("carlo", card!.id, "1", LATER);
+  await bonus.saveAnswer("anna", card!.id, "X", LATER);
+  check("La sveglia sa che aspetta un risultato di Premier", await bonus.bonusWaitsForPremier(), true);
+  await editPremierMatch(offered[0].id, { goals: [2, 0] });
+  const after = offered[0].kickoffAt + DAY;
+  check("Il risultato arriva: chi ha indovinato resta, gli altri escono", [Boolean((await bonus.pronosticoFor("carlo", "serie-a", after))?.eliminated), Boolean((await bonus.pronosticoFor("anna", "serie-a", after))?.eliminated)], [false, true]);
+  check("A risultato arrivato non aspetta più", await bonus.bonusWaitsForPremier(), false);
+
+  // ---------- Archivio ----------
+  await service.archiveTournament("admin", real, true);
+  check("Archiviare chiude il torneo, senza vincitori", [(await loadSnapshot(real)).tournament.status, (await loadSnapshot(real)).tournament.result], ["finished", null]);
+  const gone = await service.playerScreen("anna", real, NOW, "premier");
+  check("I giocatori non lo vedono più, nemmeno col link", [gone.tournaments.some((item) => item.id === real), gone.view?.tournament.id === real], [false, false]);
+  check("Nemmeno il tabellone", await service.playerBoard("anna", real, null, NOW).then(() => "aperto", (error: Error) => error.message), "Torneo non trovato.");
+  check("L'admin lo trova in archivio", (await adminList("premier", NOW)).tournaments.filter((item) => item.archived).map((item) => item.id), [real]);
+  await service.archiveTournament("admin", real, false);
+  check("Tolto dall'archivio si rivede", (await service.playerScreen("anna", real, NOW, "premier")).view?.tournament.id, real);
+  const draft = await service.createTournament("admin", { name: "Bozza", isTest: false, seasonId: SEASON, startMatchday: 18, competition: "premier" }, NOW);
+  check("Una bozza non si archivia", await service.archiveTournament("admin", draft, true).then(() => "sì", () => "no"), "no");
 
   await fake.stop();
   for (const failure of failures) console.log(`- ${failure}`);

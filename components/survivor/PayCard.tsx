@@ -11,6 +11,7 @@ import { pushToast } from "@/lib/toast";
 export function PayCard({ pay, title, reason, onPaid, paying = false, rebuy = false }: {
   pay: PayInfo;
   title: string;
+  /** Chi paga e per quale percorso: senza, chi incassa non sa di chi sono i soldi. */
   reason: string;
   /** Con il tasto «Ho pagato»: da quel momento si gioca, poi l'organizzatore controlla. */
   onPaid?: () => void;
@@ -18,7 +19,7 @@ export function PayCard({ pay, title, reason, onPaid, paying = false, rebuy = fa
   /** Il pagamento per rientrare: il torneo è già iniziato. */
   rebuy?: boolean;
 }) {
-  const [way, setWay] = useState<"paypal" | "bank" | null>(null);
+  const [way, setWay] = useState<"bank" | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function copy(text: string) {
@@ -35,21 +36,21 @@ export function PayCard({ pay, title, reason, onPaid, paying = false, rebuy = fa
     <section className="card stack sv-pay">
       <h2>{title}</h2>
       <div className="sv-pay-ways">
-        <a className="primary sv-big" href={pay.paypalUrl} target="_blank" rel="noopener noreferrer" onClick={() => setWay("paypal")}>Paga tramite PayPal</a>
+        <a className="primary sv-big" href={pay.paypalUrl} target="_blank" rel="noopener noreferrer" >Paga tramite PayPal</a>
         {pay.bank ? (
           <button type="button" className="ghost sv-big" aria-expanded={way === "bank"} onClick={() => setWay(way === "bank" ? null : "bank")}>Paga tramite bonifico bancario</button>
         ) : null}
       </div>
-      {way === "paypal" ? <p className="muted">Su PayPal scegli <strong>Amici e familiari</strong>. Nella causale scrivi: <em>{reason}</em></p> : null}
+      <p>Su PayPal scegli sempre <strong>«Amici e familiari»</strong>.</p>
       {way === "bank" ? (
         <>
           <div className="sv-pay-mail">
             <strong style={{ whiteSpace: "pre-line" }}>{pay.bank}</strong>
             <button type="button" className="ghost" onClick={() => void copy(pay.bank)}>{copied ? "Copiate" : "Copia"}</button>
           </div>
-          <p className="muted">Nella causale scrivi: <em>{reason}</em></p>
         </>
       ) : null}
+      <p className="muted">Nel messaggio o nella causale scrivi <em>{reason}</em>: così l&apos;organizzatore sa che hai pagato tu.</p>
       {onPaid ? (
         <>
           <button type="button" className="primary sv-big" disabled={paying} onClick={onPaid}>{paying ? "Un attimo…" : "Ho pagato"}</button>

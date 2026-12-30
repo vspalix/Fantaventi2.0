@@ -13,6 +13,7 @@ import { startsAt, started, type Snapshot } from "@/lib/survivor/engine";
 import { codeKey } from "@/lib/survivor/invite";
 import { broughtBy } from "@/lib/survivor/referrals";
 import { beforeStart, isReferralSlot } from "@/lib/survivor/rules";
+import { readArchivedTournaments } from "@/lib/server/platform-settings";
 import { fail, listTournamentRows, loadSnapshot, missingTables, must } from "./store";
 import { venueHasCode } from "./venues";
 
@@ -154,8 +155,9 @@ export async function ambassadorAdminList(now = Date.now()): Promise<AmbassadorA
   const db = createAdminSupabase();
   const found = unlessMissing(await readAllRows<Row>((from, to) => db.from("survivor_ambassadors").select("*").order("id").range(from, to)));
   if (!found) return { ready: false, pending: [], approved: [] };
-  const rows = found.filter((row) => row.status !== "rejected");
-  const tournaments = new Map((await listTournamentRows()).map((row) => [row.id, row]));
+  const [listed, archived] = await Promise.all([listTournamentRows(), readArchivedTournaments()]);
+  const rows = found.filter((row) => row.status !== "rejected" && !archived.includes(row.tournament_id));
+  const tournaments = new Map(listed.map((row) => [row.id, row]));
   const ids = [...new Set(rows.map((row) => row.tournament_id))];
   const snapshots = new Map(await Promise.all(ids.map(async (id) => [id, await loadSnapshot(id)] as const)));
   const userOf = (row: Row) => snapshots.get(row.tournament_id)?.players.find((player) => player.id === row.player_id);

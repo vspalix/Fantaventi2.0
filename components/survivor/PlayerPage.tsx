@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { entryLabel } from "@/components/games/GameCard";
 import { SurvivorGame } from "@/components/survivor/SurvivorGame";
+import { comingSoon } from "@/lib/games";
 import { publicError } from "@/lib/server/api-error";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { pronosticoFor } from "@/lib/server/pronostico";
@@ -22,6 +23,23 @@ import { WRITE_COOKIE, writeMark } from "@/lib/survivor/write-mark";
 export async function PlayerPage({ competition, wanted }: { competition: Competition; wanted: string | null }) {
   const game = COMPETITIONS[competition];
   const user = hasPublicSupabaseEnv() ? await getSessionUser() : null;
+  // Il ruolo si legge solo per un gioco non ancora aperto; se non si legge, vale quello di tutti.
+  const tester = comingSoon(game.game) && user && hasServiceSupabaseEnv() ? await isSuperAdmin(user.id).catch(async (error: unknown) => {
+    await reportError(`${game.name}: ruolo admin`, error);
+    return false;
+  }) : false;
+  if (comingSoon(game.game, tester)) {
+    return (
+      <section className="card stack survivor-hero">
+        <CompetitionLogo competition={competition} className="game-logo" />
+        <h1>{game.name}</h1>
+        <em className="game-slogan">{game.slogan}</em>
+        <p className="survivor-landing__status">Coming soon</p>
+        <p>Questo gioco non è ancora aperto. Intanto gioca a Survivor.</p>
+        <Link className="primary" href={COMPETITIONS["serie-a"].path}>Vai a Survivor</Link>
+      </section>
+    );
+  }
   if (!user || !hasServiceSupabaseEnv()) {
     // Prima di registrarsi si sa se si può ancora entrare nel torneo.
     const entry = hasServiceSupabaseEnv() ? await readEntryStatus().catch(async (error: unknown) => {

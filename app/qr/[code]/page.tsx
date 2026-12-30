@@ -1,7 +1,7 @@
 // Dove porta il QR di un locale: benvenuto, poi accesso o scelta del gioco.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { visibleGames } from "@/lib/games";
+import { comingSoon, visibleGames } from "@/lib/games";
 import { publicError } from "@/lib/server/api-error";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { readHiddenGames } from "@/lib/server/platform-settings";
@@ -30,7 +30,7 @@ export default async function VenuePage({ params }: { params: Promise<{ code: st
     const [user, hidden] = await Promise.all([getSessionUser(), readHiddenGames()]);
     const admin = user ? await isSuperAdmin(user.id).catch(() => false) : false;
     const shown = visibleGames(hidden, admin);
-    const games = Object.values(COMPETITIONS).filter((item) => shown.includes(item.game));
+    const games = Object.values(COMPETITIONS).filter((item) => shown.includes(item.game) && !comingSoon(item.game, admin));
     const back = encodeURIComponent(venueHref(venue.code));
     return (
       <section className="card stack survivor-hero">
@@ -41,7 +41,7 @@ export default async function VenuePage({ params }: { params: Promise<{ code: st
             <p>Una squadra a turno: se vince vai avanti, altrimenti sei fuori. L&apos;ultimo che resta, vince.</p>
             {user ? (
               <>
-                <p>Scegli dove giocare. Il codice è già inserito.</p>
+                <p>{games.length > 1 ? "Scegli dove giocare. Il codice è già inserito." : "Il codice è già inserito."}</p>
                 {games.map((game) => (
                   <Link key={game.competition} className="primary" href={game.path}>{game.name}</Link>
                 ))}

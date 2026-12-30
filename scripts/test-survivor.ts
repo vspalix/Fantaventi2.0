@@ -2,7 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gameLanding } from "../lib/game-choice";
-import { cleanBank, cleanPayLink, cleanTelegramLink, DEFAULT_HIDDEN, gameOfPath, landingGames, safeGamePath, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
+import { cleanBank, cleanPayLink, cleanTelegramLink, comingSoon, DEFAULT_HIDDEN, gameOfPath, landingGames, safeGamePath, LIST_VERSION, parseHidden, telegramToShow, visibleGames } from "../lib/games";
 import { requestErrorText } from "../lib/request-error";
 import { untilText } from "../lib/survivor/when";
 import { cleanLinkCode, friendCookie, friendHref } from "../lib/survivor/invite";
@@ -217,6 +217,8 @@ export function runSurvivorChecks() {
   same("Pagina iniziale: FantaVenti nascosto toglie solo la sua card", landingGames(["fantaventi"]), ["survivor", "lms", "player-survivor"]);
   same("Pagina iniziale: Player Survivor spento di partenza non compare", landingGames(DEFAULT_HIDDEN), ["fantaventi", "survivor", "lms"]);
   same("Pagina iniziale: Player Survivor acceso compare", landingGames(parseHidden([LIST_VERSION])), ["fantaventi", "survivor", "lms", "player-survivor"]);
+  same("Con Last Man Standing «Coming soon» si va dritti a Survivor", gameLanding("lms", ["survivor", "lms"]), "survivor");
+  same("Last Man Standing lo apre solo il super admin", [comingSoon("lms"), comingSoon("lms", true), comingSoon("survivor")], [true, false, false]);
   same("Nessun gioco visibile: si va alla scelta", gameLanding("survivor", []), "chooser");
   same("Valori salvati strani si ignorano", parseHidden(["fantaventi", "x", 3, LIST_VERSION]), ["fantaventi"]);
   same("Valore non lista: restano nascosti i giochi che nascono nascosti", parseHidden("fantaventi"), ["player-survivor"]);

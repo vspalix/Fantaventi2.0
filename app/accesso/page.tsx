@@ -9,7 +9,7 @@ import { INVITE_COOKIE, joinHref, normalizeInviteCode, safeJoinPath } from "@/li
 import { getSessionUser } from "@/lib/server/session";
 import { hasPublicSupabaseEnv } from "@/lib/supabase/server";
 import { safeVenuePath } from "@/lib/survivor/venue";
-import { safeGamePath } from "@/lib/games";
+import { GAME_HOMES, safeGamePath } from "@/lib/games";
 
 type Query = Promise<{ next?: string; nuovo?: string; registrati?: string }>;
 
@@ -53,14 +53,14 @@ export default async function AccessPage({ searchParams }: { searchParams: Query
         </div>
       ) : null}
       {hasPublicSupabaseEnv()
-        ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" || query.registrati === "1" ? "sign-up" : "sign-in"} rulesHref={gameRules(query.next)} /></div>
+        ? <div className="card"><AuthForm initialMode={invite || query.nuovo === "1" || query.registrati === "1" ? "sign-up" : "sign-in"} rulesHref={next || cookieCode ? "/regolamento" : gameRules(query.next)} /></div>
         : <SetupNotice />}
     </section>
   );
 }
 
-/** Chi si iscrive dalla pagina di un gioco accetta il regolamento di quel gioco. */
+/** Chi si iscrive dalla pagina di un gioco accetta il regolamento di quel gioco; da ogni altra pagina, quello di Survivor. */
 function gameRules(next: string | undefined) {
   const game = safeGamePath(next);
-  return game ? `${game}/regolamento` : "/regolamento";
+  return `${game ?? GAME_HOMES.survivor}/regolamento`;
 }

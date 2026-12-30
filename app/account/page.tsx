@@ -56,7 +56,7 @@ export default async function AccountPage() {
           {full ? <span>{full}</span> : null}
           <span>{user.email}</span>
           {phone ? <span>{phone}</span> : null}
-          <small>Email, nome e telefono li vedi solo tu.</small>
+          <small>Gli altri giocatori non vedono email, nome e telefono.</small>
         </div>
       </article>
       <TelegramGroupCard url={telegramToShow(telegram, user.app_metadata)} />

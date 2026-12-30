@@ -128,11 +128,13 @@ Il codice si può usare con quante persone vuoi: teniamo il conto di tutte quell
 
 ## Come si paga?
 
-Quota e montepremi li decide l'organizzatore. Si paga fuori dall'app, che non incassa e non conserva soldi, e poi si preme «Ho pagato».
+Con PayPal o con bonifico: trovi il link e le coordinate dopo aver premuto «Entra nella competizione». Su PayPal scegli sempre **«Amici e familiari»**. Nel messaggio o nella causale scrivi il tuo username, così l'organizzatore sa che hai pagato tu.
+
+Poi torna nell'app e premi «Ho pagato». Quota e montepremi li decide l'organizzatore; l'app non incassa e non conserva soldi.
 
 ## Cos'è il «Gioco bonus»?
 
-Un gioco bonus nella Home: l'organizzatore sceglie una partita di ${league} e cosa indovinare (1 X 2, Gol/No Gol oppure Over/Under). È gratis, lo può giocare anche chi è stato eliminato e non cambia niente nel torneo. Puoi cambiare risposta fino al calcio d'inizio.
+Un gioco bonus nella Home: l'organizzatore sceglie una partita, di Serie A o di Premier League, e cosa indovinare (1 X 2, Gol/No Gol oppure Over/Under). È gratis, lo può giocare anche chi è stato eliminato e non cambia niente nel torneo. Puoi cambiare risposta fino al calcio d'inizio.
 
 Si entra rispondendo alla prima partita: chi arriva a gioco iniziato aspetta il successivo. Se indovini passi alla partita successiva; **se sbagli o non rispondi in tempo sei eliminato dal gioco bonus**. Se la partita viene rinviata non conta. Il gioco bonus è separato dal torneo: puoi essere fuori da uno e ancora in gioco nell'altro. Quando l'organizzatore fa partire un nuovo gioco bonus tornano tutti in gioco.
 

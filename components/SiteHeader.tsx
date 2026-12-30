@@ -26,6 +26,7 @@ export function SiteHeader({
   activeLeagueId,
   canSwitch,
   canChooseGame = true,
+  fantaventi = true,
   telegramUrl = "",
 }: {
   email: string | null;
@@ -38,6 +39,8 @@ export function SiteHeader({
   canSwitch: boolean;
   /** Con un solo gioco visibile il tasto «Scegli il gioco» non serve. */
   canChooseGame?: boolean;
+  /** FantaVenti è visibile a questa persona: altrimenti i suoi menu non compaiono da nessuna parte. */
+  fantaventi?: boolean;
   /** Il gruppo Telegram, se l'admin ha messo il link. */
   telegramUrl?: string;
 }) {
@@ -192,22 +195,24 @@ export function SiteHeader({
   const on = open === "more" ? "altro" : lit;
 
   // La scelta del gioco, Survivor, Last Man Standing e l'Account non hanno i menu di FantaVenti.
-  if (email && (pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/player-survivor") || pathname.startsWith("/survivor") || pathname.startsWith("/last-man-standing"))) {
+  if (email && (!fantaventi || pathname === "/giochi" || pathname === "/account" || pathname.startsWith("/player-survivor") || pathname.startsWith("/survivor") || pathname.startsWith("/last-man-standing"))) {
     const survivorName = pathname.startsWith("/player-survivor") ? "Player Survivor" : pathname.startsWith("/survivor") ? "Survivor" : pathname.startsWith("/last-man-standing") ? "Last Man Standing" : null;
     const survivor = survivorName !== null;
+    /** Le pagine comuni (termini, QR, pagina non trovata) quando FantaVenti è nascosto. */
+    const common = !survivor && pathname !== "/account" && pathname !== "/giochi";
     return (
       <header className="site-header">
         <div className="shell dash-shell">
           <Link href="/" className="head-mark" aria-label="Kickoff Community, inizio"><img src="/brand/mark.svg" alt="" width={34} height={34} /></Link>
-          <span className="league-current game-name">{survivorName ?? (pathname === "/account" ? "Account" : "I tuoi giochi")}</span>
+          <span className="league-current game-name">{survivorName ?? (pathname === "/account" ? "Account" : common ? "Kickoff Community" : "I tuoi giochi")}</span>
           <div className="head-tools">
             {survivor && canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
             {/* «/» riapre l'ultimo gioco scelto. */}
-            {pathname === "/account" ? <Link className="ghost head-games" href="/">Torna al gioco</Link> : null}
+            {pathname === "/account" || common ? <Link className="ghost head-games" href="/">Torna al gioco</Link> : null}
             <InboxBell />
             {/* Chi gestisce la piattaforma ha sempre la porta dell'area admin, anche con tutti i giochi nascosti. */}
             {canSwitch ? <ViewSwitch to="host" compact className="menu-pill head-admin" /> : null}
-            {survivor ? (
+            {survivor || common ? (
               <Link className="menu-pill" href="/account" aria-label="Account"><PersonIcon /></Link>
             ) : null}
           </div>

@@ -19,10 +19,13 @@ import {
   type Snapshot,
 } from "@/lib/survivor/engine";
 import { reportError } from "@/lib/server/error-report";
+import { forgetShared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { sendPushToUsers } from "@/lib/server/web-push";
 import { premierRows, syncPremierIfDue } from "@/lib/server/premier";
 import { COMPETITIONS, competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
-import { readGamePay } from "@/lib/server/platform-settings";
+import { comingSoon } from "@/lib/games";
+import { readArchivedTournaments, readGamePay, setTournamentArchived } from "@/lib/server/platform-settings";
+import { bonusWaitsForPremier } from "@/lib/server/pronostico";
 import { beforeStart, isReferralSlot, nextPaidSlot, nextReferralSlot, referralUnlocks, turnDeadline } from "@/lib/survivor/rules";
 import { boardView, pathHistory } from "@/lib/survivor/board";
 import { codeKey, isReadableCode, nextCode } from "@/lib/survivor/invite";
@@ -252,6 +255,21 @@ export async function deleteTournament(id: string) {
   must(await db.from("survivor_tournaments").delete().eq("id", id));
 }
 
+/**
+ * In archivio un torneo sparisce ai giocatori e resta solo nel pannello admin.
+ * Se era ancora aperto si chiude senza vincitori. Una bozza non ha storia: si cancella.
+ */
+export async function archiveTournament(actorId: string, id: string, archived: boolean) {
+  const { tournament } = await loadSnapshot(id);
+  if (archived && tournament.status === "draft") throw fail("Una bozza non si archivia: cancellala.");
+  if (archived && tournament.status === "open") {
+    must(await createAdminSupabase().from("survivor_tournaments").update({ status: "finished", result: null }).eq("id", id));
+    forgetShared(SHARED_TAGS.survivorEntry);
+  }
+  await setTournamentArchived(actorId, id, archived);
+  await logEvent(id, archived ? "tournament.archived" : "tournament.restored", actorId, null);
+}
+
 async function finish(tournamentId: string, result: Result, actorId: string | null) {
   const db = createAdminSupabase();
   must(await db.from("survivor_tournaments").update({ status: "finished", result }).eq("id", tournamentId));
@@ -361,9 +379,11 @@ export async function advance(tournamentId: string, now = Date.now()) {
 export async function advanceAll(now = Date.now()) {
   // Quelli di prova li muove l'admin con i suoi tasti.
   const open = (await listTournamentRows()).filter((row) => row.status === "open" && !row.is_test);
-  // La Premier si legge solo se c'è un torneo che la usa. Se Sky non risponde, gli altri vanno avanti.
-  if (open.some((row) => competitionOf(row.competition) === "premier")) {
-    await syncPremierIfDue(now).catch((error: unknown) => reportError("Last Man Standing: calendario e risultati", error));
+  // La Premier si legge solo se la usa un torneo o un gioco bonus. Se Sky non risponde, gli altri vanno avanti.
+  try {
+    if (open.some((row) => competitionOf(row.competition) === "premier") || await bonusWaitsForPremier()) await syncPremierIfDue(now);
+  } catch (error) {
+    await reportError("Premier: calendario e risultati", error);
   }
   for (const row of open) await advance(row.id, now);
 }
@@ -373,6 +393,7 @@ export async function reopenLastTurn(actorId: string, tournamentId: string) {
   const snapshot = await loadSnapshot(tournamentId);
   const turn = lastSettledTurn(snapshot);
   if (!turn) throw fail("Non c'è nessun turno da riaprire.");
+  if ((await readArchivedTournaments()).includes(tournamentId)) throw fail("Il torneo è in archivio: prima toglilo da lì.");
   const db = createAdminSupabase();
   const eliminated = snapshot.paths.filter((path) => path.eliminatedTurn === turn.number).map((path) => path.id);
   await inChunks(eliminated, (chunk) => db.from("survivor_paths").update({ status: "alive", eliminated_turn: null }).in("id", chunk));
@@ -409,6 +430,8 @@ export async function enterTournament(userId: string, tournamentId: string, now 
   const snapshot = await loadSnapshot(tournamentId);
   if (snapshot.tournament.isTest && !(await seesTests(userId))) throw fail("Torneo non trovato.", 404);
   if (snapshot.tournament.status !== "open") throw fail("Le iscrizioni non sono aperte.");
+  const game = COMPETITIONS[snapshot.tournament.competition ?? "serie-a"];
+  if (comingSoon(game.game) && !(await seesTests(userId))) throw fail(`${game.name} non è ancora aperto.`);
   if (!beforeStart(now, startsAt(snapshot))) throw fail("Il torneo è già iniziato: non si può più entrare.");
   const known = snapshot.players.find((player) => player.userId === userId);
   // Chi partecipa già non diventa «invitato» dopo. Un codice sbagliato ferma tutto, così si può correggere.
@@ -583,7 +606,8 @@ async function readableCode(userId: string, current: string) {
 
 /** Il torneo da mostrare ai giocatori: quello richiesto, o il vero più recente, o la prova. */
 export async function playerScreen(userId: string, wanted: string | null, now = Date.now(), game: Competition = "serie-a", since = 0) {
-  const published = (await listTournamentRows()).filter((row) => row.status !== "draft");
+  const [listed, archived] = await Promise.all([listTournamentRows(), readArchivedTournaments()]);
+  const published = listed.filter((row) => row.status !== "draft" && !archived.includes(row.id));
   const tests = published.some((row) => row.is_test) && await seesTests(userId);
   const all = published.filter((row) => !row.is_test || tests);
   // Il torneo richiesto dice da sé il suo gioco.
@@ -626,17 +650,22 @@ export async function playerScreen(userId: string, wanted: string | null, now = 
   };
 }
 
+/** Bozze, archiviati e prove altrui per un giocatore non esistono. */
+async function assertShown(userId: string, tournamentId: string) {
+  const [rows, archived] = await Promise.all([listTournamentRows(), readArchivedTournaments()]);
+  const row = rows.find((item) => item.id === tournamentId);
+  if (!row || row.status === "draft" || archived.includes(row.id) || (row.is_test && !(await seesTests(userId)))) throw fail("Torneo non trovato.", 404);
+}
+
 /** Il tabellone di un turno già chiuso, per la consultazione e l'aggiornamento in diretta. */
 export async function playerBoard(userId: string, tournamentId: string, turn: number | null, now = Date.now(), since = 0) {
-  const row = (await listTournamentRows()).find((item) => item.id === tournamentId);
-  if (!row || row.status === "draft" || (row.is_test && !(await seesTests(userId)))) throw fail("Torneo non trovato.", 404);
+  await assertShown(userId, tournamentId);
   return boardView(await screenSnapshot(tournamentId, now, since), userId, now, turn);
 }
 
 /** Il cammino di un percorso (le scelte dei turni chiusi), per chi tocca un nome in «Giornate». */
 export async function playerPathHistory(userId: string, tournamentId: string, pathId: string, now = Date.now(), since = 0) {
-  const row = (await listTournamentRows()).find((item) => item.id === tournamentId);
-  if (!row || row.status === "draft" || (row.is_test && !(await seesTests(userId)))) throw fail("Torneo non trovato.", 404);
+  await assertShown(userId, tournamentId);
   const history = pathHistory(await screenSnapshot(tournamentId, now, since), pathId, now);
   if (!history) throw fail("Percorso non trovato.", 404);
   return history;

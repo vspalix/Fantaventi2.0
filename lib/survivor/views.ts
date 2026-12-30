@@ -137,6 +137,8 @@ export function playerView(raw: Snapshot, userId: string, now: number) {
       split: snapshot.tournament.result?.state === "split",
       winners,
     },
+    /** Lo username di chi guarda, per la causale del pagamento. */
+    myName: me?.name ?? null,
     // Iscritto è chi ha almeno un percorso: un Ambassador può avere il codice senza giocare.
     entered: mine.length > 0,
     started: started(snapshot, now),

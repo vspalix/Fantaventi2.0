@@ -8,7 +8,7 @@ import { adminSend, STATUS_LABEL } from "@/components/survivor/adminApi";
 import { pushToast } from "@/lib/toast";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 
-type Row = { id: string; name: string; status: keyof typeof STATUS_LABEL; isTest: boolean; startMatchday: number | null };
+type Row = { id: string; name: string; status: keyof typeof STATUS_LABEL; isTest: boolean; startMatchday: number | null; archived: boolean };
 
 export function SurvivorTournaments({ competition, tournaments, matchdays }: { competition: Competition; tournaments: Row[]; matchdays: number[] }) {
   const game = COMPETITIONS[competition];
@@ -28,23 +28,36 @@ export function SurvivorTournaments({ competition, tournaments, matchdays }: { c
     }
   }
 
+  const live = tournaments.filter((item) => !item.archived);
+  const archived = tournaments.filter((item) => item.archived);
+  const list = (rows: Row[]) => (
+    <ul className="sv-list">
+      {rows.map((item) => (
+        <li key={item.id}>
+          <Link href={`${game.adminPath}/${item.id}`}>
+            <strong>{item.name}</strong>
+            <small>{item.isTest ? "Prova" : item.startMatchday ? `Dalla giornata ${item.startMatchday}` : "Partenza da scegliere"}</small>
+            <i data-status={item.status}>{STATUS_LABEL[item.status]}</i>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <>
-      {tournaments.length > 0 ? (
-        <ul className="sv-list">
-          {tournaments.map((item) => (
-            <li key={item.id}>
-              <Link href={`${game.adminPath}/${item.id}`}>
-                <strong>{item.name}</strong>
-                <small>{item.isTest ? "Prova" : item.startMatchday ? `Dalla giornata ${item.startMatchday}` : "Partenza da scegliere"}</small>
-                <i data-status={item.status}>{STATUS_LABEL[item.status]}</i>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      {live.length > 0 ? list(live) : null}
+      {archived.length > 0 ? (
+        <details className="card sa-fold">
+          <summary>Archivio ({archived.length})</summary>
+          <div className="stack">
+            <p>I giocatori non li vedono più. Li trovi solo qui.</p>
+            {list(archived)}
+          </div>
+        </details>
       ) : null}
 
-      <details className="card sa-fold" open={tournaments.length === 0}>
+      <details className="card sa-fold" open={live.length === 0}>
         <summary>Nuovo torneo vero</summary>
       <form className="stack" onSubmit={(event) => { event.preventDefault(); void create("create"); }}>
         <label>
@@ -62,7 +75,7 @@ export function SurvivorTournaments({ competition, tournaments, matchdays }: { c
         </button>
       </form>
       </details>
-      <details className="card sa-fold" open={tournaments.length === 0}>
+      <details className="card sa-fold" open={live.length === 0}>
         <summary>Prova il gioco</summary>
         <div className="stack">
           <p>Un tocco crea un torneo finto con 6 giocatori inventati. Partite e risultati li decidi tu, senza aspettare il campionato.</p>

@@ -794,6 +794,23 @@ ul.xi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding
 .survivor-landing__title { display: block; font-size: var(--fs-lg); letter-spacing: var(--title-tracking); }
 .survivor-landing__note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .survivor-landing__status { display: inline-block; margin-top: 4px; color: var(--accent); font-size: var(--fs-sm); font-weight: 600; }
+/* Gioco non ancora aperto: la scheda resta in sottofondo e il bollino sta davanti ai club. */
+.survivor-landing__competition:has(> .survivor-landing__badge) { background: color-mix(in srgb, var(--surface) 45%, transparent); }
+.survivor-landing__competition:has(> .survivor-landing__badge) > :not(.survivor-landing__badge) { opacity: .55; filter: grayscale(1); }
+.survivor-landing__badge { grid-column: 1 / -1; grid-row: 2; z-index: 1; place-self: center; }
+.survivor-landing__badge + * { grid-row: 1; }
+.survivor-landing__badge ~ .survivor-landing__teams { grid-column: 1 / -1; grid-row: 2; }
+.survivor-landing__badge {
+  padding: 12px 28px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .6);
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
 a.survivor-landing__competition--button { display: grid; text-decoration: none; }
 @media (max-width: 600px) {
   .survivor-landing { margin-top: 16px; }

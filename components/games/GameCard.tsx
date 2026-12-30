@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { TeamBadge } from "@/components/TeamBadge";
 import { SERIE_A_CLUBS } from "@/lib/club-colors";
+import type { GameId } from "@/lib/games";
 import { PREMIER_CLUBS } from "@/lib/premier/clubs";
 
 /** I club della Serie A mostrati nelle schede (senza le tre neopromosse non ancora in campo). */
@@ -13,13 +14,16 @@ export const FANTAVENTI_CHIPS = ["20 calciatori", "Uno per club", "Leghe con gli
 export const PLAYER_SURVIVOR_TAGLINE = "Un difensore, un centrocampista e un attaccante a giornata.";
 export const PLAYER_SURVIVOR_CHIPS = ["Difensore", "Centrocampista", "Attaccante"];
 
+/** I bollini sulle schede, uguali nella pagina iniziale e in «Scegli il gioco». All'apertura del gioco basta togliere la sua voce. */
+export const GAME_BADGES: Partial<Record<GameId, string>> = { lms: "Coming soon" };
+
 type Club = { code: string; name: string };
 
 /**
  * La scheda di un gioco: la stessa nella pagina iniziale (solo da guardare) e in «Scegli il gioco» (si tocca per entrare).
  * Con `onClick` diventa un pulsante; i club o, in loro assenza, le etichette stanno sotto il titolo.
  */
-export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chipsLabel, note, status, onClick, href }: {
+export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chipsLabel, note, status, badge, onClick, href }: {
   logo: ReactNode;
   title: string;
   subtitle: string;
@@ -30,17 +34,20 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
   note?: string;
   /** Se ci si può ancora iscrivere, per esempio «Iscrizioni aperte». */
   status?: string;
+  /** Il bollino davanti alla scheda, che va in sottofondo (per esempio «Coming soon»): prende il posto di `status` e la scheda non si tocca. */
+  badge?: string;
   onClick?: () => void;
   /** Per chi non ha fatto l'accesso: la scheda porta alla pagina del gioco. */
   href?: string;
 }) {
   const inner = (
     <>
+      {badge ? <span className="survivor-landing__badge">{badge}</span> : null}
       {logo}
       <div className="survivor-landing__competition-heading">
-        {onClick || href ? <strong className="survivor-landing__title">{title}</strong> : <h2>{title}</h2>}
+        {badge || onClick || href ? <strong className="survivor-landing__title">{title}</strong> : <h2>{title}</h2>}
         <p>{subtitle}</p>
-        {status ? <small className="survivor-landing__status">{status}</small> : null}
+        {status && !badge ? <small className="survivor-landing__status">{status}</small> : null}
       </div>
       {clubs ? (
         <ul className="survivor-landing__teams" aria-label={clubsLabel}>
@@ -60,6 +67,7 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
       {note ? <small className="muted survivor-landing__note">{note}</small> : null}
     </>
   );
+  if (badge) return <article className="card survivor-landing__competition">{inner}</article>;
   if (href) return <Link className="card survivor-landing__competition survivor-landing__competition--button" href={href}>{inner}</Link>;
   return onClick
     ? <button type="button" className="card survivor-landing__competition survivor-landing__competition--button" onClick={onClick}>{inner}</button>

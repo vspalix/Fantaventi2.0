@@ -5,7 +5,7 @@ import { RememberBoard } from "@/components/home/HomeCache";
 import { HomeDashboard } from "@/components/home/HomeDashboard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
-import { entryLabel, FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
+import { entryLabel, FANTAVENTI_CHIPS, FANTAVENTI_TAGLINE, GAME_BADGES, GameCard, PLAYER_SURVIVOR_CHIPS, PLAYER_SURVIVOR_TAGLINE, PREMIER_CLUBS, SERIE_A_HOME_CLUBS } from "@/components/games/GameCard";
 import { GAME_COOKIE, gameLanding } from "@/lib/game-choice";
 import { DEFAULT_HIDDEN, GAME_HOMES, landingGames } from "@/lib/games";
 import { readBrand } from "@/lib/server/brand";
@@ -87,6 +87,7 @@ export default async function HomePage() {
           clubs={PREMIER_CLUBS}
           clubsLabel="Squadre della Premier League"
           status={entryLabel(entry?.premier)}
+          badge={GAME_BADGES.lms}
           href={GAME_HOMES.lms}
         /> : null}
         {shown.includes("fantaventi") ? <GameCard

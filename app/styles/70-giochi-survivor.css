@@ -262,5 +262,9 @@ button.sv-turn-open { width: 100%; text-align: left; color: var(--text); cursor:
 .sv-guess-tally li { display: grid; gap: 2px; }
 .sv-guess-tally span { color: var(--muted); font-size: var(--fs-xs); }
 .sv-guess-tally b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.sv-guess p.sv-guess-state { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--ok-line); border-radius: 14px; background: var(--ok-soft); color: var(--ok); font-size: 18px; font-weight: 700; line-height: 1.2; letter-spacing: 0.06em; text-transform: uppercase; }
+.sv-guess-state span { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ok); color: #10140f; font-size: 14px; letter-spacing: 0; }
+.sv-guess p.sv-guess-state[data-state="out"] { border-color: var(--danger-line); background: var(--danger-soft); color: var(--danger); }
+.sv-guess-state[data-state="out"] span { background: var(--danger); }
 .sv-guess p.sv-guess-end { color: var(--danger); }
 .sv-guess p.sv-guess-end[data-right="true"] { color: var(--ok); font-weight: 600; }

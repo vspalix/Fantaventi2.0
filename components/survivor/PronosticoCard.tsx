@@ -48,6 +48,11 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
     </div>
   );
 
+  /** Il bollino in evidenza: dentro o fuori. Appena si tocca una risposta si è già dentro. */
+  const badge = item.eliminated
+    ? <p className="sv-guess-state" data-state="out"><span aria-hidden="true">✕</span>Sei stato eliminato</p>
+    : item.playing || pending ? <p className="sv-guess-state" data-state="in"><span aria-hidden="true">✓</span>Sei in gioco</p> : null;
+
   /** A partita iniziata: quanti hanno scelto ogni risposta. */
   const counts = item.counts;
   const tally = counts ? (
@@ -73,7 +78,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
     return (
       <section className="card stack sv-guess" aria-label="Gioco bonus">
         {head}
-        <p className="sv-guess-end">Sei stato eliminato dal gioco bonus</p>
+        {badge}
         <p className="muted">
           {out.home} - {out.away}: {out.mine === null
             ? "non hai risposto in tempo."
@@ -88,6 +93,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
   return (
     <section className="card stack sv-guess" data-live="true" aria-label="Gioco bonus">
       {head}
+      {badge}
       <p className="sv-guess-match">{item.home} - {item.away}</p>
       <p className="sv-guess-ask">
         {questionFor(item.market, item.line)}{item.open ? <small>Gratis · rispondi entro {WHEN.format(item.closesAt)}</small> : null}

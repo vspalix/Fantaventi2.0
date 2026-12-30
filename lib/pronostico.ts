@@ -70,6 +70,8 @@ export type PronosticoView = PronosticoItem & {
   eliminated: (PronosticoItem & { mine: string | null }) | null;
   /** Non ha mai risposto in questo gioco bonus, già iniziato: aspetta il prossimo. */
   late: boolean;
+  /** Ha risposto almeno una volta in questo gioco bonus e non è stato eliminato. */
+  playing: boolean;
 };
 
 /** Quanti hanno giocato l'ultimo gioco bonus e quanti sono ancora vivi. Una mappa di risposte a persona. */
@@ -123,5 +125,6 @@ export function viewFor(items: readonly PronosticoItem[], answers: ReadonlyMap<s
     }
     if (mine && item.outcome !== null) right += 1;
   }
-  return { ...latest, open: !eliminated && isOpen(latest, now), mine: answers.get(latest.id) ?? null, right, eliminated, late: eliminated !== null && !played };
+  const playing = !eliminated && items.some((item) => item.edition === latest.edition && answers.has(item.id));
+  return { ...latest, open: !eliminated && isOpen(latest, now), mine: answers.get(latest.id) ?? null, right, eliminated, late: eliminated !== null && !played, playing };
 }

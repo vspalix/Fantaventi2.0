@@ -309,7 +309,7 @@ export class FakeSupabase {
       }
       if (method === "POST") {
         const incoming = (Array.isArray(payload) ? payload : [payload ?? {}]).map((row) => ({ ...row }));
-        if (table === "admin_audit_logs") {
+        if (table === "admin_audit_logs" || table === "pronostici") {
           for (const row of incoming) {
             row.id ??= randomUUID();
             row.created_at ??= new Date().toISOString();

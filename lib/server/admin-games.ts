@@ -1,4 +1,5 @@
 import { playerSurvivorSummary, pronosticoTodo, survivorSummary, type GameSummary, type PlayerSurvivorNumbers } from "@/lib/admin-games";
+import { comingSoon } from "@/lib/games";
 import { reportIfTechnical } from "@/lib/server/error-report";
 import { listTournaments, loadState } from "@/lib/server/player-survivor/store";
 import { adminPronostici } from "@/lib/server/pronostico";
@@ -48,7 +49,8 @@ export async function loadTurnGames(now = Date.now()): Promise<{ games: GameSumm
   const survivor = (game: "survivor" | "lms", competition: Competition, views: Awaited<ReturnType<typeof survivorViews>> | null): GameSummary => {
     if (!views) return { game, status: "Dati non disponibili", tiles: [], todos: [] };
     const summary = survivorSummary(game, views, now);
-    const todo = pronostici?.ready
+    // Un gioco «Coming soon» non ha niente da pubblicare.
+    const todo = pronostici?.ready && !comingSoon(game)
       ? pronosticoTodo(game, pronostici.items.filter((item) => item.competition === competition), pronostici.matches[competition].length, now)
       : null;
     return todo ? { ...summary, todos: [...summary.todos, todo] } : summary;

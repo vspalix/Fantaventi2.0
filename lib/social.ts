@@ -5,6 +5,9 @@
 // DA FARE: dominio proprio.
 export const SITE_URL = "https://kickoffcommunity.vercel.app";
 
+/** Di cosa parla il sito, per chi riceve il link: il gioco aperto adesso è Survivor. */
+export const SITE_PITCH = "Una squadra di Serie A a turno: se vince vai avanti, altrimenti sei fuori. L'ultimo che resta, vince.";
+
 export function socialPreview(title: string, description: string) {
   return {
     title,

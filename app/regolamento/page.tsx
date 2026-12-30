@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { RegulationReader } from "@/components/rules/RegulationReader";
 import { generalRegulationMarkdown } from "@/config/gameRules";
+import { comingSoon } from "@/lib/games";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { reportError } from "@/lib/server/error-report";
 import { listLeaguesForUser } from "@/lib/server/leagues";
@@ -36,8 +37,12 @@ export default async function RegolamentoPage() {
           <Link href="/faq">FAQ</Link>
           <span aria-hidden="true"> · </span>
           <Link href="/survivor/regolamento">Regolamento Survivor</Link>
-          <span aria-hidden="true"> · </span>
-          <Link href="/last-man-standing/regolamento">Regolamento Last Man Standing</Link>
+          {comingSoon("lms") ? null : (
+            <>
+              <span aria-hidden="true"> · </span>
+              <Link href="/last-man-standing/regolamento">Regolamento Last Man Standing</Link>
+            </>
+          )}
         </p>
       </header>
       <RegulationReader markdown={generalRegulationMarkdown()} />

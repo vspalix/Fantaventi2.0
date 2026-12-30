@@ -44,7 +44,7 @@ const INVITE_STATE = {
 } as const;
 
 /** Il torneo scelto, nelle quattro schede di ogni gioco. `settings` è ciò che vale per il gioco, non per il torneo. */
-export function SurvivorDesk({ initial, initialTab, settings, fee }: { initial: AdminView; initialTab: GameTab; settings: ReactNode; fee: number | null }) {
+export function SurvivorDesk({ initial, initialTab, settings, fee, archived }: { initial: AdminView; initialTab: GameTab; settings: ReactNode; fee: number | null; archived: boolean }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
   const [tab, setTab] = useGameTab(initialTab);
@@ -58,9 +58,9 @@ export function SurvivorDesk({ initial, initialTab, settings, fee }: { initial: 
       const data = await adminSend({ id: tournament.id, ...body });
       if (data.detail) setView(data.detail);
       if (done) pushToast("ok", done);
-      if (body.action === "delete") router.push(COMPETITIONS[tournament.competition ?? "serie-a"].adminPath);
+      if (body.action === "delete" || (body.action === "archive" && body.archived)) router.push(COMPETITIONS[tournament.competition ?? "serie-a"].adminPath);
       // Il nome compare anche nell'elenco dei tornei in alto, che arriva dalla pagina: si rilegge.
-      else if (body.action === "update") router.refresh();
+      else if (body.action === "update" || body.action === "archive") router.refresh();
     } catch (error) {
       pushToast("err", (error as Error).message);
     } finally {
@@ -73,6 +73,7 @@ export function SurvivorDesk({ initial, initialTab, settings, fee }: { initial: 
       <p className="sv-status">
         <i data-status={tournament.status}>{STATUS_LABEL[tournament.status]}</i>
         {tournament.isTest ? <i data-status="test">Prova</i> : null}
+        {archived ? <i data-status="finished">In archivio</i> : null}
         <span>{view.turn ? `Turno ${view.turn.number}${view.turn.matchday ? ` · Giornata ${view.turn.matchday}` : ""}${tournament.status === "open" ? (view.turn.closed ? " · scelte chiuse" : " · scelte aperte") : ""}` : "Nessun turno"}</span>
       </p>
 
@@ -95,7 +96,7 @@ export function SurvivorDesk({ initial, initialTab, settings, fee }: { initial: 
       {tab === "impostazioni" ? (
         <>
           <h2 className="sa-cap">Questo torneo</h2>
-          <Settings view={view} busy={busy} act={act} />
+          <Settings view={view} busy={busy} act={act} archived={archived} />
           {settings}
         </>
       ) : null}
@@ -477,7 +478,7 @@ function PremierFix({ matchId, held, busy, act }: { matchId: string; held: boole
   );
 }
 
-function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Act }) {
+function Settings({ view, busy, act, archived }: { view: AdminView; busy: boolean; act: Act; archived: boolean }) {
   const { tournament } = view;
   const [name, setName] = useState(tournament.name);
   const [prize, setPrize] = useState(tournament.prizeText);
@@ -518,6 +519,23 @@ function Settings({ view, busy, act }: { view: AdminView; busy: boolean; act: Ac
           ))}
         </div>
       ) : null}
+
+      {archived ? (
+        <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "archive", archived: false }, "Tolto dall'archivio", `Togliere «${tournament.name}» dall'archivio? I giocatori lo rivedranno.`)}>
+          Togli dall&apos;archivio
+        </button>
+      ) : draft ? null : (
+        <button
+          type="button"
+          className="ghost"
+          disabled={busy}
+          onClick={() => void act({ action: "archive", archived: true }, "Messo in archivio", tournament.status === "open"
+            ? `«${tournament.name}» è ancora aperto. Chiuderlo senza vincitori e metterlo in archivio? I giocatori non lo vedranno più.`
+            : `Mettere «${tournament.name}» in archivio? I giocatori non lo vedranno più.`)}
+        >
+          {tournament.status === "open" ? "Chiudi e metti in archivio" : "Metti in archivio"}
+        </button>
+      )}
 
       {tournament.isTest || draft || view.players.length === 0 ? (
         <button type="button" className="danger" disabled={busy} onClick={() => void act({ action: "delete" }, "Torneo cancellato", `Cancellare «${tournament.name}»? Non si può annullare.`)}>

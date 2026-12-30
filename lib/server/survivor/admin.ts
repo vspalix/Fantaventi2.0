@@ -2,6 +2,7 @@
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { reportError } from "@/lib/server/error-report";
 import { editPremierMatch, premierRows, syncPremier, syncPremierIfDue } from "@/lib/server/premier";
+import { readArchivedTournaments } from "@/lib/server/platform-settings";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 import { adminView } from "@/lib/survivor/views";
@@ -34,10 +35,10 @@ async function startableMatchdays(competition: Competition, now: number) {
 }
 
 export async function adminList(competition: Competition = "serie-a", now = Date.now()) {
-  const [rows, matchdays] = await Promise.all([listTournamentRows(competition), startableMatchdays(competition, now)]);
+  const [rows, matchdays, archived] = await Promise.all([listTournamentRows(competition), startableMatchdays(competition, now), readArchivedTournaments()]);
   return {
     competition,
-    tournaments: rows.map((row) => ({ id: row.id, name: row.name, status: row.status, isTest: row.is_test, startMatchday: row.start_matchday })),
+    tournaments: rows.map((row) => ({ id: row.id, name: row.name, status: row.status, isTest: row.is_test, startMatchday: row.start_matchday, archived: archived.includes(row.id) })),
     matchdays,
   };
 }
@@ -62,6 +63,7 @@ export type AdminAction = {
   score?: service.TestScore;
   paid?: boolean;
   excluded?: boolean;
+  archived?: boolean;
   count?: number;
   onlyFake?: boolean;
   competition?: string;
@@ -95,7 +97,8 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
   else if (input.action === "delete") {
     await service.deleteTournament(id);
     return null;
-  } else if (input.action === "paid") await service.setPaid(actorId, id, pathId, input.paid === true);
+  } else if (input.action === "archive") await service.archiveTournament(actorId, id, input.archived !== false);
+  else if (input.action === "paid") await service.setPaid(actorId, id, pathId, input.paid === true);
   else if (input.action === "rebuyPaid") await service.setRebuyPaid(actorId, id, input.rebuyId ?? "", input.paid === true);
   else if (input.action === "exclude") await service.setExcluded(actorId, id, pathId, input.excluded === true);
   else if (input.action === "rebuy") await service.addRebuy(actorId, id, pathId);

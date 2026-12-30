@@ -96,6 +96,19 @@ export async function setTelegramGroup(actorId: string, input: unknown) {
   await save(TELEGRAM_KEY, link, actorId);
 }
 
+const ARCHIVE_KEY = "archived_tournaments";
+
+/** I tornei di Survivor e Last Man Standing in archivio: li vede solo l'admin. */
+export async function readArchivedTournaments(): Promise<string[]> {
+  const value = (await readAll()).get(ARCHIVE_KEY);
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+}
+
+export async function setTournamentArchived(actorId: string, id: string, archived: boolean) {
+  const others = (await readArchivedTournaments()).filter((item) => item !== id);
+  await save(ARCHIVE_KEY, archived ? [...others, id] : others, actorId);
+}
+
 const alertsKey = (competition: Competition) => `survivor_alerts:${competition}`;
 
 /** Gli avvisi «scegli la squadra» di un gioco; senza tabella o senza voce valgono quelli di partenza. */

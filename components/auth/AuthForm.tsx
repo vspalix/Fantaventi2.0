@@ -214,8 +214,9 @@ export function AuthForm({ initialMode = "sign-in", rulesHref = "/regolamento" }
       </details>
       <label className="check">
         <input type="checkbox" checked={acceptRules} onChange={(event) => setAcceptRules(event.target.checked)} required />
-        <span>Accetto {SHOW_TERMS ? <>i <Link href="/termini">termini</Link>, </> : null}l&apos;<Link href="/privacy">informativa privacy</Link> e il <Link href={rulesHref}>regolamento</Link>.</span>
+        <span>Accetto {SHOW_TERMS ? <>i <Link href="/termini" target="_blank">termini</Link>, </> : null}l&apos;<Link href="/privacy" target="_blank">informativa privacy</Link> e il <Link href={rulesHref} target="_blank">regolamento</Link>.</span>
       </label>
+      <p className="small muted">Salviamo email e telefono anche per proporti nuovi giochi. Se non vuoi, basta dircelo.</p>
       {error ? <p className="banner" role="alert">{error}</p> : null}
       {taken ? <button className="ghost" type="button" onClick={() => switchMode("sign-in")}>Accedi con questa email</button> : null}
       <button className="primary" type="submit" disabled={pending || !acceptRules}>{pending ? "Creo l'account…" : "Crea account"}</button>

@@ -205,3 +205,5 @@ i[data-status="test"] { border-color: var(--accent); color: var(--accent); }
 .sv-clubchips li[data-mood="skull"] > * { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .sv-clubchips li[data-mood="heart"] > * { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
 .sv-concentration { border-top: 0; padding-top: 0; }
+.sv-pay-ways { display: grid; gap: 10px; }
+.sv-pay-mail { display: grid; gap: 10px; justify-items: start; }

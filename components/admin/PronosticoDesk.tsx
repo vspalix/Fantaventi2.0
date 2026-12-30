@@ -69,7 +69,11 @@ export function PronosticoDesk({ initial, only }: { initial: AdminPronostici; on
           <span>Partita</span>
           <select value={matchId} onChange={(event) => setMatchId(event.target.value)}>
             <option value="">Scegli la partita</option>
-            {state.matches[competition].map((item) => <option key={item.id} value={item.id}>{item.home} - {item.away} · {WHEN.format(item.kickoffAt)}</option>)}
+            {[...new Set(state.matches[competition].map((item) => item.league))].map((league) => (
+              <optgroup key={league} label={league}>
+                {state.matches[competition].filter((item) => item.league === league).map((item) => <option key={item.id} value={item.id}>{item.home} - {item.away} · {WHEN.format(item.kickoffAt)}</option>)}
+              </optgroup>
+            ))}
           </select>
         </label>
         <label className="adm-field">

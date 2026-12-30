@@ -3,6 +3,8 @@ import { checkAdminPage } from "@/components/admin/AdminGate";
 import { PronosticoDesk } from "@/components/admin/PronosticoDesk";
 import { ADMIN_GAMES } from "@/lib/admin-area";
 import { publicError } from "@/lib/server/api-error";
+import { reportError } from "@/lib/server/error-report";
+import { syncPremierIfDue } from "@/lib/server/premier";
 import { adminPronostici } from "@/lib/server/pronostico";
 import { COMPETITIONS } from "@/lib/survivor/competition";
 
@@ -10,6 +12,8 @@ export default async function AdminPronosticoPage({ searchParams }: { searchPara
   const gate = await checkAdminPage();
   if (!gate.ok) return gate.screen;
   try {
+    // Gli orari di Premier si rileggono solo se sono vecchi; se Sky non risponde si usano quelli salvati.
+    await syncPremierIfDue().catch((error: unknown) => reportError("Premier: calendario e risultati", error));
     const [data, { gioco }] = await Promise.all([adminPronostici(), searchParams]);
     const only = Object.values(COMPETITIONS).find((item) => item.game === gioco);
     return (

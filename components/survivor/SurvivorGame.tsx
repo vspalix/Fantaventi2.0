@@ -354,7 +354,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
       ) : null}
       {view.entered && path && path.unclaimed && !path.missed && !path.excluded && !tournament.finished ? (
         screen.pay
-          ? <PayCard pay={screen.pay} title={`Per giocare: ${path.label}`} reason={`${path.label} ${tournament.name}`} paying={busy === "paid"} onPaid={() => void send({ action: "paid", pathId: path.id }, "paid")} />
+          ? <PayCard pay={screen.pay} title={`Per giocare: ${path.label}`} reason={[view.myName, path.label].filter(Boolean).join(" · ")} paying={busy === "paid"} onPaid={() => void send({ action: "paid", pathId: path.id }, "paid")} />
           : <section className="card stack"><h2>{path.label}</h2><p>Per giocare conferma il pagamento con l&apos;organizzatore.</p></section>
       ) : null}
       {tournament.finished ? (
@@ -457,7 +457,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
           <div className="modal stack sv-rebuy" role="dialog" aria-modal="true" aria-label={`Rientro · ${rebuying.label}`} onClick={(event) => event.stopPropagation()}>
             <p className="sv-dead"><Skull className="sv-skull" />{rebuying.label}: eliminato al turno {rebuying.eliminatedTurn}.</p>
             {screen.pay
-              ? <PayCard rebuy pay={screen.pay} title={`Rientro · ${rebuying.label}`} reason={`Rientro ${rebuying.label} ${tournament.name}`} paying={busy === "rebuy"} onPaid={() => void send({ action: "rebuy", pathId: rebuying.id }, "rebuy")} />
+              ? <PayCard rebuy pay={screen.pay} title={`Rientro · ${rebuying.label}`} reason={[view.myName, "rientro", rebuying.label].filter(Boolean).join(" · ")} paying={busy === "rebuy"} onPaid={() => void send({ action: "rebuy", pathId: rebuying.id }, "rebuy")} />
               : <p className="muted">Il pagamento non è ancora attivo: chiedi all&apos;organizzatore come rientrare.</p>}
             <button type="button" className="ghost sv-big" onClick={() => setRebuyFor(null)}>Annulla</button>
           </div>

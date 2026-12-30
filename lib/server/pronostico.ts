@@ -7,7 +7,7 @@ import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { forgetShared, shared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { heldRow, loadClubs } from "@/lib/server/survivor/store";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
+import { COMPETITIONS, competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 
 const DB_NOT_READY = "Il database del pronostico non è ancora pronto.";
 
@@ -32,15 +32,25 @@ type MatchRow = { id: string; kickoff_at: string; status: string; home_goals: nu
 
 const COLUMNS = "id, competition, edition, match_id, home, away, market, line";
 
-/** Le partite di quei pronostici, con orario e risultato di adesso. */
-async function loadMatches(competition: Competition, ids: string[]): Promise<Map<string, MatchRow>> {
-  const db = createAdminSupabase();
+/**
+ * Le partite di quei pronostici, con orario e risultato di adesso.
+ * Il gioco dove si pubblica non dice il campionato: in Survivor si può proporre anche una partita di Premier.
+ */
+async function loadMatches(ids: string[]): Promise<Map<string, MatchRow>> {
   if (ids.length === 0) return new Map();
-  if (competition === "premier") {
-    const rows = must(await readAllChunks<MatchRow & { admin_held: boolean | null }>(ids, (chunk, from, to) => db
-      .from("premier_matches").select("id, kickoff_at, status, home_goals, away_goals, held, admin_held").in("id", chunk).order("id").range(from, to)));
-    return new Map(rows.map((row) => [row.id, { ...row, held: row.admin_held ?? row.held }]));
-  }
+  const [serieA, premier] = await Promise.all([loadSerieA(ids), loadPremier(ids)]);
+  return new Map([...serieA, ...premier].map((row) => [row.id, row]));
+}
+
+async function loadPremier(ids: string[]): Promise<MatchRow[]> {
+  const db = createAdminSupabase();
+  const rows = must(await readAllChunks<MatchRow & { admin_held: boolean | null }>(ids, (chunk, from, to) => db
+    .from("premier_matches").select("id, kickoff_at, status, home_goals, away_goals, held, admin_held").in("id", chunk).order("id").range(from, to)));
+  return rows.map((row) => ({ ...row, held: row.admin_held ?? row.held }));
+}
+
+async function loadSerieA(ids: string[]): Promise<MatchRow[]> {
+  const db = createAdminSupabase();
   type Real = Omit<MatchRow, "held"> & { gameweek_id: string; postponed: boolean | null; hold_status: string | null };
   const rows = must(await readAllChunks<Real>(ids, (chunk, from, to) => db
     .from("real_matches").select("id, gameweek_id, kickoff_at, status, home_goals, away_goals, postponed, hold_status").in("id", chunk).order("id").range(from, to)));
@@ -51,11 +61,11 @@ async function loadMatches(competition: Competition, ids: string[]): Promise<Map
     ? []
     : must(await db.from("vote_imports").select("source_note").in("gameweek_id", waiting).eq("source", PROVISIONAL_SOURCE)) as { source_note: string }[];
   const scores = new Map(readings.flatMap((row) => Object.entries(readScores(row.source_note))));
-  return new Map(rows.map((row) => {
+  return rows.map((row) => {
     const early = row.status === "finished" ? undefined : scores.get(row.id);
     const score = early ? { status: "finished", home_goals: early[0], away_goals: early[1] } : {};
-    return [row.id, { ...row, ...score, held: heldRow(row) }];
-  }));
+    return { ...row, ...score, held: heldRow(row) };
+  });
 }
 
 function itemOf(row: Row, match: MatchRow | undefined): PronosticoItem {
@@ -93,7 +103,7 @@ const crowd = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition)
   const rows = must(await db.from("pronostici").select(COLUMNS).eq("competition", competition).order("created_at").order("id")) as Row[];
   const current = rows.filter((row) => row.edition === rows.at(-1)?.edition);
   const [matches, people] = await Promise.all([
-    loadMatches(competition, current.map((row) => row.match_id)),
+    loadMatches(current.map((row) => row.match_id)),
     answersByUser(current.map((row) => row.id)),
   ]);
   const last = current.at(-1)?.id ?? "";
@@ -120,7 +130,7 @@ export async function pronosticoFor(userId: string, competition: Competition, no
   const rows = must(listed) as Row[];
   const answers = must(answered) as AnswerRow[];
   if (rows.length === 0) return null;
-  const [matches, others] = await Promise.all([loadMatches(competition, rows.map((row) => row.match_id)), crowd(competition)]);
+  const [matches, others] = await Promise.all([loadMatches(rows.map((row) => row.match_id)), crowd(competition)]);
   const view = viewFor(
     rows.map((row) => itemOf(row, matches.get(row.match_id))),
     new Map(answers.map((answer) => [answer.pronostico_id, answer.choice])),
@@ -149,9 +159,19 @@ export async function saveAnswer(userId: string, id: string, choice: string, now
   return view.competition;
 }
 
-export type UpcomingMatch = { id: string; home: string; away: string; kickoffAt: number };
+export type UpcomingMatch = { id: string; home: string; away: string; kickoffAt: number; league: string };
 
-/** Le prossime partite del campionato, tra cui l'admin sceglie. */
+/** C'è un gioco bonus che aspetta l'orario o il risultato di una partita di Premier: il calendario va tenuto aggiornato. */
+export async function bonusWaitsForPremier(): Promise<boolean> {
+  const db = createAdminSupabase();
+  const listed = await db.from("pronostici").select("match_id").order("created_at", { ascending: false }).limit(20);
+  if (listed.error && missingTables(listed.error.message)) return false;
+  const ids = (must(listed) as { match_id: string }[]).map((row) => row.match_id);
+  if (ids.length === 0) return false;
+  return (must(await db.from("premier_matches").select("id").in("id", ids).eq("status", "scheduled").limit(1)) as unknown[]).length > 0;
+}
+
+/** Le prossime partite di un campionato, tra cui l'admin sceglie. */
 async function upcomingMatches(competition: Competition, now: number): Promise<UpcomingMatch[]> {
   const db = createAdminSupabase();
   const after = new Date(now).toISOString();
@@ -159,13 +179,13 @@ async function upcomingMatches(competition: Competition, now: number): Promise<U
   let seasonId = "";
   if (competition === "premier") {
     rows = must(await db.from("premier_matches").select("id, home_club_id, away_club_id, kickoff_at, held, admin_held")
-      .eq("season", premierSeason(now)).eq("status", "scheduled").gt("kickoff_at", after).order("kickoff_at").limit(30)) as typeof rows;
+      .eq("season", premierSeason(now)).eq("status", "scheduled").gt("kickoff_at", after).order("kickoff_at").limit(40)) as typeof rows;
     rows = (rows as (typeof rows[number] & { held: boolean; admin_held: boolean | null })[]).filter((row) => !(row.admin_held ?? row.held));
   } else {
     seasonId = (await getCurrentSeason(db)).id;
     const weeks = must(await db.from("gameweeks").select("id").eq("season_id", seasonId)) as { id: string }[];
     const found = must(await db.from("real_matches").select("id, home_club_id, away_club_id, kickoff_at, postponed, hold_status")
-      .in("gameweek_id", weeks.map((week) => week.id)).gt("kickoff_at", after).order("kickoff_at").limit(30)) as (typeof rows[number] & { postponed: boolean | null; hold_status: string | null })[];
+      .in("gameweek_id", weeks.map((week) => week.id)).gt("kickoff_at", after).order("kickoff_at").limit(40)) as (typeof rows[number] & { postponed: boolean | null; hold_status: string | null })[];
     rows = found.filter((row) => !heldRow(row));
   }
   const clubs = new Map((await loadClubs(seasonId, competition)).map((club) => [club.id, club.name]));
@@ -174,6 +194,7 @@ async function upcomingMatches(competition: Competition, now: number): Promise<U
     home: clubs.get(row.home_club_id) ?? "Casa",
     away: clubs.get(row.away_club_id) ?? "Trasferta",
     kickoffAt: Date.parse(row.kickoff_at),
+    league: COMPETITIONS[competition].league,
   }));
 }
 
@@ -194,17 +215,14 @@ export async function adminPronostici(now = Date.now()): Promise<AdminPronostici
     return { ready: false, items: [], matches: { "serie-a": [], premier: [] }, status: { "serie-a": null, premier: null } };
   }
   const rows = must(listed);
-  const ids = (competition: Competition) => rows.filter((row) => competitionOf(row.competition) === competition).map((row) => row.match_id);
-  const [answers, serieA, premier, nextSerieA, nextPremier] = await Promise.all([
+  const [answers, matches, nextSerieA, nextPremier] = await Promise.all([
     readAllRows<AnswerRow>((from, to) => db
       .from("pronostico_risposte").select("pronostico_id, user_id, choice").order("pronostico_id").order("user_id").range(from, to)).then(must),
-    loadMatches("serie-a", ids("serie-a")),
-    loadMatches("premier", ids("premier")),
+    loadMatches([...new Set(rows.map((row) => row.match_id))]),
     upcomingMatches("serie-a", now),
     upcomingMatches("premier", now),
   ]);
-  const matches = { "serie-a": serieA, premier };
-  const items = rows.map((row) => itemOf(row, matches[competitionOf(row.competition)].get(row.match_id)));
+  const items = rows.map((row) => itemOf(row, matches.get(row.match_id)));
 
   const byUser = new Map<string, Map<string, string>>();
   for (const answer of answers) byUser.set(answer.user_id, (byUser.get(answer.user_id) ?? new Map()).set(answer.pronostico_id, answer.choice));
@@ -215,7 +233,8 @@ export async function adminPronostici(now = Date.now()): Promise<AdminPronostici
 
   return {
     ready: true,
-    matches: { "serie-a": nextSerieA, premier: nextPremier },
+    // Ogni gioco può proporre le partite dei due campionati: il suo viene per primo.
+    matches: { "serie-a": [...nextSerieA, ...nextPremier], premier: [...nextPremier, ...nextSerieA] },
     status: { "serie-a": status("serie-a"), premier: status("premier") },
     items: items.map((item) => {
       const counted: Record<string, number> = {};
@@ -233,7 +252,7 @@ export async function runPronosticoAction(adminId: string, body: PronosticoActio
   const db = createAdminSupabase();
   if (body.action === "create") {
     const competition = competitionOf(body.competition);
-    const match = (await upcomingMatches(competition, now)).find((item) => item.id === body.matchId);
+    const match = (await Promise.all([upcomingMatches("serie-a", now), upcomingMatches("premier", now)])).flat().find((item) => item.id === body.matchId);
     if (!match) throw fail("Scegli una partita che deve ancora iniziare.", 400);
     if (!isMarket(body.market)) throw fail("Scegli il tipo di pronostico.", 400);
     const line = body.market === "ou" ? Number(body.line) : null;
@@ -242,7 +261,7 @@ export async function runPronosticoAction(adminId: string, body: PronosticoActio
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle()) as Row | null;
     const restart = body.restart === true;
     // Chi non risponde esce: un pronostico ancora aperto non si può coprire con quello dopo.
-    if (last && !restart && isOpen(itemOf(last, (await loadMatches(competition, [last.match_id])).get(last.match_id)), now)) {
+    if (last && !restart && isOpen(itemOf(last, (await loadMatches([last.match_id])).get(last.match_id)), now)) {
       throw fail("La partita precedente non è ancora iniziata: aspetta il calcio d'inizio, oppure annulla quel pronostico.");
     }
     const edition = last ? last.edition + (restart ? 1 : 0) : 1;

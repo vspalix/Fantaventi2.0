@@ -17,11 +17,12 @@ export async function AdminGame({ competition, id, tab }: { competition: Competi
   const game = COMPETITIONS[competition];
   try {
     const [data, blocks, fee] = await Promise.all([adminList(competition), gameSettingsBlocks(game.game), readGameFee(competition)]);
+    const current = data.tournaments.filter((item) => !item.archived);
     // Il torneo chiesto; se non c'è, quello vero aperto, poi uno aperto, poi l'ultimo.
     const chosen = id
-      ?? (data.tournaments.find((item) => !item.isTest && item.status === "open")
-        ?? data.tournaments.find((item) => item.status === "open")
-        ?? data.tournaments[0])?.id;
+      ?? (current.find((item) => !item.isTest && item.status === "open")
+        ?? current.find((item) => item.status === "open")
+        ?? current[0])?.id;
     const detail = chosen ? await adminDetail(chosen) : null;
     const settings = (
       <>
@@ -46,6 +47,7 @@ export async function AdminGame({ competition, id, tab }: { competition: Competi
               initial={detail}
               initialTab={gameTab(tab, detail.players.length === 0 ? "impostazioni" : "riepilogo")}
               settings={settings}
+              archived={data.tournaments.some((item) => item.id === chosen && item.archived)}
               fee={fee}
             />
           </>

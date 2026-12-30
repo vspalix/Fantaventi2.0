@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { DEFAULT_ICON_192, DEFAULT_ICON_512, iconSrc } from "@/lib/brand";
+import { SITE_PITCH } from "@/lib/social";
 import { readBrand } from "@/lib/server/brand";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   return {
     name: "Kickoff Community",
     short_name: "Kickoff",
-    description: "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League.",
+    description: `Survivor. ${SITE_PITCH}`,
     start_url: "/",
     display: "standalone",
     orientation: "portrait",

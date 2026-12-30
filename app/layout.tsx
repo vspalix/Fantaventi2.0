@@ -16,7 +16,7 @@ import { NativeBridge } from "@/components/NativeBridge";
 import { ClubBadgeProvider } from "@/components/TeamBadge";
 import { unseenAnnouncements } from "@/lib/announcements";
 import { accentInk, accentOrDefault } from "@/lib/brand";
-import { SITE_URL, socialPreview } from "@/lib/social";
+import { SITE_PITCH, SITE_URL, socialPreview } from "@/lib/social";
 import { readBrand } from "@/lib/server/brand";
 import { loadActiveAnnouncements } from "@/lib/server/announcements";
 import { loadClubBadgeOverrides } from "@/lib/server/club-badges";
@@ -50,8 +50,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   // Ogni pagina mette il suo nome davanti: «Survivor · Kickoff Community».
   title: { default: "Kickoff Community", template: "%s · Kickoff Community" },
-  description: "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League.",
-  openGraph: socialPreview("Kickoff Community", "Fantacalcio e giochi a eliminazione sulla Serie A e la Premier League."),
+  description: `Survivor. ${SITE_PITCH}`,
+  openGraph: socialPreview("Survivor · Kickoff Community", SITE_PITCH),
   twitter: { card: "summary_large_image" },
   applicationName: "Kickoff Community",
   appleWebApp: {
@@ -191,6 +191,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             activeLeagueId={activeLeagueId}
             canSwitch={canSwitch}
             canChooseGame={shownGames.length > 1}
+            fantaventi={shownGames.includes("fantaventi")}
             telegramUrl={telegramLink}
           />
         </Suspense>

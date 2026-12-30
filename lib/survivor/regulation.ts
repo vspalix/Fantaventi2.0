@@ -82,6 +82,7 @@ Esempio: cadono insieme gli ultimi 3 percorsi, 2 di Marco e 1 di Luca. Marco pre
 ## 9. Quota e montepremi
 
 - Quota e montepremi sono decisi dall'organizzatore.
+- Si paga con PayPal, scegliendo **«Amici e familiari»**, o con bonifico. Nel messaggio o nella causale scrivi il tuo username.
 - I pagamenti si fanno fuori dall'app: l'app non incassa e non conserva soldi.
 `;
 }

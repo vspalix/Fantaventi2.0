@@ -6,6 +6,16 @@ export const GAME_IDS: readonly GameId[] = ["fantaventi", "survivor", "lms", "pl
 
 export const GAME_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "Survivor", lms: "Last Man Standing", "player-survivor": "Player Survivor" };
 
+/**
+ * «Coming soon»: il gioco si vede ma non ci si entra; il super admin lo apre lo stesso per provarlo.
+ * Per aprirlo a tutti basta toglierlo da qui.
+ */
+export const COMING_SOON: readonly GameId[] = ["lms"];
+
+export function comingSoon(game: GameId, superAdmin = false): boolean {
+  return !superAdmin && COMING_SOON.includes(game);
+}
+
 /** I nomi corti, per le file di pulsanti del pannello admin. */
 export const GAME_SHORT_NAMES: Record<GameId, string> = { fantaventi: "FantaVenti", survivor: "Survivor", lms: "Last Man", "player-survivor": "Player" };
 

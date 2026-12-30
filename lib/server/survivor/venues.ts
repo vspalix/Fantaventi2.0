@@ -8,6 +8,7 @@ import { started, startsAt, type Snapshot } from "@/lib/survivor/engine";
 import { codeKey } from "@/lib/survivor/invite";
 import { broughtBy } from "@/lib/survivor/referrals";
 import { cleanVenueCode, venueCodeFrom } from "@/lib/survivor/venue";
+import { readArchivedTournaments } from "@/lib/server/platform-settings";
 import { fail, listTournamentRows, loadSnapshot, missingTables, must } from "./store";
 
 type VenueRow = { id: string; name: string; code: string; active: boolean };
@@ -84,16 +85,17 @@ export async function venueAdminList(now = Date.now()): Promise<VenueAdminView> 
   const first = await readAllRows<VenueRow>((from, to) => db.from("survivor_venues").select("*").order("id").range(from, to));
   if (first.error && missingTables(first.error.message)) return { ready: false, venues: [] };
   const venues = must(first);
-  const [inviteRows, payoutRows, tournamentRows] = await Promise.all([
+  const [inviteRows, payoutRows, tournamentRows, archived] = await Promise.all([
     readAllRows<InviteRow>((from, to) => db.from("survivor_venue_invites").select("*").order("id").range(from, to)),
     readAllRows<PayoutRow>((from, to) => db.from("survivor_venue_payouts").select("*").order("id").range(from, to)),
     listTournamentRows(),
+    readArchivedTournaments(),
   ]);
   const invites = must(inviteRows);
   const payouts = must(payoutRows);
   const used = new Set(invites.map((invite) => invite.tournament_id));
-  // Dal torneo più recente.
-  const tournaments = tournamentRows.filter((row) => used.has(row.id));
+  // Dal torneo più recente; quelli in archivio non si mostrano più.
+  const tournaments = tournamentRows.filter((row) => used.has(row.id) && !archived.includes(row.id));
   const snapshots = new Map(await Promise.all(tournaments.map(async (row) => [row.id, await loadSnapshot(row.id)] as const)));
   return {
     ready: true,

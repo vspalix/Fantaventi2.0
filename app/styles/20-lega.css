@@ -288,6 +288,7 @@ button.shirt-empty:disabled { cursor: default; }
 .fixture-list span, .news-list p { color: var(--muted); margin: 0; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { width: auto; }
+.check a { text-decoration: underline; }
 @media (max-width: 860px) {
   .dash-grid { grid-template-columns: 1fr; }
   .dash-shell { min-height: 0; }

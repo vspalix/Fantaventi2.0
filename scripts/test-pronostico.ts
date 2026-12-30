@@ -37,6 +37,12 @@ export function runPronosticoChecks() {
   add("La partita rinviata non elimina", !viewFor([item("a", "1", true)], answers(["a", "2"]), 1)?.eliminated);
   add("Senza pronostici non compare niente", viewFor([], answers(), 1) === null);
 
+  const badge = (items: PronosticoItem[], mine: Map<string, string>, now: number) => viewFor(items, mine, now)?.playing;
+  add("«Sei in gioco» solo dopo aver risposto", badge([item("a", null)], answers(), 1) === false && badge([item("a", null)], answers(["a", "1"]), 1) === true);
+  add("«Sei in gioco» resta alla partita dopo", badge([item("a", "1"), item("b", null)], answers(["a", "1"]), 1) === true);
+  add("Chi è eliminato o arriva tardi non è in gioco", badge([item("a", "1"), item("b", null)], answers(["a", "2"]), 1) === false && badge([item("a", "1"), item("b", null)], answers(), 1) === false);
+  add("Con un nuovo gioco bonus si rientra rispondendo", badge([item("a", "1"), item("b", null, false, 2)], answers(["a", "1"]), 1) === false);
+
   const failures = cases.filter((one) => !one.pass).map((one) => one.name);
   return { passed: cases.length - failures.length, total: cases.length, failures };
 }

@@ -173,11 +173,19 @@ export function AuthForm({ initialMode = "sign-in", rulesHref = "/regolamento" }
   return (
     <form className="stack" onSubmit={(event) => void signUp(event)}>
       <h1 className="section-title">Crea l&apos;account</h1>
-      <p className="lede">Bastano username, email e password. Lo username è il nome che vedono gli altri.</p>
+      <p className="lede">Lo username è il nome che vedono gli altri. Nome e cognome li vede solo l&apos;organizzatore.</p>
       <label>
         Username
         <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="nickname" autoCapitalize="none" minLength={3} maxLength={20} pattern="[A-Za-z0-9_.\-]{3,20}" title="Da 3 a 20 lettere, numeri, punti, trattini o underscore" required />
         <small className="muted" data-bad={username !== "" && !/^[A-Za-z0-9_.\-]{3,20}$/.test(username)}>Da 3 a 20 caratteri: lettere, numeri, punto, trattino o underscore.</small>
+      </label>
+      <label>
+        Nome
+        <input value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" minLength={2} maxLength={40} required />
+      </label>
+      <label>
+        Cognome
+        <input value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" minLength={2} maxLength={40} required />
       </label>
       <label>
         Email
@@ -195,23 +203,10 @@ export function AuthForm({ initialMode = "sign-in", rulesHref = "/regolamento" }
         <input type="checkbox" checked={showPassword} onChange={(event) => setShowPassword(event.target.checked)} />
         <span>Mostra la password</span>
       </label>
-      <details className="optional-fields">
-        <summary>Nome e telefono (facoltativi)</summary>
-        <div className="stack">
-          <label>
-            Nome
-            <input value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" />
-          </label>
-          <label>
-            Cognome
-            <input value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" />
-          </label>
-          <label>
-            Telefono
-            <input value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" inputMode="tel" />
-          </label>
-        </div>
-      </details>
+      <label>
+        Telefono (facoltativo)
+        <input value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" inputMode="tel" />
+      </label>
       <label className="check">
         <input type="checkbox" checked={acceptRules} onChange={(event) => setAcceptRules(event.target.checked)} required />
         <span>Accetto {SHOW_TERMS ? <>i <Link href="/termini" target="_blank">termini</Link>, </> : null}l&apos;<Link href="/privacy" target="_blank">informativa privacy</Link> e il <Link href={rulesHref} target="_blank">regolamento</Link>.</span>

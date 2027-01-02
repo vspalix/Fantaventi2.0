@@ -821,10 +821,6 @@ a.survivor-landing__competition--button { display: grid; text-decoration: none; 
 .invite-card { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .invite-card h2 { margin: 2px 0 8px; overflow-wrap: break-word; }
 .invite-card p { margin: 0; }
-.optional-fields summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--accent); font-weight: 600; }
-.optional-fields summary::before { content: "+"; }
-.optional-fields[open] summary::before { content: "−"; }
-.optional-fields summary::-webkit-details-marker { display: none; }
 /* Scontri diretti: le sfide della giornata e il proprio calendario */
 .h2h { display: grid; gap: 10px; }
 .h2h h2 { margin: 0; }

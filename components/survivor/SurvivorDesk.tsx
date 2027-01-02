@@ -231,6 +231,9 @@ function Players({ view, busy, act, fee }: { view: AdminView; busy: boolean; act
           </button>
         ))}
       </div>
+      {view.players.length > 0 && !view.tournament.isTest ? (
+        <button type="button" className="ghost" disabled={busy} onClick={() => void act({ action: "telegramList" }, "Elenco mandato su Telegram")}>Manda l&apos;elenco su Telegram</button>
+      ) : null}
       {filter === "nopick" && shown.length > 0 ? <NotifyMissing view={view} /> : null}
       {shown.length === 0 ? <p className="muted">{view.players.length === 0 ? "Ancora nessun iscritto." : "Nessuno con questi filtri."}</p> : null}
       <ul className="user-list">

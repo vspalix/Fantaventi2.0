@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useT } from "@/components/i18n/LanguageProvider";
 import { parseRegulation, type RuleBlock } from "@/lib/rules/regulation-blocks";
 
 type Chapter = { id: string; number: string; title: string; blocks: RuleBlock[]; search: string };
@@ -116,7 +117,9 @@ function Block({ block, query }: { block: RuleBlock; query: string }) {
  * Regolamento da leggere: l'indice sono i capitoli stessi, che si aprono al tocco,
  * con la ricerca per trovare subito una regola.
  */
-export function RegulationReader({ markdown, searchLabel = "Cerca una regola…" }: { markdown: string; searchLabel?: string }) {
+export function RegulationReader({ markdown, searchLabel: wantedLabel }: { markdown: string; searchLabel?: string }) {
+  const t = useT();
+  const searchLabel = wantedLabel ?? t("Cerca una regola…", "Search for a rule…");
   const { intro, chapters } = useMemo(() => split(markdown), [markdown]);
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState<string[]>([]);
@@ -174,11 +177,11 @@ export function RegulationReader({ markdown, searchLabel = "Cerca una regola…"
           />
           {searching ? (
             <p className="rg-count" role="status">
-              {shown.length === 0 ? "Nessun risultato." : shown.length === 1 ? "1 risultato" : `${shown.length} risultati`}
+              {shown.length === 0 ? t("Nessun risultato.", "No results.") : shown.length === 1 ? t("1 risultato", "1 result") : t(`${shown.length} risultati`, `${shown.length} results`)}
             </p>
           ) : (
             <button className="text-button" type="button" onClick={() => setOpened(allOpen ? [] : chapters.map((chapter) => chapter.id))}>
-              {allOpen ? "Chiudi tutto" : "Apri tutto"}
+              {allOpen ? t("Chiudi tutto", "Close all") : t("Apri tutto", "Open all")}
             </button>
           )}
         </div>

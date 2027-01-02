@@ -1,7 +1,9 @@
 // Le domande frequenti dei giochi. Ogni «##» è una domanda che si apre al tocco.
 // Dove i numeri sono regole del gioco si leggono da lì, così le risposte non restano indietro.
+import type { Language } from "@/lib/i18n/language";
 import { shotsNeeded } from "@/lib/player-survivor/rules";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
+import { gameFaqEnglish } from "@/lib/survivor/faq-en";
 import { FREE_REBUY_UNTIL, LAST_REBUY_TURN, PAID_SLOTS, REFERRAL_SLOTS } from "@/lib/survivor/rules";
 
 /** FantaVenti: molte risposte dipendono dalle scelte della lega, e lo dicono. */
@@ -72,7 +74,8 @@ No, nell'app non si paga niente.
 Apri «Account» e accendi «Ricevi notifiche». Su iPhone serve prima aggiungere il sito alla schermata Home.
 `;
 
-export function gameFaqMarkdown(competition: Competition) {
+export function gameFaqMarkdown(competition: Competition, language: Language = "it") {
+  if (language === "en") return gameFaqEnglish(competition);
   const { league } = COMPETITIONS[competition];
   const paid = PAID_SLOTS.length;
   const gifts = REFERRAL_SLOTS.length;

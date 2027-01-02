@@ -14,8 +14,9 @@ import { romeParts } from "@/lib/server/vote-schedule";
 import { sendPushToUsers, type PushPayload } from "@/lib/server/web-push";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { currentTurn, turnClosed, type Snapshot } from "@/lib/survivor/engine";
-import { ALERT_DEFAULT_LEAD, defaultAlerts, fillAlert, LAST_CALL_MINUTES, type SurvivorAlertSettings } from "@/lib/survivor/alerts";
+import { ALERT_DEFAULT_LEAD, defaultAlerts, englishAlert, fillAlert, LAST_CALL_MINUTES, type SurvivorAlertSettings } from "@/lib/survivor/alerts";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
+import { untilText } from "@/lib/survivor/when";
 
 const HOUR = 3_600_000;
 
@@ -102,6 +103,7 @@ export function survivorReminderText(
     title: fillAlert(lastCall ? texts.lastTitle : texts.title, values),
     body: fillAlert(lastCall ? texts.lastBody : texts.body, values),
     url: game.path,
+    english: englishAlert(untilText(deadline, now, "en"), competition, lastCall),
   };
 }
 

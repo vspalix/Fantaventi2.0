@@ -1,12 +1,23 @@
 "use client";
 
-import type { Board, BoardTeam, RoundBoard } from "@/lib/survivor/board";
+import { useT } from "@/components/i18n/LanguageProvider";
+import type { Translate } from "@/lib/i18n/language";
+import type { Board, BoardTeam, RoundBoard, Standing } from "@/lib/survivor/board";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
 
 // I pezzi del tabellone: quanti sono ancora in gioco e le scelte del turno, in poco spazio.
 
-export const STANDING = { ahead: "sta vincendo", level: "sta pareggiando", behind: "sta perdendo" } as const;
-const TEAM_STATE = { won: "ha vinto", lost: "eliminati", pending: "in attesa", postponed: "rinviata: passano" } as const;
+export const standingText = (standing: Standing, t: Translate) => ({
+  ahead: t("sta vincendo", "winning"),
+  level: t("sta pareggiando", "drawing"),
+  behind: t("sta perdendo", "losing"),
+})[standing];
+const outcomeText = (outcome: BoardTeam["outcome"], t: Translate) => ({
+  won: t("ha vinto", "won"),
+  lost: t("eliminati", "knocked out"),
+  pending: t("in attesa", "waiting"),
+  postponed: t("rinviata: passano", "postponed: they go through"),
+})[outcome];
 
 export const share = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
@@ -28,19 +39,20 @@ export function Heart({ className }: { className?: string }) {
 
 /** Quanti percorsi sono ancora in gioco e quanti eliminati: barra verde su fondo scuro. I nomi stanno in «Giocatori». */
 export function SurvivorTotals({ board }: { board: Board }) {
+  const t = useT();
   const total = board.alive + board.out;
   return (
     <section className="card sv-life">
       <div className="sv-life-numbers">
-        <p data-kind="alive"><Heart className="sv-heart" /><strong>{board.alive}</strong> <small>in gioco</small></p>
-        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? "eliminato" : "eliminati"}</small></p>
+        <p data-kind="alive"><Heart className="sv-heart" /><strong>{board.alive}</strong> <small>{t("in gioco", "still in")}</small></p>
+        <p data-kind="out"><Skull className="sv-skull" /><strong>{board.out}</strong> <small>{board.out === 1 ? t("eliminato", "out") : t("eliminati", "out")}</small></p>
       </div>
       {total > 0 ? (
         <>
           <div className="sv-split" aria-hidden="true">
             <i data-kind="alive" style={{ width: `${(board.alive / total) * 100}%` }} />
           </div>
-          <small className="sv-life-note">{board.out === 0 ? "Tutti ancora vivi" : `Resiste il ${share(board.alive, total)}%`}</small>
+          <small className="sv-life-note">{board.out === 0 ? t("Tutti ancora vivi", "Everyone is still alive") : t(`Resiste il ${share(board.alive, total)}%`, `${share(board.alive, total)}% still standing`)}</small>
         </>
       ) : null}
     </section>
@@ -49,13 +61,14 @@ export function SurvivorTotals({ board }: { board: Board }) {
 
 /** Com'è messo il turno: passati, in attesa, fuori. */
 export function TurnBar({ round }: { round: RoundBoard }) {
+  const t = useT();
   const total = round.passed + round.waiting + round.out;
   if (total === 0) return null;
   const playing = round.playingAhead + round.playingBehind;
   const parts = [
-    { kind: "passed", value: round.passed, label: "passati" },
-    { kind: "waiting", value: round.waiting, label: "in attesa" },
-    { kind: "out", value: round.out, label: "fuori" },
+    { kind: "passed", value: round.passed, label: t("passati", "through") },
+    { kind: "waiting", value: round.waiting, label: t("in attesa", "waiting") },
+    { kind: "out", value: round.out, label: t("fuori", "out") },
   ].filter((part) => part.value > 0);
   return (
     <div className="sv-turnbar">
@@ -63,16 +76,17 @@ export function TurnBar({ round }: { round: RoundBoard }) {
         {parts.map((part) => <i key={part.kind} data-kind={part.kind} style={{ width: `${(part.value / total) * 100}%` }} />)}
       </div>
       <p>{parts.map((part) => <span key={part.kind} data-kind={part.kind}><b>{part.value}</b> {part.label}</span>)}</p>
-      {playing > 0 ? <p className="sv-onair">In campo ora: {round.playingAhead} stanno vincendo, {round.playingBehind} no.</p> : null}
+      {playing > 0 ? <p className="sv-onair">{t(`In campo ora: ${round.playingAhead} stanno vincendo, ${round.playingBehind} no.`, `Playing now: ${round.playingAhead} winning, ${round.playingBehind} not.`)}</p> : null}
     </div>
   );
 }
 
 export function RoundTitle({ round }: { round: RoundBoard }) {
+  const t = useT();
   return (
     <div className="sv-board-title">
-      <h2>Turno {round.turn}{round.matchday ? ` · Giornata ${round.matchday}` : ""}</h2>
-      {round.live ? <span className="sv-live">In corso</span> : null}
+      <h2>{t("Turno", "Round")} {round.turn}{round.matchday ? ` · ${t("Giornata", "Matchday")} ${round.matchday}` : ""}</h2>
+      {round.live ? <span className="sv-live">{t("In corso", "Live")}</span> : null}
     </div>
   );
 }
@@ -85,20 +99,21 @@ export function teamMood(team: Pick<BoardTeam, "outcome" | "playing">): "heart" 
   return null;
 }
 
-export function teamNote(team: BoardTeam) {
-  if (team.playing) return `${team.playing.halfTime ? "intervallo, " : ""}${STANDING[team.playing.standing]} · ${team.playing.score}`;
-  return `${TEAM_STATE[team.outcome]}${team.match ? ` · ${team.match}` : ""}`;
+export function teamNote(team: BoardTeam, t: Translate) {
+  if (team.playing) return `${team.playing.halfTime ? t("intervallo, ", "half-time, ") : ""}${standingText(team.playing.standing, t)} · ${team.playing.score}`;
+  return `${outcomeText(team.outcome, t)}${team.match ? ` · ${team.match}` : ""}`;
 }
 
 /** Lo stato del turno: al tocco si aprono in «Giornate» le scelte, squadra per squadra. */
 export function TurnPicks({ round, onOpen }: { round: RoundBoard; onOpen: () => void }) {
+  const t = useT();
   return (
     <button type="button" className="card stack sv-turn sv-turn-open" onClick={onOpen}>
       <RoundTitle round={round} />
       <TurnBar round={round} />
-      {round.teams.length === 0 ? <span className="muted">Nessuno ha scelto in questo turno.</span> : null}
-      {round.noPick > 0 ? <span className="sv-dead">{round.noPick === 1 ? "1 giocatore non ha scelto e non aveva squadre libere: eliminato." : `${round.noPick} giocatori non hanno scelto e non avevano squadre libere: eliminati.`}</span> : null}
-      <span className="sv-turn-go">Vedi le scelte squadra per squadra ›</span>
+      {round.teams.length === 0 ? <span className="muted">{t("Nessuno ha scelto in questo turno.", "Nobody picked in this round.")}</span> : null}
+      {round.noPick > 0 ? <span className="sv-dead">{round.noPick === 1 ? t("1 giocatore non ha scelto e non aveva squadre libere: eliminato.", "1 player didn't pick and had no teams left: out.") : t(`${round.noPick} giocatori non hanno scelto e non avevano squadre libere: eliminati.`, `${round.noPick} players didn't pick and had no teams left: out.`)}</span> : null}
+      <span className="sv-turn-go">{t("Vedi le scelte squadra per squadra ›", "See the picks team by team ›")}</span>
     </button>
   );
 }
@@ -116,9 +131,10 @@ export function ClubChips({ teams, noPick = 0, onTeam }: {
   noPick?: number;
   onTeam: (clubId: string) => void;
 }) {
+  const t = useT();
   const sorted = [...teams].sort((a, b) => b.paths - a.paths || a.name.localeCompare(b.name, "it"));
   return (
-    <ul className="sv-clubchips" aria-label="Squadre scelte e quanti giocatori">
+    <ul className="sv-clubchips" aria-label={t("Squadre scelte e quanti giocatori", "Teams picked and by how many players")}>
       {sorted.map((team) => {
         const mood = teamMood(team);
         const inner = (
@@ -130,13 +146,13 @@ export function ClubChips({ teams, noPick = 0, onTeam }: {
         );
         return (
           <li key={team.id} data-mood={mood ?? "none"}>
-            <button type="button" title={`${team.name}: ${teamNote(team)}`} aria-label={`${team.name}, ${team.paths}: ${teamNote(team)}`} onClick={() => onTeam(team.id)}>{inner}</button>
+            <button type="button" title={`${team.name}: ${teamNote(team, t)}`} aria-label={`${team.name}, ${team.paths}: ${teamNote(team, t)}`} onClick={() => onTeam(team.id)}>{inner}</button>
           </li>
         );
       })}
       {noPick > 0 ? (
         <li data-mood="skull">
-          <button type="button" onClick={() => onTeam(NO_PICK)}><span>Senza scelta</span><b>{noPick}</b><Skull className="sv-skull" /></button>
+          <button type="button" onClick={() => onTeam(NO_PICK)}><span>{t("Senza scelta", "No pick")}</span><b>{noPick}</b><Skull className="sv-skull" /></button>
         </li>
       ) : null}
     </ul>

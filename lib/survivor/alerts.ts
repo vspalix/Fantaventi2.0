@@ -40,6 +40,14 @@ export function defaultAlerts(competition: Competition): SurvivorAlertSettings {
   };
 }
 
+/** Gli stessi avvisi per chi legge in inglese: fissi, perché i testi cambiati dal pannello sono solo in italiano. */
+export function englishAlert(closing: string, competition: Competition, lastCall: boolean) {
+  const { name } = COMPETITIONS[competition];
+  return lastCall
+    ? { title: `${name}: last call`, body: `30 minutes left and you haven't picked yet. Picks close at ${closing}.` }
+    : { title: `${name}: pick your team`, body: `You haven't picked yet. Picks close at ${closing}: if you don't pick, we assign you a team in alphabetical order.` };
+}
+
 function text(value: unknown, fallback: string, max: number) {
   const clean = typeof value === "string" ? value.trim() : "";
   return clean.length >= 2 && clean.length <= max ? clean : fallback;

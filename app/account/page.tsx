@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ChangePassword } from "@/components/account/ChangePassword";
 import { DeleteAccount } from "@/components/account/DeleteAccount";
+import { LanguageCard } from "@/components/account/LanguageCard";
 import { PublicName } from "@/components/account/PublicName";
 import { SignOut } from "@/components/account/SignOut";
 import { LegalLinks } from "@/components/LegalLinks";
@@ -60,6 +61,7 @@ export default async function AccountPage() {
         </div>
       </article>
       <TelegramGroupCard url={telegramToShow(telegram, user.app_metadata)} />
+      <LanguageCard />
       <PublicName current={username} />
       <ChangePassword />
       <NotificationToggle />

@@ -1,5 +1,6 @@
 // I controlli del modulo di registrazione. Senza database: li usano il server e le verifiche.
 // Servono username, nome, cognome, email (scritta due volte) e password; il telefono è facoltativo.
+import { cleanLanguage, type Language } from "@/lib/i18n/language";
 import { moderateText } from "@/lib/moderation";
 import { isPublicHandle } from "@/lib/public-name";
 
@@ -15,6 +16,8 @@ export type RegistrationInput = {
   /** Il modulo non la chiede; se arriva, deve coincidere. */
   passwordConfirm?: string;
   acceptRules?: boolean;
+  /** La lingua scelta nel modulo. */
+  language?: string;
 };
 
 export type CleanRegistration = {
@@ -24,10 +27,8 @@ export type CleanRegistration = {
   email: string;
   password: string;
   username: string;
+  language: Language;
 };
-
-/** Il messaggio di chi prova a iscriversi con un'email già usata. */
-export const EMAIL_TAKEN = "Questa email è già registrata. Accedi con la password.";
 
 function fail(message: string) {
   const error = new Error(message);
@@ -79,5 +80,5 @@ export function cleanRegistration(input: RegistrationInput): CleanRegistration {
   if (!firstName || !lastName) throw fail("Scrivi nome e cognome.");
   const phone = cleanPhone(input.phone);
   if (input.acceptRules !== true) throw fail("Per registrarti accetta la privacy e il regolamento.");
-  return { firstName, lastName, phone, email, password, username };
+  return { firstName, lastName, phone, email, password, username, language: cleanLanguage(input.language) ?? "it" };
 }

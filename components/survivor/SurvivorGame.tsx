@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { BusyLabel } from "@/components/BusyLabel";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { Countdown } from "@/components/survivor/Countdown";
@@ -14,6 +15,9 @@ import { PronosticoCard } from "@/components/survivor/PronosticoCard";
 import { AmbassadorOffer, AmbassadorPanel } from "@/components/survivor/Ambassador";
 import { MatchDays } from "@/components/serie-a/MatchDays";
 import { SurvivorBadge } from "@/components/survivor/SurvivorBadge";
+import { deadlineText } from "@/lib/i18n/dates";
+import type { Translate } from "@/lib/i18n/language";
+import { messageIn } from "@/lib/i18n/messages";
 import { requestErrorText } from "@/lib/request-error";
 import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
@@ -22,6 +26,7 @@ import type { Board } from "@/lib/survivor/board";
 import { shouldOffer } from "@/lib/pronostico";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 import { friendHref } from "@/lib/survivor/invite";
+import { pathName } from "@/lib/survivor/labels";
 import { LAST_REBUY_TURN } from "@/lib/survivor/rules";
 import { untilText } from "@/lib/survivor/when";
 import type { PathView, PlayerView } from "@/lib/survivor/views";
@@ -38,30 +43,34 @@ export type Screen = {
   ambassador?: AmbassadorView | null;
 };
 
-const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+const outcomeText = (outcome: PathView["history"][number]["outcome"], t: Translate) => ({
+  pending: t("in attesa", "waiting"),
+  won: t("vinta", "won"),
+  lost: t("persa", "lost"),
+  postponed: t("rinviata", "postponed"),
+})[outcome];
 
-const OUTCOME = { pending: "in attesa", won: "vinta", lost: "persa", postponed: "rinviata" } as const;
-
-function pathState(path: PathView) {
-  if (path.excluded) return "escluso";
-  if (path.missed) return "fuori: non confermato in tempo";
-  if (path.unclaimed) return "da pagare";
-  return path.alive ? "in gioco" : `fuori al turno ${path.eliminatedTurn}`;
+function pathState(path: PathView, t: Translate) {
+  if (path.excluded) return t("escluso", "removed");
+  if (path.missed) return t("fuori: non confermato in tempo", "out: not confirmed in time");
+  if (path.unclaimed) return t("da pagare", "to be paid");
+  return path.alive ? t("in gioco", "still in") : t(`fuori al turno ${path.eliminatedTurn}`, `out in round ${path.eliminatedTurn}`);
 }
 
 const REFRESH_MS = 60_000;
 
 const TABS = [
-  { id: "home", label: "Home", icon: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" },
-  { id: "turni", label: "Giornate", icon: "M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" },
-  { id: "giocatori", label: "Giocatori", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.5M18 14.5c1.8.8 3 2.8 3 5.5" },
-  { id: "statistiche", label: "Strategia", icon: "M5 20v-7M12 20V4M19 20v-11M3 20h18" },
-  { id: "campionato", label: "Campionato", icon: "M4 6.5h16V20H4zM8 4v4M16 4v4M4 11h16" },
+  { id: "home", label: ["Home", "Home"], icon: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" },
+  { id: "turni", label: ["Giornate", "Rounds"], icon: "M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" },
+  { id: "giocatori", label: ["Giocatori", "Players"], icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.5M18 14.5c1.8.8 3 2.8 3 5.5" },
+  { id: "statistiche", label: ["Strategia", "Strategy"], icon: "M5 20v-7M12 20V4M19 20v-11M3 20h18" },
+  { id: "campionato", label: ["Campionato", "League"], icon: "M4 6.5h16V20H4zM8 4v4M16 4v4M4 11h16" },
 ] as const;
 
 type Tab = (typeof TABS)[number]["id"];
 
 export function SurvivorGame({ initial, pronostico, venue = null, invited = null }: { initial: Screen; pronostico: PronosticoScreen | null; venue?: { name: string; code: string } | null; invited?: string | null }) {
+  const { language, t } = useLanguage();
   const [screen, setScreen] = useState(initial);
   const [bonus, setGuess] = useState(pronostico);
   const [selected, setSelected] = useState<string | null>(null);
@@ -107,7 +116,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
       <section className="card stack survivor-hero">
         <CompetitionLogo competition={competition} className="game-logo" />
         <h1>{game.name}</h1>
-        <p>Nessun torneo aperto in questo momento. Torna presto.</p>
+        <p>{t("Nessun torneo aperto in questo momento. Torna presto.", "There is no open tournament right now. Come back soon.")}</p>
       </section>
       {guessCard}
       <GameInfoLink competition={competition} />
@@ -127,7 +136,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
         body: JSON.stringify({ tournamentId: tournament.id, ...body }),
       });
       const data = await response.json() as Screen & { error?: string };
-      if (!response.ok) throw new Error(data.error || "Operazione non riuscita.");
+      if (!response.ok) throw new Error(data.error || t("Operazione non riuscita.", "That didn't work. Please try again."));
       // Conta solo la risposta all'ultimo tocco.
       if (ticket === turnOfRequest.current) {
         setScreen(data);
@@ -137,7 +146,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
       return data;
     } catch (error) {
       setPending({});
-      pushToast("err", requestErrorText(error));
+      pushToast("err", requestErrorText(error, language));
       return null;
     } finally {
       if (ticket === turnOfRequest.current) setBusy(null);
@@ -148,7 +157,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
     setAsking(null);
     setPending((current) => ({ ...current, [pathId]: clubId }));
     if (!await send({ action: "pick", pathId, clubId }, "pick")) return;
-    pushToast("ok", `Scelta salvata: ${name}`);
+    pushToast("ok", `${t("Scelta salvata", "Pick saved")}: ${name}`);
     if (shouldOffer(guess, Date.now())) setOffering(true);
   }
 
@@ -159,21 +168,24 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
     const added = data?.view?.paths.find((item) => !before.has(item.id));
     if (!added) return;
     setSelected(added.id);
-    pushToast("ok", `${added.label} aggiunto`);
+    pushToast("ok", `${pathName(added.label, t)} ${t("aggiunto", "added")}`);
   }
 
   async function share() {
     // Il link porta già il codice; scritto nel messaggio resta per chi apre il sito da un'altra parte.
     const url = `${window.location.origin}${friendHref(competition, view!.inviteCode!)}`;
-    const text = `Entra in ${game.name} con me. Apri il link: il mio codice ${view!.inviteCode} è già dentro.`;
+    const text = t(
+      `Entra in ${game.name} con me. Apri il link: il mio codice ${view!.inviteCode} è già dentro.`,
+      `Play ${game.name} with me. Open the link: my code ${view!.inviteCode} is already in it.`,
+    );
     try {
       if (navigator.share) await navigator.share({ title: game.name, text, url });
       else {
         await navigator.clipboard.writeText(`${text}\n${url}`);
-        pushToast("ok", "Invito copiato");
+        pushToast("ok", t("Invito copiato", "Invitation copied"));
       }
     } catch (error) {
-      if ((error as Error).name !== "AbortError") window.prompt("Copia l'invito", `${text} ${url}`);
+      if ((error as Error).name !== "AbortError") window.prompt(t("Copia l'invito", "Copy the invitation"), `${text} ${url}`);
     }
   }
 
@@ -189,16 +201,16 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
   const standingOf = (item: PathView) => {
     const inGame = item.alive && !item.excluded && !item.unclaimed;
     const entry = inCourse?.entries.find((one) => one.id === item.id) ?? null;
+    // Non è ancora fuori, ma per come sta andando lo sarebbe: non va scritto in verde.
+    const behind = inGame && entry !== null && entry.state !== "out" && entry.state !== "passed" && entry.standing !== null && entry.standing !== "ahead";
     const going = !inGame || !entry ? null
-      : entry.state === "out" ? "eliminato"
-      : entry.state === "passed" ? "passa il turno"
-      : entry.standing === "ahead" ? "sta vincendo"
-      : entry.standing ? "per ora sarebbe fuori" : null;
-    // «behind»: non è ancora fuori, ma per come sta andando lo sarebbe. Non va scritto in verde.
-    const behind = going === "per ora sarebbe fuori";
+      : entry.state === "out" ? t("eliminato", "out")
+      : entry.state === "passed" ? t("passa il turno", "through to the next round")
+      : entry.standing === "ahead" ? t("sta vincendo", "winning")
+      : behind ? t("per ora sarebbe fuori", "would be out as it stands") : null;
     // Il teschio grande arriva a turno calcolato: prima, chi sta cadendo ha un teschietto sopra la sua squadra.
-    const falling = behind || going === "eliminato";
-    return { inGame, alive: inGame && entry?.state !== "out", behind, falling, text: going ?? pathState(item) };
+    const falling = behind || (inGame && entry?.state === "out");
+    return { inGame, alive: inGame && entry?.state !== "out", behind, falling, text: going ?? pathState(item, t) };
   };
   /** Tocco su una vita persa: se si può rientrare si apre subito il pagamento. */
   function tapPath(item: PathView) {
@@ -206,7 +218,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
     const now = standingOf(item);
     if (now.alive || item.excluded || item.unclaimed || tournament.finished) return;
     if (item.rebuyOpen) setRebuyFor(item.id);
-    else if (item.alive && turn && turn.number <= LAST_REBUY_TURN) pushToast("ok", "Potrai rientrare appena il turno viene calcolato.");
+    else if (item.alive && turn && turn.number <= LAST_REBUY_TURN) pushToast("ok", t("Potrai rientrare appena il turno viene calcolato.", "You can get back in as soon as the round has been settled."));
   }
   const rebuying = view.paths.find((item) => item.id === rebuyFor && item.rebuyOpen && !item.excluded) ?? null;
   const open = (next: Tab) => {
@@ -230,11 +242,11 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
 
   return (
     <div className="stack sv">
-      <nav className="tabbar sv-tabbar" aria-label={`Sezioni di ${game.name}`}>
+      <nav className="tabbar sv-tabbar" aria-label={t(`Sezioni di ${game.name}`, `${game.name} sections`)}>
         {TABS.map((item) => (
           <button key={item.id} type="button" data-active={tab === item.id} aria-current={tab === item.id ? "page" : undefined} onClick={() => open(item.id)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            {item.id === "campionato" ? game.league : item.label}
+            {item.id === "campionato" ? game.league : t(item.label[0], item.label[1])}
           </button>
         ))}
       </nav>
@@ -246,10 +258,10 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
 
       {tab !== "home" ? null : <>
       {screen.tournaments.length > 1 ? (
-        <nav className="sv-chips" aria-label="Tornei">
+        <nav className="sv-chips" aria-label={t("Tornei", "Tournaments")}>
           {screen.tournaments.map((item) => (
             <a key={item.id} className="chip" data-active={item.id === tournament.id} href={`${game.path}?torneo=${item.id}`}>
-              {item.name}{item.isTest ? " (prova)" : ""}
+              {item.name}{item.isTest ? t(" (prova)", " (test)") : ""}
             </a>
           ))}
         </nav>
@@ -260,14 +272,14 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
         <div>
           <h1>{tournament.name}</h1>
           <p>
-            {tournament.isTest ? "Torneo di prova · " : ""}
-            {tournament.finished ? "Concluso" : turn ? `Turno ${turn.number}${turn.matchday ? ` · Giornata ${turn.matchday}` : ""}` : "In preparazione"}
+            {tournament.isTest ? t("Torneo di prova · ", "Test tournament · ") : ""}
+            {tournament.finished ? t("Concluso", "Finished") : turn ? `${t("Turno", "Round")} ${turn.number}${turn.matchday ? ` · ${t("Giornata", "Matchday")} ${turn.matchday}` : ""}` : t("In preparazione", "Being set up")}
           </p>
         </div>
         {tournament.prizeText ? (
           /* Un importo breve si scrive in grande; un elenco di premi, un po' più piccolo. */
           <div className="sv-prize" data-long={tournament.prizeText.length > 16}>
-            <small>Montepremi</small>
+            <small>{t("Montepremi", "Prize pool")}</small>
             <strong>{tournament.prizeText}</strong>
           </div>
         ) : null}
@@ -281,11 +293,11 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
       {path ? (
         <div className="sv-mine">
           <div className="sv-lives-head">
-            <h2>{view.paths.length > 1 ? "Le tue vite" : "La tua vita"}</h2>
-            {view.paths.length > 1 ? <span>{view.paths.filter((item) => standingOf(item).alive).length} su {view.paths.length} in gioco</span> : null}
+            <h2>{view.paths.length > 1 ? t("Le tue vite", "Your lives") : t("La tua vita", "Your life")}</h2>
+            {view.paths.length > 1 ? <span>{view.paths.filter((item) => standingOf(item).alive).length} {t("su", "of")} {view.paths.length} {t("in gioco", "still in")}</span> : null}
           </div>
           <div className="sv-tabs" data-count={view.paths.length + (view.canAddPath ? 1 : 0)}>
-            <div className="sv-tablist" role="tablist" aria-label="I tuoi percorsi">
+            <div className="sv-tablist" role="tablist" aria-label={t("I tuoi percorsi", "Your entries")}>
             {view.paths.map((item, index) => {
               const now = standingOf(item);
               const waiting = item.unclaimed && !item.missed && !item.excluded;
@@ -296,7 +308,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
                   type="button"
                   role="tab"
                   aria-selected={item.id === path.id}
-                  aria-label={`${item.label}: ${now.text}${item.pick ? `, ${item.pick.name}` : ""}`}
+                  aria-label={`${pathName(item.label, t)}: ${now.text}${item.pick ? `, ${item.pick.name}` : ""}`}
                   data-out={dead}
                   data-wait={waiting}
                   data-rebuy={dead && item.rebuyOpen}
@@ -308,7 +320,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
                         <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
                       )}
                       {!now.inGame || !turn || tournament.finished ? (
-                        <em>{waiting ? "paga" : "ok"}</em>
+                        <em>{waiting ? t("paga", "pay") : "ok"}</em>
                       ) : item.pick ? (
                         <SurvivorBadge teamName={item.pick.name} size={34} />
                       ) : (
@@ -316,21 +328,21 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
                       )}
                     </>
                   )}
-                  <small>{dead && item.rebuyOpen ? "rientra" : index + 1}</small>
+                  <small>{dead && item.rebuyOpen ? t("rientra", "re-enter") : index + 1}</small>
                 </button>
               );
             })}
             </div>
             {busy === "addPath" ? (
-              <button type="button" className="sv-adding" disabled aria-label="Aggiungo il percorso">
+              <button type="button" className="sv-adding" disabled aria-label={t("Aggiungo il percorso", "Adding the entry")}>
                 <svg className="sv-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.4-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.6-8 11-8 11z" /></svg>
                 <em>…</em>
                 <small>{view.paths.length + 1}</small>
               </button>
             ) : view.canAddPath ? (
-              <button type="button" className="sv-add" disabled={busy !== null} aria-label="Aggiungi un altro percorso" onClick={() => void addPath()}>
+              <button type="button" className="sv-add" disabled={busy !== null} aria-label={t("Aggiungi un altro percorso", "Add another entry")} onClick={() => void addPath()}>
                 <b aria-hidden="true">+</b>
-                <small>aggiungi</small>
+                <small>{t("aggiungi", "add")}</small>
               </button>
             ) : null}
           </div>
@@ -339,20 +351,20 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
             return (
               <div className="sv-chosen" data-out={!now.inGame || now.falling}>
                 <p>
-                  <strong>{path.label}</strong>
+                  <strong>{pathName(path.label, t)}</strong>
                   <span>{now.text}</span>
                 </p>
                 {!now.inGame || !turn || tournament.finished ? null : path.pick ? (
                   <b>{now.falling ? <Skull className="sv-skull" /> : null}<SurvivorBadge teamName={path.pick.name} size={24} />{path.pick.name}</b>
                 ) : (
-                  <em>{turn.closed ? "scelta d'ufficio" : "da scegliere"}</em>
+                  <em>{turn.closed ? t("scelta d'ufficio", "automatic pick") : t("da scegliere", "to pick")}</em>
                 )}
                 {path.pickHeld ? (
-                  <small className="sv-held" role="alert">Partita rinviata: scegli un&apos;altra squadra. Se non cambi, alla chiusura ne ricevi una d&apos;ufficio.</small>
+                  <small className="sv-held" role="alert">{t("Partita rinviata: scegli un'altra squadra. Se non cambi, alla chiusura ne ricevi una d'ufficio.", "Match postponed: pick another team. If you don't, you get one automatically when picks close.")}</small>
                 ) : null}
                 {path.unclaimed || path.excluded ? null : (
                   <small>
-                    {path.thanksTo ? `Attivo grazie a ${path.thanksTo}` : path.referral ? "Percorso in regalo" : path.paid ? "Pagamento confermato" : "Pagamento da confermare"}
+                    {path.thanksTo ? t(`Attivo grazie a ${path.thanksTo}`, `Active thanks to ${path.thanksTo}`) : path.referral ? t("Percorso in regalo", "Free entry") : path.paid ? t("Pagamento confermato", "Payment confirmed") : t("Pagamento da confermare", "Payment to be confirmed")}
                   </small>
                 )}
               </div>
@@ -362,13 +374,13 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
       ) : null}
       {view.entered && path && path.unclaimed && !path.missed && !path.excluded && !tournament.finished ? (
         screen.pay
-          ? <PayCard pay={screen.pay} title={`Per giocare: ${path.label}`} reason={[view.myName, path.label].filter(Boolean).join(" · ")} paying={busy === "paid"} onPaid={() => void send({ action: "paid", pathId: path.id }, "paid")} />
-          : <section className="card stack"><h2>{path.label}</h2><p>Per giocare conferma il pagamento con l&apos;organizzatore.</p></section>
+          ? <PayCard pay={screen.pay} title={`${t("Per giocare", "To play")}: ${pathName(path.label, t)}`} reason={[view.myName, path.label].filter(Boolean).join(" · ")} paying={busy === "paid"} onPaid={() => void send({ action: "paid", pathId: path.id }, "paid")} />
+          : <section className="card stack"><h2>{pathName(path.label, t)}</h2><p>{t("Per giocare conferma il pagamento con l'organizzatore.", "To play, confirm your payment with the organiser.")}</p></section>
       ) : null}
       {tournament.finished ? (
         <section className="card stack sv-winner">
-          <h2>{tournament.split ? "Montepremi diviso" : "Abbiamo un vincitore"}</h2>
-          {tournament.winners.map((winner, index) => <strong key={index}>{winner.name} · {winner.label}</strong>)}
+          <h2>{tournament.split ? t("Montepremi diviso", "Prize pool shared") : t("Abbiamo un vincitore", "We have a winner")}</h2>
+          {tournament.winners.map((winner, index) => <strong key={index}>{winner.name} · {pathName(winner.label, t)}</strong>)}
         </section>
       ) : null}
 
@@ -376,22 +388,25 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
 
       {!view.entered && !tournament.finished ? (
         <section className="card stack">
-          <h2>{view.canEnter ? "Sei dei nostri?" : "Iscrizioni chiuse"}</h2>
+          <h2>{view.canEnter ? t("Sei dei nostri?", "Are you in?") : t("Iscrizioni chiuse", "Entries closed")}</h2>
           <p>
             {view.canEnter
-              ? `A ogni turno scegli una squadra di ${game.league} che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori. Per partecipare premi «Ho pagato» prima dell'inizio.`
-              : "Il torneo è già iniziato: puoi seguire chi è ancora in gioco. Quando apre il prossimo lo annunciamo nel gruppo Telegram."}
+              ? t(
+                `A ogni turno scegli una squadra di ${game.league} che non hai già usato. Vince: vai avanti. Pareggia o perde: sei fuori. Per partecipare premi «Ho pagato» prima dell'inizio.`,
+                `Every round, pick a ${game.league} team you haven't used yet. It wins: you go through. It draws or loses: you're out. To take part, tap “I've paid” before the start.`,
+              )
+              : t("Il torneo è già iniziato: puoi seguire chi è ancora in gioco. Quando apre il prossimo lo annunciamo nel gruppo Telegram.", "The tournament has already started: you can follow who is still in. We'll announce the next one in the Telegram group.")}
           </p>
           {view.canEnter ? (
             <>
               <label>
-                Codice invito (se ce l&apos;hai)
+                {t("Codice invito (se ce l'hai)", "Invitation code (if you have one)")}
                 <input type="text" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="MARIOROSSI-1" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={40} />
               </label>
-              {invited && code === invited ? <p className="muted small">È il codice di chi ti ha invitato.</p> : null}
-              {venue && code === venue.code ? <p className="muted small">È il codice di {venue.name}, preso dal QR.</p> : null}
+              {invited && code === invited ? <p className="muted small">{t("È il codice di chi ti ha invitato.", "This is the code of the person who invited you.")}</p> : null}
+              {venue && code === venue.code ? <p className="muted small">{t(`È il codice di ${venue.name}, preso dal QR.`, `This is the code for ${venue.name}, from the QR code.`)}</p> : null}
               <button type="button" className="primary sv-big" disabled={busy !== null} onClick={() => void send({ action: "enter", code }, "enter")}>
-                <BusyLabel pending={busy === "enter"} idle="Entra nella competizione" busy="Entro…" />
+                <BusyLabel pending={busy === "enter"} idle={t("Entra nella competizione", "Join the competition")} busy={t("Entro…", "Joining…")} />
               </button>
             </>
           ) : null}
@@ -400,22 +415,22 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
 
       {view.entered && path && (picking || !path.alive || path.excluded || path.history.length > 0) ? (
             <section className="card stack">
-              <h2>{picking ? "Scegli la squadra" : view.paths.length > 1 ? `Squadre usate · ${path.label}` : "Squadre usate"}</h2>
+              <h2>{picking ? t("Scegli la squadra", "Pick your team") : view.paths.length > 1 ? `${t("Squadre usate", "Teams used")} · ${pathName(path.label, t)}` : t("Squadre usate", "Teams used")}</h2>
               {path.alive && !path.excluded ? null : (
                 <p className="sv-dead">
-                  {path.excluded ? "Escluso dal torneo." : `Eliminato al turno ${path.eliminatedTurn}.`}
-                  {path.rebuyOpen ? " Puoi ancora rientrare." : ""}
+                  {path.excluded ? t("Escluso dal torneo.", "Removed from the tournament.") : t(`Eliminato al turno ${path.eliminatedTurn}.`, `Out in round ${path.eliminatedTurn}.`)}
+                  {path.rebuyOpen ? t(" Puoi ancora rientrare.", " You can still get back in.") : ""}
                 </p>
               )}
               {path.rebuyOpen && !path.excluded ? (
-                <button type="button" className="primary sv-big" onClick={() => setRebuyFor(path.id)}>Rientra in gioco</button>
+                <button type="button" className="primary sv-big" onClick={() => setRebuyFor(path.id)}>{t("Rientra in gioco", "Get back in")}</button>
               ) : null}
 
               {picking && turn ? (
                 <>
                   <p>
-                    {view.paths.length > 1 ? `${path.label}. ` : ""}
-                    {turn.deadlineAt ? `Si chiude ${WHEN.format(turn.deadlineAt)}.` : "Si chiude quando lo decide l'organizzatore."}
+                    {view.paths.length > 1 ? `${pathName(path.label, t)}. ` : ""}
+                    {turn.deadlineAt ? `${t("Si chiude", "Picks close")} ${deadlineText(language, turn.deadlineAt)}.` : t("Si chiude quando lo decide l'organizzatore.", "Picks close when the organiser decides.")}
                   </p>
                   {path.choices.length > 0 && turn ? (
                     <div className="cs sv-pick">
@@ -433,7 +448,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
                               disabled={choice.blocked !== null || busy !== null}
                               data-blocked={choice.blocked !== null}
                               data-used={choice.blocked?.includes("già usato") ?? false}
-                              title={choice.blocked ?? undefined}
+                              title={choice.blocked ? messageIn(language, choice.blocked) : undefined}
                               onClick={() => {
                                 if (choice.id !== chosen) setAsking({ pathId: path.id, clubId: choice.id, name: choice.name, previous: path.pick?.name ?? null });
                               }}
@@ -449,10 +464,10 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
               ) : null}
 
               {path.history.length > 0 ? (
-                <ul className="sv-history" aria-label="Squadre già usate">
+                <ul className="sv-history" aria-label={t("Squadre già usate", "Teams already used")}>
                   {path.history.map((item) => (
                     <li key={item.turn} data-outcome={item.outcome}>
-                      <small>Turno {item.turn}</small> {item.club.name} <small>{OUTCOME[item.outcome]}</small>
+                      <small>{t("Turno", "Round")} {item.turn}</small> {item.club.name} <small>{outcomeText(item.outcome, t)}</small>
                     </li>
                   ))}
                 </ul>
@@ -462,12 +477,12 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
 
       {rebuying ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setRebuyFor(null)}>
-          <div className="modal stack sv-rebuy" role="dialog" aria-modal="true" aria-label={`Rientro · ${rebuying.label}`} onClick={(event) => event.stopPropagation()}>
-            <p className="sv-dead"><Skull className="sv-skull" />{rebuying.label}: eliminato al turno {rebuying.eliminatedTurn}.</p>
+          <div className="modal stack sv-rebuy" role="dialog" aria-modal="true" aria-label={`${t("Rientro", "Re-entry")} · ${pathName(rebuying.label, t)}`} onClick={(event) => event.stopPropagation()}>
+            <p className="sv-dead"><Skull className="sv-skull" />{pathName(rebuying.label, t)}: {t("eliminato al turno", "out in round")} {rebuying.eliminatedTurn}.</p>
             {screen.pay
-              ? <PayCard rebuy pay={screen.pay} title={`Rientro · ${rebuying.label}`} reason={[view.myName, "rientro", rebuying.label].filter(Boolean).join(" · ")} paying={busy === "rebuy"} onPaid={() => void send({ action: "rebuy", pathId: rebuying.id }, "rebuy")} />
-              : <p className="muted">Il pagamento non è ancora attivo: chiedi all&apos;organizzatore come rientrare.</p>}
-            <button type="button" className="ghost sv-big" onClick={() => setRebuyFor(null)}>Annulla</button>
+              ? <PayCard rebuy pay={screen.pay} title={`${t("Rientro", "Re-entry")} · ${pathName(rebuying.label, t)}`} reason={[view.myName, "rientro", rebuying.label].filter(Boolean).join(" · ")} paying={busy === "rebuy"} onPaid={() => void send({ action: "rebuy", pathId: rebuying.id }, "rebuy")} />
+              : <p className="muted">{t("Il pagamento non è ancora attivo: chiedi all'organizzatore come rientrare.", "Payment isn't available yet: ask the organiser how to get back in.")}</p>}
+            <button type="button" className="ghost sv-big" onClick={() => setRebuyFor(null)}>{t("Annulla", "Cancel")}</button>
           </div>
         </div>
       ) : null}
@@ -476,15 +491,15 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
         <div className="modal-backdrop" role="presentation" onClick={() => setAsking(null)}>
           <div className="modal stack sv-confirm" role="dialog" aria-modal="true" aria-labelledby="sv-confirm-title" onClick={(event) => event.stopPropagation()}>
             <SurvivorBadge teamName={asking.name} size={56} />
-            <h2 id="sv-confirm-title">Confermi di scegliere {asking.name}?</h2>
+            <h2 id="sv-confirm-title">{t(`Confermi di scegliere ${asking.name}?`, `Confirm ${asking.name} as your pick?`)}</h2>
             <p>
               {turn.deadlineAt
-                ? `Puoi cambiare fino ${untilText(turn.deadlineAt, Date.now())}.`
-                : "Puoi cambiare finché l'organizzatore non chiude le scelte."}
-              {asking.previous ? ` Prende il posto di ${asking.previous}.` : ""}
+                ? `${t("Puoi cambiare fino", "You can change it until")} ${untilText(turn.deadlineAt, Date.now(), language)}.`
+                : t("Puoi cambiare finché l'organizzatore non chiude le scelte.", "You can change it until the organiser closes the picks.")}
+              {asking.previous ? t(` Prende il posto di ${asking.previous}.`, ` It replaces ${asking.previous}.`) : ""}
             </p>
-            <button type="button" className="primary sv-big" onClick={() => void choose(asking.pathId, asking.clubId, asking.name)}>Sì, confermo</button>
-            <button type="button" className="ghost sv-big" onClick={() => setAsking(null)}>Annulla</button>
+            <button type="button" className="primary sv-big" onClick={() => void choose(asking.pathId, asking.clubId, asking.name)}>{t("Sì, confermo", "Yes, confirm")}</button>
+            <button type="button" className="ghost sv-big" onClick={() => setAsking(null)}>{t("Annulla", "Cancel")}</button>
           </div>
         </div>
       ) : null}
@@ -492,10 +507,10 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
       {offering && guess ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setOffering(false)}>
           <div className="modal stack" role="dialog" aria-modal="true" aria-labelledby="sv-offer-title" onClick={(event) => event.stopPropagation()}>
-            <h2 id="sv-offer-title">Non hai ancora scelto il gioco bonus</h2>
-            <p>Vuoi fare il tuo pronostico?</p>
+            <h2 id="sv-offer-title">{t("Non hai ancora scelto il gioco bonus", "You haven't played the bonus game yet")}</h2>
+            <p>{t("Vuoi fare il tuo pronostico?", "Want to make your prediction?")}</p>
             <PronosticoCard item={guess} onChange={(next) => { setGuess(next); setOffering(false); }} />
-            <button type="button" className="ghost sv-big" onClick={() => setOffering(false)}>Non ora</button>
+            <button type="button" className="ghost sv-big" onClick={() => setOffering(false)}>{t("Non ora", "Not now")}</button>
           </div>
         </div>
       ) : null}
@@ -504,22 +519,22 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
 
       {!asAmbassador && view.entered && (view.inviteCode || view.invites.confirmed + view.invites.waiting > 0) ? (
         <section className="card stack">
-          <h2>Invita i tuoi amici</h2>
+          <h2>{t("Invita i tuoi amici", "Invite your friends")}</h2>
           {view.invites.confirmed + view.invites.waiting > 0 ? (
             <p>
-              <strong>{view.invites.confirmed === 1 ? "Hai portato 1 persona" : `Hai portato ${view.invites.confirmed} persone`}</strong>
-              {view.invites.waiting > 0 ? ` · ${view.invites.waiting} in attesa di conferma del pagamento` : ""}
+              <strong>{view.invites.confirmed === 1 ? t("Hai portato 1 persona", "You brought 1 person") : t(`Hai portato ${view.invites.confirmed} persone`, `You brought ${view.invites.confirmed} people`)}</strong>
+              {view.invites.waiting > 0 ? ` · ${view.invites.waiting} ${t("in attesa di conferma del pagamento", "waiting for payment confirmation")}` : ""}
             </p>
           ) : null}
           {view.inviteCode ? (
             <>
               <p>
                 {view.giftsDone
-                  ? "Hai già i tuoi due percorsi in regalo."
-                  : "Invita un amico col tasto qui sotto: il link porta già il tuo codice. Se entra e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (max 2)."}
+                  ? t("Hai già i tuoi due percorsi in regalo.", "You already have your two free entries.")
+                  : t("Invita un amico col tasto qui sotto: il link porta già il tuo codice. Se entra e preme «Ho pagato» prima dell'inizio, ricevi un percorso gratis (max 2).", "Invite a friend with the button below: the link already carries your code. If they join and tap “I've paid” before the start, you get a free entry (max 2).")}
               </p>
               <p className="sv-code">{view.inviteCode}</p>
-              <button type="button" className="primary" onClick={() => void share()}>Invita un amico</button>
+              <button type="button" className="primary" onClick={() => void share()}>{t("Invita un amico", "Invite a friend")}</button>
             </>
           ) : null}
         </section>
@@ -532,7 +547,7 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
           busy={busy === "ambassador"}
           onSend={async (request) => {
             const data = await send({ action: "ambassador", ...request }, "ambassador");
-            if (data) pushToast("ok", "Richiesta inviata");
+            if (data) pushToast("ok", t("Richiesta inviata", "Request sent"));
             return data !== null;
           }}
         />

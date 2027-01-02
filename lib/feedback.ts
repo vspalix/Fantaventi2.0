@@ -1,4 +1,7 @@
-export function readableError(reason: unknown, fallback: string) {
+import { translator, type Language } from "@/lib/i18n/language";
+
+export function readableError(reason: unknown, fallback: string, language: Language = "it") {
+  const t = translator(language);
   const message = reason instanceof Error ? reason.message.trim() : "";
   const text = message.toLowerCase();
   if (
@@ -8,10 +11,10 @@ export function readableError(reason: unknown, fallback: string) {
     || text.includes("network request failed")
     || text.includes("load failed")
   ) {
-    return "Connessione assente. Resta su questa schermata, controlla la rete e riprova.";
+    return t("Connessione assente. Resta su questa schermata, controlla la rete e riprova.", "No connection. Stay on this screen, check your network and try again.");
   }
   if (text.includes("unexpected token") || text.includes("not valid json")) {
-    return "Il server non ha risposto in modo leggibile. Resta qui e riprova tra poco.";
+    return t("Il server non ha risposto in modo leggibile. Resta qui e riprova tra poco.", "The server sent an unreadable reply. Stay here and try again shortly.");
   }
   // Un errore interno del programma non si mostra com'è.
   if (reason instanceof TypeError || reason instanceof ReferenceError) return fallback;

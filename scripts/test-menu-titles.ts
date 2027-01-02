@@ -30,7 +30,8 @@ function read(file: string) {
 }
 
 function headings(source: string) {
-  return [...source.matchAll(/<h1[^>]*>([^<{]+)<\/h1>/g)].map((match) => match[1].trim());
+  // Nelle pagine in due lingue il titolo è t("italiano", "inglese"): conta l'italiano, come nel menu.
+  return [...source.matchAll(/<h1[^>]*>(?:([^<{]+)|\{t\("([^"]+)", "[^"]+"\)\})<\/h1>/g)].map((match) => (match[1] ?? match[2]).trim());
 }
 
 export function runMenuTitleChecks() {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useT } from "@/components/i18n/LanguageProvider";
 
 const URGENT_MS = 3_600_000;
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -10,6 +11,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
  * (`serverNow`): un telefono con l'orologio sbagliato vedrebbe una scadenza falsa.
  */
 export function Countdown({ deadline, serverNow, closed, finished }: { deadline: number | null; serverNow: number; closed: boolean; finished: boolean }) {
+  const t = useT();
   // Lo scarto fra server e telefono, preso quando la schermata arriva.
   const [skew, setSkew] = useState(0);
   const [now, setNow] = useState<number | null>(null);
@@ -36,35 +38,31 @@ export function Countdown({ deadline, serverNow, closed, finished }: { deadline:
   if (closed || left === 0) {
     return (
       <section className="card sv-count" data-state="closed">
-        <small>Scelte chiuse</small>
-        <strong>Partite in corso</strong>
+        <small>{t("Scelte chiuse", "Picks closed")}</small>
+        <strong>{t("Partite in corso", "Matches under way")}</strong>
       </section>
     );
   }
   if (deadline === null) {
     return (
       <section className="card sv-count" data-state="manual">
-        <small>Scelte aperte</small>
-        <strong>Si chiudono quando lo decide l&apos;organizzatore</strong>
+        <small>{t("Scelte aperte", "Picks open")}</small>
+        <strong>{t("Si chiudono quando lo decide l'organizzatore", "They close when the organiser decides")}</strong>
       </section>
     );
   }
   const seconds = left === null ? null : Math.floor(left / 1000);
-  const parts = seconds === null ? null : [
-    { value: pad(Math.floor(seconds / 86400)), label: "giorni" },
-    { value: pad(Math.floor((seconds % 86400) / 3600)), label: "ore" },
-    { value: pad(Math.floor((seconds % 3600) / 60)), label: "min" },
-    { value: pad(seconds % 60), label: "sec" },
-  ];
+  const labels = [t("giorni", "days"), t("ore", "hours"), "min", "sec"];
+  const values = seconds === null ? null : [Math.floor(seconds / 86400), Math.floor((seconds % 86400) / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map(pad);
   return (
     <section className="card sv-count" data-state={left !== null && left < URGENT_MS ? "urgent" : "open"}>
-      <small>Le scelte si chiudono tra</small>
-      <div className="sv-count-grid" role="timer" aria-label={parts ? `${parts[0].value} giorni, ${parts[1].value} ore, ${parts[2].value} minuti` : "Conto alla rovescia"}>
-        {(parts ?? [{ value: "––", label: "giorni" }, { value: "––", label: "ore" }, { value: "––", label: "min" }, { value: "––", label: "sec" }]).map((part, index) => (
-          <div key={part.label} aria-hidden="true">
+      <small>{t("Le scelte si chiudono tra", "Picks close in")}</small>
+      <div className="sv-count-grid" role="timer" aria-label={values ? t(`${values[0]} giorni, ${values[1]} ore, ${values[2]} minuti`, `${values[0]} days, ${values[1]} hours, ${values[2]} minutes`) : t("Conto alla rovescia", "Countdown")}>
+        {labels.map((label, index) => (
+          <div key={label} aria-hidden="true">
             {index > 0 ? <i>:</i> : null}
-            <b>{part.value}</b>
-            <span>{part.label}</span>
+            <b>{values?.[index] ?? "––"}</b>
+            <span>{label}</span>
           </div>
         ))}
       </div>

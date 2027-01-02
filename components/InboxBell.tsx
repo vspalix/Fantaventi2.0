@@ -1,10 +1,12 @@
 "use client";
 
+import { useT } from "@/components/i18n/LanguageProvider";
 import { useEffect, useState } from "react";
 
 type Notice = { id: string; title: string; body: string; created_at: string; read_at: string | null };
 
 export function InboxBell() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
 
@@ -32,13 +34,13 @@ export function InboxBell() {
 
   return (
     <div className="inbox">
-      <button className="menu-pill" type="button" aria-label="Notifiche" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button className="menu-pill" type="button" aria-label={t("Notifiche", "Notifications")} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <BellIcon />
         {unread > 0 ? <span className="inbox-count">{unread}</span> : null}
       </button>
       {open ? (
         <div className="inbox-panel">
-          {notices.length === 0 ? <p>Nessun messaggio.</p> : notices.map((item) => (
+          {notices.length === 0 ? <p>{t("Nessun messaggio.", "No messages.")}</p> : notices.map((item) => (
             <button key={item.id} type="button" data-read={Boolean(item.read_at)} onClick={() => void openNotice(item.id)}>
               <strong>{item.title}</strong>
               <span>{item.body}</span>

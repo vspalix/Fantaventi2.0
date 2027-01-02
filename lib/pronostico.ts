@@ -1,6 +1,7 @@
 // Gioco bonus: regole. Uno per Survivor e uno per Last Man, staccati tra loro:
 // gioca solo chi ha almeno un percorso attivo nel torneo («Ho pagato»), anche se poi viene eliminato;
 // si entra dalla prima partita; chi sbaglia o non risponde è fuori, fino a quando l'admin ne fa partire un altro.
+import { translator, type Language } from "@/lib/i18n/language";
 import type { Competition } from "@/lib/survivor/competition";
 
 export const MARKETS = { "1x2": "1 X 2", gol: "Gol / No Gol", ou: "Over / Under" } as const;
@@ -10,27 +11,29 @@ export const OU_LINES = [0.5, 1.5, 2.5, 3.5, 4.5] as const;
 
 export type Choice = { id: string; label: string };
 
-/** Come si scrive una soglia: «2,5». */
-const lineText = (line: number) => String(line).replace(".", ",");
+/** Come si scrive una soglia: «2,5», in inglese «2.5». */
+const lineText = (line: number | null, language: Language) => String(line ?? 2.5).replace(".", language === "en" ? "." : ",");
 
 export function isMarket(value: unknown): value is Market {
   return typeof value === "string" && Object.hasOwn(MARKETS, value);
 }
 
-export function choicesFor(market: Market, line: number | null): Choice[] {
+export function choicesFor(market: Market, line: number | null, language: Language = "it"): Choice[] {
+  const t = translator(language);
   if (market === "1x2") return [{ id: "1", label: "1" }, { id: "X", label: "X" }, { id: "2", label: "2" }];
-  if (market === "gol") return [{ id: "gol", label: "Gol" }, { id: "nogol", label: "No Gol" }];
-  return [{ id: "over", label: `Over ${lineText(line ?? 2.5)}` }, { id: "under", label: `Under ${lineText(line ?? 2.5)}` }];
+  if (market === "gol") return [{ id: "gol", label: t("Gol", "Yes, both") }, { id: "nogol", label: t("No Gol", "No") }];
+  return [{ id: "over", label: `Over ${lineText(line, language)}` }, { id: "under", label: `Under ${lineText(line, language)}` }];
 }
 
-export function choiceLabel(market: Market, line: number | null, id: string) {
-  return choicesFor(market, line).find((item) => item.id === id)?.label ?? id;
+export function choiceLabel(market: Market, line: number | null, id: string, language: Language = "it") {
+  return choicesFor(market, line, language).find((item) => item.id === id)?.label ?? id;
 }
 
-export function questionFor(market: Market, line: number | null) {
-  if (market === "1x2") return "Chi vince?";
-  if (market === "gol") return "Segnano tutte e due?";
-  return `Over o Under ${lineText(line ?? 2.5)} gol?`;
+export function questionFor(market: Market, line: number | null, language: Language = "it") {
+  const t = translator(language);
+  if (market === "1x2") return t("Chi vince?", "Who wins?");
+  if (market === "gol") return t("Segnano tutte e due?", "Do both teams score?");
+  return t(`Over o Under ${lineText(line, language)} gol?`, `Over or under ${lineText(line, language)} goals?`);
 }
 
 /** L'esito uscito, dal risultato finale. */

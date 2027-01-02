@@ -79,6 +79,7 @@ Le regole tecniche dettagliate (voti, sveglie, notifiche, leghe, coppa, admin) s
 - **Memoria condivisa** (`lib/server/shared-cache.ts`): solo dati uguali per tutti e leggeri, mai immagini (Vercel conta una lettura ogni 8 KB). Chi scrive calciatori, club o annunci la svuota con `forgetShared`.
 - **Supabase taglia a 1000 righe** senza errore: usare `readAllRows` (`lib/server/read-all.ts`).
 - **Invii e fonti esterne** passano sempre da `lib/outbound.ts`: partono solo sul sito vero, mai da PC, prove o anteprime.
+- **Due lingue** (italiano e inglese): nelle schermate già tradotte ogni testo si scrive in coppia, `t("italiano", "inglese")`, con `useT()` o `getT()`; i messaggi del server hanno l’inglese in `lib/i18n/messages.ts`. L’elenco è in `scripts/test-languages.ts`, che blocca se manca l’inglese: chi traduce una schermata la aggiunge lì. L’area admin resta in italiano.
 - **Numeri:** punti e voti con `formatNumber` (`lib/format-points.ts`): «931» e «931,5».
 - **Titoli:** uguali alla voce del menu che ci porta.
 - **Telefono prima di tutto:** zoom libero, campi di testo a 16 px.
@@ -86,7 +87,7 @@ Le regole tecniche dettagliate (voti, sveglie, notifiche, leghe, coppa, admin) s
 
 ## Quando si cambia una regola di gioco
 
-Vanno aggiornati insieme: il codice, la prova in `scripts/`, le FAQ (`lib/faq.ts`), il regolamento del gioco e, se serve, `.cursorrules`.
+Vanno aggiornati insieme: il codice, la prova in `scripts/`, le FAQ (`lib/faq.ts`), il regolamento del gioco, per Survivor anche il loro inglese (`lib/survivor/regulation-en.ts`, `lib/survivor/faq-en.ts`) e, se serve, `.cursorrules`.
 
 ## Trappole già viste
 

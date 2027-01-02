@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { MaintenanceBanner } from "@/components/MaintenanceBanner";
 import { TelegramGroupCard } from "@/components/TelegramGroupCard";
+import { LanguageProvider } from "@/components/i18n/LanguageProvider";
+import { messageIn } from "@/lib/i18n/messages";
 import { ToastHost } from "@/components/ToastHost";
 import { SiteHeader, type HeaderSeason, type HeaderSquad } from "@/components/SiteHeader";
 import { MyLeaguesProvider } from "@/components/leagues/MyLeagues";
@@ -31,6 +33,7 @@ import { getCurrentSeason, listPlayableSeasons } from "@/lib/server/catalog";
 import { early } from "@/lib/server/early";
 import { recordVisit } from "@/lib/server/access-log";
 import { reportError } from "@/lib/server/error-report";
+import { getLanguage } from "@/lib/server/language";
 import { getSessionUser, SESSION_UNAVAILABLE, sessionUnavailable } from "@/lib/server/session";
 import { hostAccess } from "@/lib/server/view-mode";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
@@ -100,7 +103,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       Promise.resolve(createAdminSupabase().from("profiles").select("display_name").eq("id", user.id).maybeSingle()),
     ]))
     : null;
-  const [access, path, needsReset, maintenance, playable, badges, announcements, brand, hiddenGames, telegram, jar] = await Promise.all([
+  const [access, path, needsReset, maintenance, playable, badges, announcements, brand, hiddenGames, telegram, jar, language] = await Promise.all([
     user && service
       ? hostAccess(user.id)
       : Promise.resolve({ platformAdmin: false, canSwitch: false, hostMode: false }),
@@ -121,6 +124,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // Stessa lettura dei giochi nascosti: se manca, sparisce solo il tasto del gruppo.
     user && service ? readTelegramGroup().catch(() => "") : Promise.resolve(""),
     cookies(),
+    getLanguage(),
   ]);
   const { platformAdmin, canSwitch } = access;
   const shownGames = visibleGames(hiddenGames, platformAdmin);
@@ -175,8 +179,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const green = Number.parseInt(accent.slice(3, 5), 16);
   const blue = Number.parseInt(accent.slice(5, 7), 16);
   return (
-    <html lang="it">
+    <html lang={language}>
       <body className={sans.variable} style={{ ["--accent" as string]: accent, ["--accent-ink" as string]: accentInk(accent), ["--glow" as string]: `0 0 28px rgba(${red}, ${green}, ${blue}, 0.16)` }}>
+        <LanguageProvider language={language}>
         <ClubBadgeProvider badges={badges}>
         <MyLeaguesProvider leagues={myLeagues}>
         <HomeCacheProvider owner={user?.id ?? null}>
@@ -198,7 +203,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <main className="shell page">
           {authDown || incomplete ? (
             <p className="banner" role="status">
-              {authDown ? SESSION_UNAVAILABLE : "Qualche informazione non si è caricata. Ricarica la pagina tra poco."}
+              {messageIn(language, authDown ? SESSION_UNAVAILABLE : "Qualche informazione non si è caricata. Ricarica la pagina tra poco.")}
             </p>
           ) : null}
           <TelegramGroupCard url={telegramLink} onlyHomes />
@@ -211,6 +216,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </HomeCacheProvider>
         </MyLeaguesProvider>
         </ClubBadgeProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

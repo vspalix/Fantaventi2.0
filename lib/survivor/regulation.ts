@@ -1,8 +1,11 @@
 // Il regolamento di Survivor e Last Man Standing: i numeri vengono dalle regole del gioco.
+import type { Language } from "@/lib/i18n/language";
 import { COMPETITIONS, type Competition } from "./competition";
+import { gameRegulationEnglish } from "./regulation-en";
 import { FREE_REBUY_UNTIL, LAST_REBUY_TURN, PAID_SLOTS, REFERRAL_SLOTS } from "./rules";
 
-export function gameRegulationMarkdown(competition: Competition) {
+export function gameRegulationMarkdown(competition: Competition, language: Language = "it") {
+  if (language === "en") return gameRegulationEnglish(competition);
   const { name, league } = COMPETITIONS[competition];
   const paid = PAID_SLOTS.length;
   const gifts = REFERRAL_SLOTS.length;

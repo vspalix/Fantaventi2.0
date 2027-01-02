@@ -1,3 +1,5 @@
+import { translator, type Language } from "@/lib/i18n/language";
+
 /**
  * Cosa porta con sé l'indirizzo di /accesso/nuova-password.
  * Il codice del link creato dall'admin sta dopo il #, così non finisce nei registri del server.
@@ -9,7 +11,9 @@ export type RecoveryAddress =
   | { kind: "error" }
   | { kind: "none" };
 
-export const EXPIRED_LINK = "Il link è scaduto o è già stato usato. Chiedine uno nuovo.";
+export function expiredLink(language: Language) {
+  return translator(language)("Il link è scaduto o è già stato usato. Chiedine uno nuovo.", "This link has expired or has already been used. Request a new one.");
+}
 
 export function adminRecoveryLink(origin: string, tokenHash: string) {
   return `${origin}/accesso/nuova-password#token_hash=${encodeURIComponent(tokenHash)}`;
@@ -29,9 +33,10 @@ export function readRecoveryAddress(search: string, hash: string): RecoveryAddre
   return { kind: "none" };
 }
 
-export function passwordMessage(message: string) {
+export function passwordMessage(message: string, language: Language) {
+  const t = translator(language);
   const text = message.toLowerCase();
-  if (text.includes("different from the old")) return "La nuova password deve essere diversa da quella di prima.";
-  if (text.includes("session missing") || text.includes("expired")) return EXPIRED_LINK;
-  return "Password non salvata. Riprova tra poco.";
+  if (text.includes("different from the old")) return t("La nuova password deve essere diversa da quella di prima.", "Your new password must be different from the old one.");
+  if (text.includes("session missing") || text.includes("expired")) return expiredLink(language);
+  return t("Password non salvata. Riprova tra poco.", "Password not saved. Please try again shortly.");
 }

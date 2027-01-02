@@ -318,6 +318,7 @@ async function noteHeld(snapshot: Snapshot, now: number) {
   await sendPushToUsers(userIds, {
     title: game.name,
     body: "La partita della squadra che hai scelto è rinviata: scegline un'altra prima della chiusura.",
+    english: { title: game.name, body: "The match of the team you picked is postponed: pick another one before picks close." },
     url: game.path,
   }).catch((error: unknown) => reportError("Avviso partita rinviata Survivor", error));
 }
@@ -542,6 +543,7 @@ async function notifyGift(snapshot: Snapshot, userId: string | null) {
   await sendPushToUsers([userId], {
     title: game.name,
     body: "Il tuo referral si è iscritto: hai un nuovo percorso disponibile.",
+    english: { title: game.name, body: "The friend you invited has joined: you have a new free entry." },
     url: game.path,
   }).catch((error: unknown) => reportError("Avviso referral Survivor", error));
 }

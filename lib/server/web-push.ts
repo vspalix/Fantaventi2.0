@@ -8,7 +8,8 @@ import { pushFailure, vapidContact } from "@/lib/server/web-push-rules";
 /** Quante notifiche partono insieme. */
 const SENDS_AT_ONCE = 25;
 
-export type PushPayload = { title: string; body: string; url?: string };
+/** `english`: il testo per chi ha scelto l'inglese. Senza, lo ricevono tutti in italiano. */
+export type PushPayload = { title: string; body: string; url?: string; english?: { title: string; body: string } };
 /** ttlSeconds: oltre questo tempo il servizio push butta la notifica invece di consegnarla in ritardo. */
 export type PushOptions = { ttlSeconds?: number; urgent?: boolean };
 
@@ -22,6 +23,27 @@ export function vapidPublicKey() {
 
 function vapidReady() {
   return Boolean(vapidPublicKey() && process.env.VAPID_PRIVATE_KEY?.trim());
+}
+
+/** Quello che arriva al telefono: un testo solo, nella lingua di chi lo riceve. */
+export function pushText({ english, ...italian }: PushPayload, inEnglish: boolean) {
+  return JSON.stringify(inEnglish ? { ...italian, ...english } : italian);
+}
+
+/** Chi, tra questi, ha scelto l'inglese. Se non si riesce a sapere l'avviso parte lo stesso, in italiano. */
+export async function englishReaders(admin: SupabaseClient, userIds: string[]) {
+  const rows = await readAllChunks(userIds, (ids, from, to) => admin
+    .from("profiles")
+    .select("id")
+    .in("id", ids)
+    .eq("locale", "en")
+    .order("id")
+    .range(from, to));
+  if (rows.error) {
+    void reportError("Notifiche: lingua non letta", new Error(rows.error.message));
+    return new Set<string>();
+  }
+  return new Set(rows.data.map((row) => row.id as string));
 }
 
 /** Vero quando il server ha entrambe le chiavi per firmare le notifiche. */
@@ -48,12 +70,15 @@ export async function sendPushToUsers(
     process.env.VAPID_PRIVATE_KEY!.trim(),
   );
   const admin = client ?? createAdminSupabase();
-  const subscriptions = await readAllChunks(userIds, (ids, from, to) => admin
-    .from("push_subscriptions")
-    .select("endpoint, user_id, p256dh, auth_secret")
-    .in("user_id", ids)
-    .order("endpoint")
-    .range(from, to));
+  const [subscriptions, readers] = await Promise.all([
+    readAllChunks(userIds, (ids, from, to) => admin
+      .from("push_subscriptions")
+      .select("endpoint, user_id, p256dh, auth_secret")
+      .in("user_id", ids)
+      .order("endpoint")
+      .range(from, to)),
+    payload.english ? englishReaders(admin, userIds) : new Set<string>(),
+  ]);
   if (subscriptions.error) {
     if (missingSchema(subscriptions.error.message)) return { sent: 0, skipped: userIds.length, people: 0 };
     throw new Error(subscriptions.error.message);
@@ -66,7 +91,7 @@ export async function sendPushToUsers(
       await webpush.sendNotification({
         endpoint: row.endpoint as string,
         keys: { p256dh: row.p256dh as string, auth: row.auth_secret as string },
-      }, JSON.stringify(payload), {
+      }, pushText(payload, readers.has(row.user_id as string)), {
         ...(options.ttlSeconds !== undefined ? { TTL: Math.max(0, Math.floor(options.ttlSeconds)) } : {}),
         ...(options.urgent ? { urgency: "high" as const } : {}),
       });

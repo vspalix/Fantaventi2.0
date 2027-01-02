@@ -1,4 +1,6 @@
-import { cleanRegistration, EMAIL_TAKEN, type RegistrationInput } from "@/lib/registration";
+import { LANGUAGE_KEY } from "@/lib/i18n/language";
+import { EMAIL_TAKEN } from "@/lib/email-taken";
+import { cleanRegistration, type RegistrationInput } from "@/lib/registration";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type { RegistrationInput } from "@/lib/registration";
@@ -18,7 +20,7 @@ function missingProfileColumns(message: string) {
 }
 
 export async function registerAccount(input: RegistrationInput) {
-  const { firstName, lastName, phone, email, password, username } = cleanRegistration(input);
+  const { firstName, lastName, phone, email, password, username, language } = cleanRegistration(input);
 
   const admin = createAdminSupabase();
   const pattern = username.replace(/[%_\\]/g, "\\$&");
@@ -39,7 +41,7 @@ export async function registerAccount(input: RegistrationInput) {
     email_confirm: true,
     // Solo quello che è stato scritto.
     user_metadata: Object.fromEntries(
-      Object.entries({ first_name: firstName, last_name: lastName, phone }).filter(([, value]) => value !== null),
+      Object.entries({ first_name: firstName, last_name: lastName, phone, [LANGUAGE_KEY]: language }).filter(([, value]) => value !== null),
     ),
   });
   if (created.error || !created.data.user) {
@@ -56,7 +58,7 @@ export async function registerAccount(input: RegistrationInput) {
     last_name: lastName,
     phone,
     display_name: username,
-    locale: "it",
+    locale: language,
   }, { onConflict: "id" });
   if (profile.error) {
     await admin.auth.admin.deleteUser(userId);

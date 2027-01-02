@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { GameRegulationPage } from "@/components/games/GameRegulationPage";
+import { getT } from "@/lib/server/language";
 
-export const metadata: Metadata = { title: "Regolamento · Survivor" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Regolamento · Survivor", "Rules · Survivor") };
+}
 
 export default function SurvivorRegulationPage() {
   return <GameRegulationPage competition="serie-a" />;

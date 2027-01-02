@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useT } from "@/components/i18n/LanguageProvider";
 import { InboxBell } from "@/components/InboxBell";
 import { LeagueSwitcher, LIST_UP_TO } from "@/components/leagues/LeagueSwitcher";
 import { useHomeCache } from "@/components/home/HomeCache";
@@ -44,6 +45,7 @@ export function SiteHeader({
   /** Il gruppo Telegram, se l'admin ha messo il link. */
   telegramUrl?: string;
 }) {
+  const t = useT();
   const pathname = usePathname();
   const search = useSearchParams();
   const router = useRouter();
@@ -203,12 +205,12 @@ export function SiteHeader({
     return (
       <header className="site-header">
         <div className="shell dash-shell">
-          <Link href="/" className="head-mark" aria-label="Kickoff Community, inizio"><img src="/brand/mark.svg" alt="" width={34} height={34} /></Link>
-          <span className="league-current game-name">{survivorName ?? (pathname === "/account" ? "Account" : common ? "Kickoff Community" : "I tuoi giochi")}</span>
+          <Link href="/" className="head-mark" aria-label={t("Kickoff Community, inizio", "Kickoff Community, home")}><img src="/brand/mark.svg" alt="" width={34} height={34} /></Link>
+          <span className="league-current game-name">{survivorName ?? (pathname === "/account" ? "Account" : common ? "Kickoff Community" : t("I tuoi giochi", "Your games"))}</span>
           <div className="head-tools">
-            {survivor && canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
+            {survivor && canChooseGame ? <Link className="ghost head-games" href="/giochi">{t("Scegli il gioco", "Choose your game")}</Link> : null}
             {/* «/» riapre l'ultimo gioco scelto. */}
-            {pathname === "/account" || common ? <Link className="ghost head-games" href="/">Torna al gioco</Link> : null}
+            {pathname === "/account" || common ? <Link className="ghost head-games" href="/">{t("Torna al gioco", "Back to the game")}</Link> : null}
             <InboxBell />
             {/* Chi gestisce la piattaforma ha sempre la porta dell'area admin, anche con tutti i giochi nascosti. */}
             {canSwitch ? <ViewSwitch to="host" compact className="menu-pill head-admin" /> : null}
@@ -225,7 +227,7 @@ export function SiteHeader({
     <>
     <header className="site-header" ref={bar}>
       <div className="shell dash-shell">
-        <Link href="/" className="head-mark" aria-label="Kickoff Community, inizio"><img src="/brand/mark.svg" alt="" width={34} height={34} /></Link>
+        <Link href="/" className="head-mark" aria-label={t("Kickoff Community, inizio", "Kickoff Community, home")}><img src="/brand/mark.svg" alt="" width={34} height={34} /></Link>
         {email && squads.length > 1 && current ? (
           <LeagueSwitcher
             leagues={squads}
@@ -241,24 +243,24 @@ export function SiteHeader({
           <span className="league-current" aria-hidden="true" />
         ) : (
           <Link href={email ? (current ? `/leghe/${current.id}` : "/leghe") : "/"} className="league-current">
-            {email ? (current?.leagueName ?? "Le tue leghe") : "Kickoff Community"}
+            {email ? (current?.leagueName ?? t("Le tue leghe", "Your leagues")) : "Kickoff Community"}
           </Link>
         )}
 
         {email ? (
           <div className="head-tools">
-            {canChooseGame ? <Link className="ghost head-games" href="/giochi">Scegli il gioco</Link> : null}
+            {canChooseGame ? <Link className="ghost head-games" href="/giochi">{t("Scegli il gioco", "Choose your game")}</Link> : null}
             <InboxBell />
             {canSwitch ? <ViewSwitch to="host" compact className="menu-pill head-admin" /> : null}
           </div>
         ) : pathname === "/" ? (
           <div className="head-tools">
-            <Link className="ghost head-games" href="/accesso">Accedi</Link>
-            <Link className="primary head-games" href="/accesso?nuovo=1">Registrati</Link>
+            <Link className="ghost head-games" href="/accesso">{t("Accedi", "Sign in")}</Link>
+            <Link className="primary head-games" href="/accesso?nuovo=1">{t("Registrati", "Sign up")}</Link>
           </div>
         ) : pathname.startsWith("/accesso") ? <span /> : (
           // Dalla pagina di un gioco, dopo l'accesso si torna lì.
-          <Link className="primary dash-login" href={safeGamePath(pathname) ? `/accesso?next=${encodeURIComponent(pathname)}` : "/accesso"}>Accedi</Link>
+          <Link className="primary dash-login" href={safeGamePath(pathname) ? `/accesso?next=${encodeURIComponent(pathname)}` : "/accesso"}>{t("Accedi", "Sign in")}</Link>
         )}
       </div>
     </header>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/components/i18n/LanguageProvider";
 import { queueAnnouncements, type Announcement } from "@/lib/announcements";
 import { nativeShare, triggerHaptic } from "@/lib/native/bridge";
 
@@ -20,6 +21,7 @@ function markSeen(id: string) {
 }
 
 export function AnnounceModal({ items }: { items: Announcement[] }) {
+  const t = useT();
   const [queue, setQueue] = useState<Announcement[]>([]);
   const closed = useRef(new Set<string>());
 
@@ -44,8 +46,8 @@ export function AnnounceModal({ items }: { items: Announcement[] }) {
 
   return (
     <div className="announce-backdrop" role="presentation">
-      <section className="announce-modal" role="dialog" aria-modal="true" aria-label={current.title ?? "Annuncio"}>
-        <button className="announce-close" type="button" aria-label="Chiudi" onClick={close}>×</button>
+      <section className="announce-modal" role="dialog" aria-modal="true" aria-label={current.title ?? t("Annuncio", "Announcement")}>
+        <button className="announce-close" type="button" aria-label={t("Chiudi", "Close")} onClick={close}>×</button>
         {current.imageUrl ? <img src={current.imageUrl} alt={current.title ?? ""} /> : null}
         {current.title ? <h2>{current.title}</h2> : null}
         {current.body ? <p>{current.body}</p> : null}
@@ -64,11 +66,11 @@ export function AnnounceModal({ items }: { items: Announcement[] }) {
               })();
             }}
           >
-            Condividi locandina
+            {t("Condividi locandina", "Share poster")}
           </button>
         ) : null}
         {current.ctaHref ? (
-          <a className="primary" href={current.ctaHref} target="_blank" rel="noreferrer">{current.ctaLabel || "Apri"}</a>
+          <a className="primary" href={current.ctaHref} target="_blank" rel="noreferrer">{current.ctaLabel || t("Apri", "Open")}</a>
         ) : null}
       </section>
     </div>

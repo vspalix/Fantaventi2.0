@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { TeamBadge } from "@/components/TeamBadge";
 import { SERIE_A_CLUBS } from "@/lib/club-colors";
+import type { Translate } from "@/lib/i18n/language";
 import type { GameId } from "@/lib/games";
 import { PREMIER_CLUBS } from "@/lib/premier/clubs";
 
@@ -9,10 +10,10 @@ import { PREMIER_CLUBS } from "@/lib/premier/clubs";
 export const SERIE_A_HOME_CLUBS = SERIE_A_CLUBS.filter(({ code }) => !["cremonese", "pisa", "verona"].includes(code));
 export { PREMIER_CLUBS };
 
-export const FANTAVENTI_TAGLINE = "Venti calciatori, una formazione a giornata.";
-export const FANTAVENTI_CHIPS = ["20 calciatori", "Uno per club", "Leghe con gli amici"];
-export const PLAYER_SURVIVOR_TAGLINE = "Un difensore, un centrocampista e un attaccante a giornata.";
-export const PLAYER_SURVIVOR_CHIPS = ["Difensore", "Centrocampista", "Attaccante"];
+export const fantaventiTagline = (t: Translate) => t("Venti calciatori, una formazione a giornata.", "Twenty players, one line-up every matchday.");
+export const fantaventiChips = (t: Translate) => t(["20 calciatori", "Uno per club", "Leghe con gli amici"], ["20 players", "One per club", "Leagues with friends"]);
+export const playerSurvivorTagline = (t: Translate) => t("Un difensore, un centrocampista e un attaccante a giornata.", "One defender, one midfielder and one forward every matchday.");
+export const playerSurvivorChips = (t: Translate) => t(["Difensore", "Centrocampista", "Attaccante"], ["Defender", "Midfielder", "Forward"]);
 
 /** I bollini sulle schede, uguali nella pagina iniziale e in «Scegli il gioco». All'apertura del gioco basta togliere la sua voce. */
 export const GAME_BADGES: Partial<Record<GameId, string>> = { lms: "Coming soon" };
@@ -75,6 +76,6 @@ export function GameCard({ logo, title, subtitle, clubs, clubsLabel, chips, chip
 }
 
 /** La scritta sotto il nome dei giochi a torneo. */
-export function entryLabel(status: "open" | "closed" | "none" | undefined) {
-  return status === "open" ? "Iscrizioni aperte" : status === "closed" ? "Torneo in corso: iscrizioni chiuse" : status === "none" ? "Nessun torneo aperto" : undefined;
+export function entryLabel(status: "open" | "closed" | "none" | undefined, t: Translate) {
+  return status === "open" ? t("Iscrizioni aperte", "Entries open") : status === "closed" ? t("Torneo in corso: iscrizioni chiuse", "Tournament under way: entries closed") : status === "none" ? t("Nessun torneo aperto", "No open tournament") : undefined;
 }

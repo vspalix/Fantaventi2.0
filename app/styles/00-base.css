@@ -779,3 +779,8 @@ label small[data-bad="true"] { color: var(--danger); }
 .head-mark { grid-area: mark; display: grid; place-items: center; width: 34px; min-height: 44px; }
 .head-mark img { display: block; width: 34px; height: 34px; }
 .brand-logo { display: block; width: min(300px, 82%); height: auto; margin: 0 auto 18px; }
+
+/* Scelta della lingua: accesso, registrazione e Account. */
+.lang-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-deep); }
+.lang-switch button { min-height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.lang-switch button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }

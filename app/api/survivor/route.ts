@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     else if (body.action === "rebuy") await claimRebuy(user.id, tournamentId, body.pathId ?? "");
     else if (body.action === "pick") await savePick(user.id, tournamentId, body.pathId ?? "", body.clubId ?? "");
     else if (body.action === "ambassador") await requestAmbassador(user.id, tournamentId, body);
-    else return NextResponse.json({ error: "Azione non prevista." }, { status: 400 });
+    else return await apiError("API /api/survivor (POST)", Object.assign(new Error("Azione non prevista."), { status: 400 }));
     const saved = Date.now();
     const response = NextResponse.json(await playerScreen(user.id, tournamentId, saved, "serie-a", saved - 1));
     response.cookies.set(WRITE_COOKIE, String(saved), { maxAge: 60, path: "/", sameSite: "lax", httpOnly: true });

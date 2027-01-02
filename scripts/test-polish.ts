@@ -107,8 +107,19 @@ async function accessChecks() {
   }
 }
 
+/** Immagini e file fissi non fanno partire `proxy.ts`; pagine, API, inviti e QR sì. */
+async function proxyChecks() {
+  const { config } = await import("../proxy");
+  const runs = (address: string) => config.matcher.some((rule) => new RegExp(`^${rule}$`).test(address));
+  const still = ["/api/club-logo/inter", "/api/announcement-image/1", "/brand/logo.svg", "/icons/icon-192.png", "/sw.js", "/og.png", "/apple-touch-icon.png", "/manifest.webmanifest", "/robots.txt", "/favicon.ico", "/_next/static/a.js"];
+  const needed = ["/", "/survivor", "/survivor/invito/ABC", "/qr/GINOBAR", "/join", "/admin", "/admin/laboratorio/brand", "/accesso", "/api/survivor", "/api/admin/club-badges", "/api/admin/brand"];
+  check("Le immagini non fanno partire il controllo", still.filter(runs), []);
+  check("Pagine, inviti, QR e API passano sempre dal controllo", needed.filter((address) => !runs(address)), []);
+}
+
 async function main() {
   screenChecks();
+  await proxyChecks();
   memoryChecks();
   await accessChecks();
   console.log(`${failures.length === 0 ? "PASSED" : "FAILED"} ${total - failures.length}/${total}`);

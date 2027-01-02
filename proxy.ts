@@ -59,5 +59,7 @@ function rememberInvite(request: NextRequest, response: NextResponse) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Le immagini e i file fissi non hanno bisogno della sessione: al primo ingresso sono più di quaranta,
+  // e ogni passaggio di qui è un avvio in più su Vercel.
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico$|api/club-logo/|api/announcement-image/|brand/|icons/|apple-touch-icon\\.png$|og\\.png$|sw\\.js$|manifest\\.webmanifest$|robots\\.txt$).*)"],
 };

@@ -63,7 +63,7 @@ type Tab = (typeof TABS)[number]["id"];
 
 export function SurvivorGame({ initial, pronostico, venue = null, invited = null }: { initial: Screen; pronostico: PronosticoScreen | null; venue?: { name: string; code: string } | null; invited?: string | null }) {
   const [screen, setScreen] = useState(initial);
-  const [guess, setGuess] = useState(pronostico);
+  const [bonus, setGuess] = useState(pronostico);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // Chi arriva dal link di un amico o dal QR di un locale trova il codice già scritto, e può cambiarlo.
@@ -96,6 +96,9 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
     return () => window.clearInterval(timer);
   }, [liveId]);
 
+  // Appena si preme «Ho pagato» il gioco bonus si apre, senza ricaricare la pagina.
+  const justJoined = Boolean(view && !view.tournament.isTest && view.paths.some((item) => !item.unclaimed && !item.excluded));
+  const guess = bonus && !bonus.member && justJoined ? { ...bonus, member: true } : bonus;
   const guessCard = guess ? <PronosticoCard item={guess} onChange={setGuess} /> : null;
 
   if (!view) {

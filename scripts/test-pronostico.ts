@@ -1,6 +1,6 @@
 // Gioco bonus: esito dal risultato, chiusura con la scelta della squadra ed eliminazione di chi sbaglia o salta.
 import { pathToFileURL } from "node:url";
-import { choiceLabel, closingOf, isOpen, outcomeOf, shouldOffer, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem } from "../lib/pronostico";
+import { choiceLabel, closingOf, isOpen, onlyMembers, outcomeOf, shouldOffer, standingOf, takesPart, tallyOf, tallyVisible, viewFor, type PronosticoItem } from "../lib/pronostico";
 
 export function runPronosticoChecks() {
   const cases: { name: string; pass: boolean }[] = [];
@@ -54,6 +54,13 @@ export function runPronosticoChecks() {
   add("Non si propone a chi ha già risposto", !offer([item("a", null)], answers(["a", "1"]), 1));
   add("Non si propone a chi è eliminato o è arrivato tardi", !offer([item("a", "1"), item("b", null)], answers(["a", "2"]), 1) && !offer([item("a", "1"), item("b", null)], answers(), 1));
   add("Non si propone a bonus chiuso o assente", !offer([item("a", null)], answers(), 100) && !shouldOffer(null, 1));
+
+  const path = (claimed: boolean, excluded = false) => ({ claimed_at: claimed ? "2027-01-02" : null, excluded_at: excluded ? "2027-01-02" : null });
+  add("Gioca chi ha premuto «Ho pagato» per almeno un percorso", takesPart([path(true)]) && takesPart([path(false), path(true)]));
+  add("Chi non è iscritto, non ha pagato o è escluso non gioca", !takesPart([]) && !takesPart([path(false)]) && !takesPart([path(true, true)]));
+  const voters = new Map([["pagato", answers(["a", "1"])], ["non-pagato", answers(["a", "1"])]]);
+  const counted = standingOf([item("a", null)], onlyMembers(voters, new Set(["pagato", "senza-risposta"])).values(), 1);
+  add("Nei conteggi entra solo chi può giocare", counted.players === 1 && counted.alive === 1);
 
   const failures = cases.filter((one) => !one.pass).map((one) => one.name);
   return { passed: cases.length - failures.length, total: cases.length, failures };

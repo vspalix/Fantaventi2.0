@@ -1,5 +1,5 @@
 // Gioco bonus: scrive solo nelle sue due tabelle. Partite e risultati li legge dai calendari che ci sono già.
-import { choicesFor, closingOf, isMarket, isOpen, outcomeOf, OU_LINES, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem, type PronosticoView } from "@/lib/pronostico";
+import { choicesFor, closingOf, isMarket, isOpen, onlyMembers, outcomeOf, OU_LINES, standingOf, takesPart, tallyOf, tallyVisible, viewFor, type Membership, type PronosticoItem, type PronosticoView } from "@/lib/pronostico";
 import { writeAdminAudit } from "@/lib/server/audit";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
@@ -68,6 +68,26 @@ async function loadSerieA(ids: string[]): Promise<MatchRow[]> {
   });
 }
 
+/** Il torneo che dà diritto al gioco bonus: quello aperto o, se non c'è, l'ultimo finito. Bozze e prove non contano. */
+async function bonusTournament(competition: Competition) {
+  const rows = (await listTournamentRows(competition)).filter((row) => !row.is_test && row.status !== "draft");
+  return rows.find((row) => row.status === "open") ?? rows[0] ?? null;
+}
+
+type MemberRow = { user_id: string | null; survivor_paths: Membership[] };
+
+/** Chi partecipa a quel torneo; con `userId` si guarda solo quella persona. */
+async function membersOf(competition: Competition, userId?: string): Promise<Set<string>> {
+  const tournament = await bonusTournament(competition);
+  if (!tournament) return new Set();
+  const db = createAdminSupabase();
+  const rows = must(await readAllRows<MemberRow>((from, to) => {
+    const query = db.from("survivor_players").select("user_id, survivor_paths(claimed_at, excluded_at)").eq("tournament_id", tournament.id);
+    return (userId ? query.eq("user_id", userId) : query).order("id").range(from, to);
+  }));
+  return new Set(rows.flatMap((row) => (row.user_id && takesPart(row.survivor_paths) ? [row.user_id] : [])));
+}
+
 /** Le chiusure dei turni del torneo aperto di quel gioco, l'ultimo creato. Vuoto se non ce n'è uno. */
 async function turnDeadlines(competition: Competition): Promise<number[]> {
   const db = createAdminSupabase();
@@ -111,11 +131,13 @@ const crowd = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition)
   const db = createAdminSupabase();
   const rows = must(await db.from("pronostici").select(COLUMNS).eq("competition", competition).order("created_at").order("id")) as Row[];
   const current = rows.filter((row) => row.edition === rows.at(-1)?.edition);
-  const [matches, people, deadlines] = await Promise.all([
+  const [matches, answers, deadlines, members] = await Promise.all([
     loadMatches(current.map((row) => row.match_id)),
     answersByUser(current.map((row) => row.id)),
     turnDeadlines(competition),
+    membersOf(competition),
   ]);
+  const people = onlyMembers(answers, members);
   const last = current.at(-1)?.id ?? "";
   const { alive, players } = standingOf(current.map((row) => itemOf(row, matches.get(row.match_id), deadlines)), people.values(), Date.now());
   return {
@@ -127,13 +149,16 @@ const crowd = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition)
 });
 
 /** Quello che va a schermo: il proprio gioco bonus, quanti sono ancora vivi su quanti hanno giocato e, a risposte chiuse, chi ha detto cosa. */
-export type PronosticoScreen = PronosticoView & { alive: number; players: number; counts: Record<string, number> | null };
+export type PronosticoScreen = PronosticoView & { /** Partecipa al torneo: senza, il gioco bonus si vede ma non si gioca. */ member: boolean; alive: number; players: number; counts: Record<string, number> | null };
 
 /** Il gioco bonus di chi guarda, per Survivor o per Last Man. Null se non c'è niente da mostrare. */
 export async function pronosticoFor(userId: string, competition: Competition, now = Date.now()): Promise<PronosticoScreen | null> {
   const db = createAdminSupabase();
   const closing = turnDeadlines(competition);
-  closing.catch(() => undefined); // L'errore si legge sotto, dove si aspetta.
+  const membership = membersOf(competition, userId);
+  // Gli errori si leggono sotto, dove si aspetta.
+  closing.catch(() => undefined);
+  membership.catch(() => undefined);
   const [listed, answered] = await Promise.all([
     db.from("pronostici").select(COLUMNS).eq("competition", competition).order("created_at").order("id"),
     db.from("pronostico_risposte").select("pronostico_id, user_id, choice").eq("user_id", userId),
@@ -142,7 +167,7 @@ export async function pronosticoFor(userId: string, competition: Competition, no
   const rows = must(listed) as Row[];
   const answers = must(answered) as AnswerRow[];
   if (rows.length === 0) return null;
-  const [matches, others, deadlines] = await Promise.all([loadMatches(rows.map((row) => row.match_id)), crowd(competition), closing]);
+  const [matches, others, deadlines, members] = await Promise.all([loadMatches(rows.map((row) => row.match_id)), crowd(competition), closing, membership]);
   const view = viewFor(
     rows.map((row) => itemOf(row, matches.get(row.match_id), deadlines)),
     new Map(answers.map((answer) => [answer.pronostico_id, answer.choice])),
@@ -150,7 +175,7 @@ export async function pronosticoFor(userId: string, competition: Competition, no
   );
   if (!view) return null;
   const counts = others.last === view.id && tallyVisible(view, now) ? others.counts : null;
-  return { ...view, alive: others.alive, players: others.players, counts };
+  return { ...view, member: members.has(userId), alive: others.alive, players: others.players, counts };
 }
 
 export async function saveAnswer(userId: string, id: string, choice: string, now = Date.now()) {
@@ -158,6 +183,7 @@ export async function saveAnswer(userId: string, id: string, choice: string, now
   const row = must(await db.from("pronostici").select(COLUMNS).eq("id", id).maybeSingle()) as Row | null;
   if (!row) throw fail("Questo pronostico non c'è più.", 404);
   const view = await pronosticoFor(userId, competitionOf(row.competition), now);
+  if (view && !view.member) throw fail(`Il gioco bonus è per chi partecipa a ${COMPETITIONS[view.competition].name}: iscriviti e premi «Ho pagato».`, 403);
   if (view?.late) throw fail("Il gioco bonus è già iniziato: entri dal prossimo.");
   if (view?.eliminated) throw fail("Sei stato eliminato dal gioco bonus.");
   if (!view || view.id !== id) throw fail("C'è un pronostico più nuovo: ricarica la pagina.");
@@ -227,7 +253,7 @@ export async function adminPronostici(now = Date.now()): Promise<AdminPronostici
     return { ready: false, items: [], matches: { "serie-a": [], premier: [] }, status: { "serie-a": null, premier: null } };
   }
   const rows = must(listed);
-  const [answers, matches, nextSerieA, nextPremier, serieADeadlines, premierDeadlines] = await Promise.all([
+  const [answers, matches, nextSerieA, nextPremier, serieADeadlines, premierDeadlines, serieAMembers, premierMembers] = await Promise.all([
     readAllRows<AnswerRow>((from, to) => db
       .from("pronostico_risposte").select("pronostico_id, user_id, choice").order("pronostico_id").order("user_id").range(from, to)).then(must),
     loadMatches([...new Set(rows.map((row) => row.match_id))]),
@@ -235,7 +261,10 @@ export async function adminPronostici(now = Date.now()): Promise<AdminPronostici
     upcomingMatches("premier", now),
     turnDeadlines("serie-a"),
     turnDeadlines("premier"),
+    membersOf("serie-a"),
+    membersOf("premier"),
   ]);
+  const members = { "serie-a": serieAMembers, premier: premierMembers };
   const deadlines = { "serie-a": serieADeadlines, premier: premierDeadlines };
   const items = rows.map((row) => itemOf(row, matches.get(row.match_id), deadlines[competitionOf(row.competition)]));
 
@@ -243,7 +272,7 @@ export async function adminPronostici(now = Date.now()): Promise<AdminPronostici
   for (const answer of answers) byUser.set(answer.user_id, (byUser.get(answer.user_id) ?? new Map()).set(answer.pronostico_id, answer.choice));
   const status = (competition: Competition): BonusStatus | null => {
     const own = items.filter((item) => item.competition === competition);
-    return own.length === 0 ? null : standingOf(own, byUser.values(), now);
+    return own.length === 0 ? null : standingOf(own, onlyMembers(byUser, members[competition]).values(), now);
   };
 
   return {
@@ -253,7 +282,7 @@ export async function adminPronostici(now = Date.now()): Promise<AdminPronostici
     status: { "serie-a": status("serie-a"), premier: status("premier") },
     items: items.map((item) => {
       const counted: Record<string, number> = {};
-      for (const answer of answers) if (answer.pronostico_id === item.id) counted[answer.choice] = (counted[answer.choice] ?? 0) + 1;
+      for (const answer of answers) if (answer.pronostico_id === item.id && members[item.competition].has(answer.user_id)) counted[answer.choice] = (counted[answer.choice] ?? 0) + 1;
       return { ...item, current: items.findLast((other) => other.competition === item.competition) === item, answers: counted };
     }).reverse().slice(0, 20),
   };

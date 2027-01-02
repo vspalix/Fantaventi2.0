@@ -550,6 +550,7 @@ async function notifyGift(snapshot: Snapshot, userId: string | null) {
 async function activatePath(snapshot: Snapshot, path: Snapshot["paths"][number], actorId: string | null, now: number) {
   const db = createAdminSupabase();
   must(await db.from("survivor_paths").update({ claimed_at: iso(now) }).eq("id", path.id).is("claimed_at", null));
+  forgetShared(SHARED_TAGS.bonusGame); // Da adesso può giocare al gioco bonus.
   await logEvent(snapshot.tournament.id, "path.claimed", actorId, path.id);
   const owner = snapshot.players.find((player) => player.id === path.playerId);
   if (owner) await unlockReferral(snapshot, owner, now);
@@ -732,6 +733,7 @@ export async function setExcluded(actorId: string, tournamentId: string, pathId:
   await ownPath(tournamentId, pathId);
   const db = createAdminSupabase();
   must(await db.from("survivor_paths").update({ excluded_at: excluded ? iso(Date.now()) : null }).eq("id", pathId));
+  forgetShared(SHARED_TAGS.bonusGame);
   await logEvent(tournamentId, "path.excluded", actorId, pathId, { excluded });
 }
 

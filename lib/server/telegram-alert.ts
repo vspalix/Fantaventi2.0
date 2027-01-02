@@ -150,6 +150,33 @@ export async function alertAppError(input: { where: string; detail: string; repe
   return sendTelegramMessage(lines.join("\n"));
 }
 
+export type SurvivorEntry = {
+  game: string;
+  username: string;
+  /** Nome e cognome, se li ha scritti: sono facoltativi. */
+  fullName: string;
+  /** Quanti giocatori ha il torneo, compreso chi è appena entrato. */
+  total: number;
+  invitedBy: string | null;
+  venue: string | null;
+};
+
+/** Un nuovo iscritto a Survivor o Last Man Standing. Username e, se c'è, nome e cognome: niente email o telefono. */
+export async function alertSurvivorEntry(entry: SurvivorEntry, now = new Date()) {
+  const lines = [
+    `<b>${escapeHtml(entry.game)} — nuovo iscritto</b>`,
+    `Username: ${escapeHtml(entry.username)}`,
+  ];
+  if (entry.fullName) lines.push(`Nome: ${escapeHtml(entry.fullName)}`);
+  if (entry.invitedBy) lines.push(`Invitato da: ${escapeHtml(entry.invitedBy)}`);
+  if (entry.venue) lines.push(`Arriva dal locale: ${escapeHtml(entry.venue)}`);
+  lines.push(
+    `Iscritti finora: ${entry.total}`,
+    `Quando: ${escapeHtml(romeStamp(now))} (ora di Roma)`,
+  );
+  return sendTelegramMessage(lines.join("\n"));
+}
+
 /** La classifica salvata di una lega non coincide con il calcolo delle schermate. */
 export async function alertStandingsMismatch(league: string, differences: string[], now = new Date()) {
   const lines = [

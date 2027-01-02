@@ -118,7 +118,7 @@ export async function runOutboundChecks() {
     add("I giri automatici chiedono tutte e due", !realJobsAllowed(onlyNotices, "win32") && !realJobsAllowed(onlySources, "win32") && realJobsAllowed({ ...onlyNotices, ...onlySources }, "win32"));
 
     // 3. Telegram.
-    const { sendTelegramMessage, sendSyncTestAlert, alertAppError } = await import("../lib/server/telegram-alert");
+    const { sendTelegramMessage, sendSyncTestAlert, alertAppError, alertSurvivorEntry } = await import("../lib/server/telegram-alert");
     reset();
     const fake = await sendTelegramMessage("<b>Prova</b> Rossi &amp; Verdi");
     add("Telegram in locale: nessuna richiesta", sent.length === 0 && directCalls === 0, `${sent.length}`);
@@ -130,6 +130,16 @@ export async function runOutboundChecks() {
     await sendSyncTestAlert();
     await alertAppError({ where: "Prova", detail: "errore", repeats: 0 });
     add("Messaggio di prova e avviso di errore sono finti", sent.length === 0 && log.filter((item) => item.includes("[finto] Telegram")).length === 2, `${sent.length}`);
+
+    reset();
+    await alertSurvivorEntry({ game: "Survivor", username: "rossi<b>", fullName: "Mario Rossi", total: 12, invitedBy: "Bianchi & C", venue: null }, new Date("2027-01-02T11:30:00Z"));
+    const entry = log.join("\n");
+    add("Nuovo iscritto: dal PC non parte", sent.length === 0 && entry.includes("[finto] Telegram"), `${sent.length}`);
+    add("Nuovo iscritto: nome, invito, totale e ora", ["Survivor — nuovo iscritto", "Username: rossi<b>", "Nome: Mario Rossi", "Invitato da: Bianchi & C", "Iscritti finora: 12", "12:30"].every((text) => entry.includes(text)) && !entry.includes("locale"), entry);
+    reset();
+    await alertSurvivorEntry({ game: "Survivor", username: "anna", fullName: "", total: 1, invitedBy: null, venue: null });
+    const plain = log.join("\n");
+    add("Nuovo iscritto senza invito e senza nome: quelle righe non ci sono", plain.includes("Username: anna") && !plain.includes("Invitato da") && !plain.includes("Nome:"), plain);
 
     await asVercel(async () => {
       reset();

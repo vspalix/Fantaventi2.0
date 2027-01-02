@@ -1,11 +1,11 @@
 // Gioco bonus: scrive solo nelle sue due tabelle. Partite e risultati li legge dai calendari che ci sono già.
-import { choicesFor, isMarket, isOpen, outcomeOf, OU_LINES, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem, type PronosticoView } from "@/lib/pronostico";
+import { choicesFor, closingOf, isMarket, isOpen, outcomeOf, OU_LINES, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem, type PronosticoView } from "@/lib/pronostico";
 import { writeAdminAudit } from "@/lib/server/audit";
 import { getCurrentSeason } from "@/lib/server/catalog";
 import { PROVISIONAL_SOURCE, readScores } from "@/lib/server/provisional-votes";
 import { readAllChunks, readAllRows } from "@/lib/server/read-all";
 import { forgetShared, shared, SHARED_TAGS } from "@/lib/server/shared-cache";
-import { heldRow, loadClubs } from "@/lib/server/survivor/store";
+import { heldRow, listTournamentRows, loadClubs } from "@/lib/server/survivor/store";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { COMPETITIONS, competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 
@@ -26,11 +26,11 @@ function must<T>(result: { data: T; error: { message: string } | null }): T {
   throw new Error(result.error.message);
 }
 
-type Row = { id: string; competition: string; edition: number; match_id: string; home: string; away: string; market: string; line: number | string | null };
+type Row = { id: string; competition: string; edition: number; match_id: string; home: string; away: string; market: string; line: number | string | null; created_at: string };
 type AnswerRow = { pronostico_id: string; user_id: string; choice: string };
 type MatchRow = { id: string; kickoff_at: string; status: string; home_goals: number | null; away_goals: number | null; held: boolean };
 
-const COLUMNS = "id, competition, edition, match_id, home, away, market, line";
+const COLUMNS = "id, competition, edition, match_id, home, away, market, line, created_at";
 
 /**
  * Le partite di quei pronostici, con orario e risultato di adesso.
@@ -68,7 +68,16 @@ async function loadSerieA(ids: string[]): Promise<MatchRow[]> {
   });
 }
 
-function itemOf(row: Row, match: MatchRow | undefined): PronosticoItem {
+/** Le chiusure dei turni del torneo aperto di quel gioco, l'ultimo creato. Vuoto se non ce n'è uno. */
+async function turnDeadlines(competition: Competition): Promise<number[]> {
+  const db = createAdminSupabase();
+  const open = (await listTournamentRows(competition)).find((row) => row.status === "open" && !row.is_test);
+  if (!open) return [];
+  const turns = must(await db.from("survivor_turns").select("deadline_at").eq("tournament_id", open.id)) as { deadline_at: string }[];
+  return turns.map((turn) => Date.parse(turn.deadline_at));
+}
+
+function itemOf(row: Row, match: MatchRow | undefined, deadlines: readonly number[]): PronosticoItem {
   const market = isMarket(row.market) ? row.market : "1x2";
   const line = row.line === null ? null : Number(row.line);
   const scored = match?.status === "finished" && match.home_goals !== null && match.away_goals !== null;
@@ -80,7 +89,7 @@ function itemOf(row: Row, match: MatchRow | undefined): PronosticoItem {
     away: row.away,
     market,
     line,
-    closesAt: match ? Date.parse(match.kickoff_at) : 0,
+    closesAt: match ? closingOf(Date.parse(match.kickoff_at), Date.parse(row.created_at), deadlines) : 0,
     outcome: scored ? outcomeOf(market, line, match.home_goals!, match.away_goals!) : null,
     // Una partita sparita dal calendario non elimina nessuno.
     voided: !match || match.held,
@@ -102,12 +111,13 @@ const crowd = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition)
   const db = createAdminSupabase();
   const rows = must(await db.from("pronostici").select(COLUMNS).eq("competition", competition).order("created_at").order("id")) as Row[];
   const current = rows.filter((row) => row.edition === rows.at(-1)?.edition);
-  const [matches, people] = await Promise.all([
+  const [matches, people, deadlines] = await Promise.all([
     loadMatches(current.map((row) => row.match_id)),
     answersByUser(current.map((row) => row.id)),
+    turnDeadlines(competition),
   ]);
   const last = current.at(-1)?.id ?? "";
-  const { alive, players } = standingOf(current.map((row) => itemOf(row, matches.get(row.match_id))), people.values(), Date.now());
+  const { alive, players } = standingOf(current.map((row) => itemOf(row, matches.get(row.match_id), deadlines)), people.values(), Date.now());
   return {
     alive,
     players,
@@ -116,12 +126,14 @@ const crowd = shared(SHARED_TAGS.bonusGame, 60, async (competition: Competition)
   };
 });
 
-/** Quello che va a schermo: il proprio gioco bonus, quanti sono ancora vivi su quanti hanno giocato e, a partita iniziata, chi ha detto cosa. */
+/** Quello che va a schermo: il proprio gioco bonus, quanti sono ancora vivi su quanti hanno giocato e, a risposte chiuse, chi ha detto cosa. */
 export type PronosticoScreen = PronosticoView & { alive: number; players: number; counts: Record<string, number> | null };
 
 /** Il gioco bonus di chi guarda, per Survivor o per Last Man. Null se non c'è niente da mostrare. */
 export async function pronosticoFor(userId: string, competition: Competition, now = Date.now()): Promise<PronosticoScreen | null> {
   const db = createAdminSupabase();
+  const closing = turnDeadlines(competition);
+  closing.catch(() => undefined); // L'errore si legge sotto, dove si aspetta.
   const [listed, answered] = await Promise.all([
     db.from("pronostici").select(COLUMNS).eq("competition", competition).order("created_at").order("id"),
     db.from("pronostico_risposte").select("pronostico_id, user_id, choice").eq("user_id", userId),
@@ -130,9 +142,9 @@ export async function pronosticoFor(userId: string, competition: Competition, no
   const rows = must(listed) as Row[];
   const answers = must(answered) as AnswerRow[];
   if (rows.length === 0) return null;
-  const [matches, others] = await Promise.all([loadMatches(rows.map((row) => row.match_id)), crowd(competition)]);
+  const [matches, others, deadlines] = await Promise.all([loadMatches(rows.map((row) => row.match_id)), crowd(competition), closing]);
   const view = viewFor(
-    rows.map((row) => itemOf(row, matches.get(row.match_id))),
+    rows.map((row) => itemOf(row, matches.get(row.match_id), deadlines)),
     new Map(answers.map((answer) => [answer.pronostico_id, answer.choice])),
     now,
   );
@@ -215,14 +227,17 @@ export async function adminPronostici(now = Date.now()): Promise<AdminPronostici
     return { ready: false, items: [], matches: { "serie-a": [], premier: [] }, status: { "serie-a": null, premier: null } };
   }
   const rows = must(listed);
-  const [answers, matches, nextSerieA, nextPremier] = await Promise.all([
+  const [answers, matches, nextSerieA, nextPremier, serieADeadlines, premierDeadlines] = await Promise.all([
     readAllRows<AnswerRow>((from, to) => db
       .from("pronostico_risposte").select("pronostico_id, user_id, choice").order("pronostico_id").order("user_id").range(from, to)).then(must),
     loadMatches([...new Set(rows.map((row) => row.match_id))]),
     upcomingMatches("serie-a", now),
     upcomingMatches("premier", now),
+    turnDeadlines("serie-a"),
+    turnDeadlines("premier"),
   ]);
-  const items = rows.map((row) => itemOf(row, matches.get(row.match_id)));
+  const deadlines = { "serie-a": serieADeadlines, premier: premierDeadlines };
+  const items = rows.map((row) => itemOf(row, matches.get(row.match_id), deadlines[competitionOf(row.competition)]));
 
   const byUser = new Map<string, Map<string, string>>();
   for (const answer of answers) byUser.set(answer.user_id, (byUser.get(answer.user_id) ?? new Map()).set(answer.pronostico_id, answer.choice));
@@ -261,8 +276,11 @@ export async function runPronosticoAction(adminId: string, body: PronosticoActio
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle()) as Row | null;
     const restart = body.restart === true;
     // Chi non risponde esce: un pronostico ancora aperto non si può coprire con quello dopo.
-    if (last && !restart && isOpen(itemOf(last, (await loadMatches([last.match_id])).get(last.match_id)), now)) {
-      throw fail("La partita precedente non è ancora iniziata: aspetta il calcio d'inizio, oppure annulla quel pronostico.");
+    if (last && !restart) {
+      const [matches, deadlines] = await Promise.all([loadMatches([last.match_id]), turnDeadlines(competition)]);
+      if (isOpen(itemOf(last, matches.get(last.match_id), deadlines), now)) {
+        throw fail("Al pronostico precedente si può ancora rispondere: aspetta la chiusura, oppure annullalo.");
+      }
     }
     const edition = last ? last.edition + (restart ? 1 : 0) : 1;
     const created = must(await db.from("pronostici")

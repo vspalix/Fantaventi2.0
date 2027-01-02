@@ -146,7 +146,7 @@ export function pronosticoTodo(
     id: `${game}-pronostico`,
     tone: "warn",
     title: "Gioco bonus da scegliere",
-    detail: "Quello di prima è già iniziato.",
+    detail: "Quello di prima è già chiuso.",
     href: `${ADMIN_LINKS.pronostico.href}?gioco=${game}`,
   };
 }

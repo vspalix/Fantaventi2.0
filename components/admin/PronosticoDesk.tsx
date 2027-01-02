@@ -91,7 +91,7 @@ export function PronosticoDesk({ initial, only }: { initial: AdminPronostici; on
           </label>
         ) : null}
         <button className="sa-btn sa-btn-gold" type="button" disabled={pending || !match} onClick={() => void publish()}>Pubblica</button>
-        <small className="muted">Si risponde fino al calcio d&apos;inizio; chi non risponde esce, e chi non c&apos;era alla prima partita aspetta il gioco bonus successivo. Il successivo si pubblica quando la partita precedente è iniziata.</small>
+        <small className="muted">Si risponde entro la stessa scadenza della scelta della squadra (o fino al calcio d&apos;inizio, se viene prima); chi non risponde esce, e chi non c&apos;era alla prima partita aspetta il gioco bonus successivo. Il successivo si pubblica quando quello di prima è chiuso.</small>
       </section>
 
       {state.items.filter((item) => !only || item.competition === only).map((item) => {
@@ -100,7 +100,7 @@ export function PronosticoDesk({ initial, only }: { initial: AdminPronostici; on
           <section className="sa-card db-panel" key={item.id} aria-label={`${item.home} - ${item.away}`}>
             <h2>{item.home} - {item.away}</h2>
             <small className="muted">
-              {COMPETITIONS[item.competition].name} · bonus n. {item.edition} · {MARKETS[item.market]} · {WHEN.format(item.closesAt)}
+              {COMPETITIONS[item.competition].name} · bonus n. {item.edition} · {MARKETS[item.market]} · risposte fino a {WHEN.format(item.closesAt)}
               {item.current ? " · è quella a schermo" : ""}
             </small>
             <p>

@@ -48,13 +48,23 @@ export type PronosticoItem = {
   away: string;
   market: Market;
   line: number | null;
-  /** Il calcio d'inizio di adesso. */
+  /** Fino a quando si risponde: vedi `closingOf`. */
   closesAt: number;
   /** L'esito; null finché la partita non ha un risultato. */
   outcome: string | null;
   /** Partita rinviata o sospesa: non conta per nessuno. */
   voided: boolean;
 };
+
+/**
+ * Si chiude insieme alla scelta della squadra del torneo: la prima chiusura dopo la pubblicazione.
+ * Non dipende dall'orario della partita, che può cambiare; però a partita iniziata non si risponde mai.
+ * Senza un torneo aperto vale il calcio d'inizio.
+ */
+export function closingOf(kickoffAt: number, publishedAt: number, turnDeadlines: readonly number[]) {
+  const next = turnDeadlines.filter((deadline) => deadline > publishedAt);
+  return Math.min(kickoffAt, ...next);
+}
 
 export function isOpen(item: Pick<PronosticoItem, "closesAt" | "outcome" | "voided">, now: number) {
   return item.outcome === null && !item.voided && now < item.closesAt;
@@ -73,6 +83,11 @@ export type PronosticoView = PronosticoItem & {
   /** Ha risposto almeno una volta in questo gioco bonus e non è stato eliminato. */
   playing: boolean;
 };
+
+/** Dopo aver salvato la squadra si propone il bonus: solo a chi può ancora rispondere e non l'ha fatto. */
+export function shouldOffer(view: Pick<PronosticoView, "open" | "mine" | "closesAt"> | null, now: number) {
+  return view !== null && view.open && view.mine === null && now < view.closesAt;
+}
 
 /** Quanti hanno giocato l'ultimo gioco bonus e quanti sono ancora vivi. Una mappa di risposte a persona. */
 export function standingOf(items: readonly PronosticoItem[], people: Iterable<ReadonlyMap<string, string>>, now: number) {
@@ -98,7 +113,7 @@ export function tallyOf(id: string, people: Iterable<ReadonlyMap<string, string>
   return counts;
 }
 
-/** Le risposte degli altri restano segrete fino al calcio d'inizio; di una partita rinviata non si mostrano. */
+/** Le risposte degli altri restano segrete fino alla chiusura; di una partita rinviata non si mostrano. */
 export function tallyVisible(item: Pick<PronosticoItem, "closesAt" | "outcome" | "voided">, now: number) {
   return !item.voided && !isOpen(item, now);
 }

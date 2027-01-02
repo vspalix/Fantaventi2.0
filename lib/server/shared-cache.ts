@@ -6,11 +6,12 @@ import { reportError } from "@/lib/server/error-report";
 // Va usata SOLO per dati uguali per tutti: niente utente, cookie o permessi dentro le letture.
 
 export const SHARED_TAGS = {
-  announcements: "shared:announcements",
+  announcements: "shared:announcements-2",
   // Il numero cambia quando cambia la forma del dato: così non si rilegge una copia vecchia dopo la pubblicazione.
+  // Vercel conta una lettura ogni 8 KB: qui niente immagini, solo i loro indirizzi.
   bonusGame: "shared:bonus-game-2",
   brand: "shared:brand",
-  clubBadges: "shared:club-badges",
+  clubBadges: "shared:club-badges-2",
   listone: "shared:listone",
   maintenance: "shared:maintenance",
   playerForm: "shared:player-form",

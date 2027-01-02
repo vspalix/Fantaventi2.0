@@ -20,7 +20,6 @@ import { SITE_PITCH, SITE_URL, socialPreview } from "@/lib/social";
 import { readBrand } from "@/lib/server/brand";
 import { loadActiveAnnouncements } from "@/lib/server/announcements";
 import { loadClubBadgeOverrides } from "@/lib/server/club-badges";
-import { lightBadges } from "@/lib/server/club-logo";
 import { INVITE_COOKIE, joinHref, normalizeInviteCode } from "@/lib/invite";
 import { LEAGUE_FOCUS_COOKIE } from "@/lib/league-focus";
 import { listLeaguesForUser } from "@/lib/server/leagues";
@@ -178,7 +177,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="it">
       <body className={sans.variable} style={{ ["--accent" as string]: accent, ["--accent-ink" as string]: accentInk(accent), ["--glow" as string]: `0 0 28px rgba(${red}, ${green}, ${blue}, 0.16)` }}>
-        <ClubBadgeProvider badges={lightBadges(badges)}>
+        <ClubBadgeProvider badges={badges}>
         <MyLeaguesProvider leagues={myLeagues}>
         <HomeCacheProvider owner={user?.id ?? null}>
         <Suspense fallback={<header className="site-header" />}>

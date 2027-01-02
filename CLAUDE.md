@@ -76,7 +76,7 @@ Le regole tecniche dettagliate (voti, sveglie, notifiche, leghe, coppa, admin) s
 - **Errori:** mai ignorarli in silenzio. Nelle API `apiError(...)`, nelle schermate `publicError(...)` (`lib/server/api-error.ts`). Niente dati personali o chiavi negli avvisi.
 - **Accessi:** ogni pagina e API con dati riservati controlla da sola l'utente. `proxy.ts` (il vecchio `middleware`) non autorizza niente. Sotto `/admin` sempre `requireSuperAdmin()`.
 - **Velocità** (requisito forte): letture indipendenti insieme (`Promise.all`), non in fila.
-- **Memoria condivisa** (`lib/server/shared-cache.ts`): solo dati uguali per tutti. Chi scrive calciatori, club o annunci la svuota con `forgetShared`.
+- **Memoria condivisa** (`lib/server/shared-cache.ts`): solo dati uguali per tutti e leggeri, mai immagini (Vercel conta una lettura ogni 8 KB). Chi scrive calciatori, club o annunci la svuota con `forgetShared`.
 - **Supabase taglia a 1000 righe** senza errore: usare `readAllRows` (`lib/server/read-all.ts`).
 - **Invii e fonti esterne** passano sempre da `lib/outbound.ts`: partono solo sul sito vero, mai da PC, prove o anteprime.
 - **Numeri:** punti e voti con `formatNumber` (`lib/format-points.ts`): «931» e «931,5».

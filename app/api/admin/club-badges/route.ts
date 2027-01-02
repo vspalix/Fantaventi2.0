@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/server/api-error";
-import { defaultClubBadges, loadClubBadgeOverrides, parseClubBadge } from "@/lib/server/club-badges";
+import { defaultClubBadges, parseClubBadge, readFullClubBadges } from "@/lib/server/club-badges";
 import { requireSuperAdmin } from "@/lib/server/platform-role";
 import { forgetShared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { assertServiceEnv } from "@/lib/server/catalog";
@@ -10,7 +10,8 @@ export async function GET() {
   try {
     assertServiceEnv();
     await requireSuperAdmin();
-    const saved = await loadClubBadgeOverrides();
+    // Un errore si deve vedere: con un elenco vuoto, salvare un colore cancellerebbe lo stemma.
+    const saved = await readFullClubBadges();
     const overrides = new Map(saved.map((badge) => [badge.code, badge]));
     return NextResponse.json({
       clubs: defaultClubBadges().map((badge) => overrides.get(badge.code) ?? badge),

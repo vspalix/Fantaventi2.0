@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { ADMIN_BADGES, type ClubBadgeOverride } from "@/lib/club-colors";
+import { lightBadges } from "@/lib/server/club-logo";
 import { reportUnlessMissing } from "@/lib/server/error-report";
 import { shared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { createAdminSupabase, hasServiceSupabaseEnv } from "@/lib/supabase/admin";
@@ -15,7 +16,8 @@ export function defaultClubBadges(): ClubBadgeOverride[] {
   }));
 }
 
-async function queryClubBadges(): Promise<ClubBadgeOverride[]> {
+/** Con le immagini intere, sempre dal database: serve solo all'admin, che le rimanda indietro quando salva. */
+export async function readFullClubBadges(): Promise<ClubBadgeOverride[]> {
   const admin = createAdminSupabase();
   const { data, error } = await admin
     .from("club_badges")
@@ -31,7 +33,16 @@ async function queryClubBadges(): Promise<ClubBadgeOverride[]> {
   });
 }
 
-const sharedClubBadges = shared(SHARED_TAGS.clubBadges, 300, queryClubBadges);
+// In memoria solo colori e indirizzi: la si legge a ogni pagina.
+const sharedClubBadges = shared(SHARED_TAGS.clubBadges, 300, async () => lightBadges(await readFullClubBadges()));
+
+/** Lo stemma di un solo club, come sta nel database. */
+export async function readClubLogo(code: string): Promise<string | null> {
+  if (!ADMIN_BADGES.some((club) => club.code === code)) return null;
+  const { data, error } = await createAdminSupabase().from("club_badges").select("logo_url").eq("club_code", code).maybeSingle();
+  if (error) throw new Error(error.message);
+  return typeof data?.logo_url === "string" ? data.logo_url : null;
+}
 
 export const loadClubBadgeOverrides = cache(async (): Promise<ClubBadgeOverride[]> => {
   if (!hasServiceSupabaseEnv()) return [];

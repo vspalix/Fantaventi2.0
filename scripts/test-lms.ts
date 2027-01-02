@@ -204,6 +204,15 @@ async function main() {
   check("Il risultato arriva: chi ha indovinato resta, gli altri escono", [Boolean((await bonus.pronosticoFor("carlo", "serie-a", after))?.eliminated), Boolean((await bonus.pronosticoFor("anna", "serie-a", after))?.eliminated)], [false, true]);
   check("A risultato arrivato non aspetta più", await bonus.bonusWaitsForPremier(), false);
 
+  // Con un torneo aperto il bonus chiude insieme alla scelta della squadra, anche se la partita è dopo.
+  const closing = (await loadSnapshot(real)).turns[1].deadlineAt;
+  const later = (await bonus.adminPronostici(LATER)).matches.premier.find((item) => item.kickoffAt > closing)!;
+  await bonus.runPronosticoAction("admin", { action: "create", competition: "premier", matchId: later.id, market: "1x2" }, LATER);
+  for (const row of fake.tables.pronostici) if (row.competition === "premier") row.created_at = new Date(LATER).toISOString();
+  const tied = await bonus.pronosticoFor("carlo", "premier", closing - 1);
+  check("Il bonus chiude con la scelta della squadra", [tied?.closesAt, tied?.open], [closing, true]);
+  check("Dopo la scadenza non si risponde", await bonus.saveAnswer("carlo", tied!.id, "1", closing).then(() => "salvato", (error: Error) => error.message), "Il gioco bonus è già iniziato: entri dal prossimo.");
+
   // ---------- Archivio ----------
   await service.archiveTournament("admin", real, true);
   check("Archiviare chiude il torneo, senza vincitori", [(await loadSnapshot(real)).tournament.status, (await loadSnapshot(real)).tournament.result], ["finished", null]);

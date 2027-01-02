@@ -134,7 +134,7 @@ Poi torna nell'app e premi «Ho pagato». Quota e montepremi li decide l'organiz
 
 ## Cos'è il «Gioco bonus»?
 
-Un gioco bonus nella Home: l'organizzatore sceglie una partita, di Serie A o di Premier League, e cosa indovinare (1 X 2, Gol/No Gol oppure Over/Under). È gratis, lo può giocare anche chi è stato eliminato e non cambia niente nel torneo. Puoi cambiare risposta fino al calcio d'inizio.
+Un gioco bonus nella Home: l'organizzatore sceglie una partita, di Serie A o di Premier League, e cosa indovinare (1 X 2, Gol/No Gol oppure Over/Under). È gratis, lo può giocare anche chi è stato eliminato e non cambia niente nel torneo. Si risponde, e si può cambiare risposta, **entro la stessa scadenza della scelta della squadra**, anche se la partita si gioca dopo. Se la partita comincia prima della scadenza, vale il suo calcio d'inizio. Se salvi la squadra e non hai ancora risposto, te lo ricordiamo noi.
 
 Si entra rispondendo alla prima partita: chi arriva a gioco iniziato aspetta il successivo. Se indovini passi alla partita successiva; **se sbagli o non rispondi in tempo sei eliminato dal gioco bonus**. Se la partita viene rinviata non conta. Il gioco bonus è separato dal torneo: puoi essere fuori da uno e ancora in gioco nell'altro. Quando l'organizzatore fa partire un nuovo gioco bonus tornano tutti in gioco.
 

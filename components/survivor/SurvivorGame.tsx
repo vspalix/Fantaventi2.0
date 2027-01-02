@@ -19,6 +19,7 @@ import { pushToast } from "@/lib/toast";
 import type { PayInfo } from "@/lib/games";
 import type { PronosticoScreen } from "@/lib/server/pronostico";
 import type { Board } from "@/lib/survivor/board";
+import { shouldOffer } from "@/lib/pronostico";
 import { COMPETITIONS, type Competition } from "@/lib/survivor/competition";
 import { friendHref } from "@/lib/survivor/invite";
 import { LAST_REBUY_TURN } from "@/lib/survivor/rules";
@@ -72,6 +73,8 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
   const turnOfRequest = useRef(0);
   /** La squadra toccata, in attesa di conferma. */
   const [asking, setAsking] = useState<{ pathId: string; clubId: string; name: string; previous: string | null } | null>(null);
+  /** Squadra salvata ma gioco bonus senza risposta: glielo si propone. */
+  const [offering, setOffering] = useState(false);
   /** L'ultimo tabellone riletto in diretta, se più nuovo della schermata. */
   const [fresh, setFresh] = useState<{ id: string; board: Board } | null>(null);
   const view = screen.view;
@@ -141,7 +144,9 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
   async function choose(pathId: string, clubId: string, name: string) {
     setAsking(null);
     setPending((current) => ({ ...current, [pathId]: clubId }));
-    if (await send({ action: "pick", pathId, clubId }, "pick")) pushToast("ok", `Scelta salvata: ${name}`);
+    if (!await send({ action: "pick", pathId, clubId }, "pick")) return;
+    pushToast("ok", `Scelta salvata: ${name}`);
+    if (shouldOffer(guess, Date.now())) setOffering(true);
   }
 
   /** Il percorso nuovo si apre subito, accanto agli altri. */
@@ -477,6 +482,17 @@ export function SurvivorGame({ initial, pronostico, venue = null, invited = null
             </p>
             <button type="button" className="primary sv-big" onClick={() => void choose(asking.pathId, asking.clubId, asking.name)}>Sì, confermo</button>
             <button type="button" className="ghost sv-big" onClick={() => setAsking(null)}>Annulla</button>
+          </div>
+        </div>
+      ) : null}
+
+      {offering && guess ? (
+        <div className="modal-backdrop" role="presentation" onClick={() => setOffering(false)}>
+          <div className="modal stack" role="dialog" aria-modal="true" aria-labelledby="sv-offer-title" onClick={(event) => event.stopPropagation()}>
+            <h2 id="sv-offer-title">Non hai ancora scelto il gioco bonus</h2>
+            <p>Vuoi fare il tuo pronostico?</p>
+            <PronosticoCard item={guess} onChange={(next) => { setGuess(next); setOffering(false); }} />
+            <button type="button" className="ghost sv-big" onClick={() => setOffering(false)}>Non ora</button>
           </div>
         </div>
       ) : null}

@@ -1,6 +1,6 @@
-// Gioco bonus: esito dal risultato, chiusura al calcio d'inizio ed eliminazione di chi sbaglia o salta.
+// Gioco bonus: esito dal risultato, chiusura con la scelta della squadra ed eliminazione di chi sbaglia o salta.
 import { pathToFileURL } from "node:url";
-import { choiceLabel, isOpen, outcomeOf, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem } from "../lib/pronostico";
+import { choiceLabel, closingOf, isOpen, outcomeOf, shouldOffer, standingOf, tallyOf, tallyVisible, viewFor, type PronosticoItem } from "../lib/pronostico";
 
 export function runPronosticoChecks() {
   const cases: { name: string; pass: boolean }[] = [];
@@ -10,9 +10,15 @@ export function runPronosticoChecks() {
   add("Gol solo se segnano tutte e due", outcomeOf("gol", null, 1, 1) === "gol" && outcomeOf("gol", null, 3, 0) === "nogol" && outcomeOf("gol", null, 0, 0) === "nogol");
   add("Over e Under 2,5", outcomeOf("ou", 2.5, 2, 1) === "over" && outcomeOf("ou", 2.5, 1, 1) === "under");
   add("Over / Under dice la soglia", choiceLabel("ou", 3.5, "over") === "Over 3,5");
-  add("Si risponde prima del calcio d'inizio", isOpen({ closesAt: 100, outcome: null, voided: false }, 99));
-  add("Al calcio d'inizio è chiuso", !isOpen({ closesAt: 100, outcome: null, voided: false }, 100));
+  add("Si risponde prima della chiusura", isOpen({ closesAt: 100, outcome: null, voided: false }, 99));
+  add("Alla chiusura non si risponde più", !isOpen({ closesAt: 100, outcome: null, voided: false }, 100));
   add("Una partita rinviata è chiusa", !isOpen({ closesAt: 100, outcome: null, voided: true }, 1));
+
+  add("Si chiude con la scelta della squadra", closingOf(150, 10, [100, 200]) === 100);
+  add("La partita spostata più avanti non riapre il bonus", closingOf(250, 10, [100, 200]) === 100);
+  add("A partita iniziata non si risponde", closingOf(90, 10, [100, 200]) === 90);
+  add("Pubblicato dopo una chiusura, vale la successiva", closingOf(250, 110, [100, 200]) === 200);
+  add("Senza torneo aperto vale il calcio d'inizio", closingOf(150, 10, []) === 150);
 
   const item = (id: string, outcome: string | null, voided = false, edition = 1): PronosticoItem =>
     ({ id, competition: "serie-a", edition, home: "A", away: "B", market: "1x2", line: null, closesAt: 100, outcome, voided });
@@ -31,7 +37,7 @@ export function runPronosticoChecks() {
   const table = standingOf([item("a", "1"), item("b", null)], [answers(["a", "1"]), answers(["a", "2"]), answers()], 99);
   add("Si contano solo i vivi", table.players === 2 && table.alive === 1);
   add("Si conta chi ha detto cosa", JSON.stringify(tallyOf("a", [answers(["a", "1"]), answers(["a", "1"]), answers(["a", "X"]), answers()])) === JSON.stringify({ "1": 2, X: 1 }));
-  add("Le risposte degli altri si vedono solo dal calcio d'inizio", !tallyVisible({ closesAt: 100, outcome: null, voided: false }, 99) && tallyVisible({ closesAt: 100, outcome: null, voided: false }, 100));
+  add("Le risposte degli altri si vedono solo dalla chiusura", !tallyVisible({ closesAt: 100, outcome: null, voided: false }, 99) && tallyVisible({ closesAt: 100, outcome: null, voided: false }, 100));
   const again = viewFor([item("a", "1"), item("b", null, false, 2)], answers(["a", "2"]), 1);
   add("Con un nuovo gioco bonus tornano tutti", again?.open === true && !again.eliminated && again.right === 0);
   add("La partita rinviata non elimina", !viewFor([item("a", "1", true)], answers(["a", "2"]), 1)?.eliminated);
@@ -42,6 +48,12 @@ export function runPronosticoChecks() {
   add("«Sei in gioco» resta alla partita dopo", badge([item("a", "1"), item("b", null)], answers(["a", "1"]), 1) === true);
   add("Chi è eliminato o arriva tardi non è in gioco", badge([item("a", "1"), item("b", null)], answers(["a", "2"]), 1) === false && badge([item("a", "1"), item("b", null)], answers(), 1) === false);
   add("Con un nuovo gioco bonus si rientra rispondendo", badge([item("a", "1"), item("b", null, false, 2)], answers(["a", "1"]), 1) === false);
+
+  const offer = (items: PronosticoItem[], mine: Map<string, string>, now: number) => shouldOffer(viewFor(items, mine, now), now);
+  add("Il bonus si propone a chi può rispondere e non l'ha fatto", offer([item("a", null)], answers(), 1) && offer([item("a", "1"), item("b", null)], answers(["a", "1"]), 1));
+  add("Non si propone a chi ha già risposto", !offer([item("a", null)], answers(["a", "1"]), 1));
+  add("Non si propone a chi è eliminato o è arrivato tardi", !offer([item("a", "1"), item("b", null)], answers(["a", "2"]), 1) && !offer([item("a", "1"), item("b", null)], answers(), 1));
+  add("Non si propone a bonus chiuso o assente", !offer([item("a", null)], answers(), 100) && !shouldOffer(null, 1));
 
   const failures = cases.filter((one) => !one.pass).map((one) => one.name);
   return { passed: cases.length - failures.length, total: cases.length, failures };

@@ -53,7 +53,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
     ? <p className="sv-guess-state" data-state="out"><span aria-hidden="true">✕</span>Sei stato eliminato</p>
     : item.playing || pending ? <p className="sv-guess-state" data-state="in"><span aria-hidden="true">✓</span>Sei in gioco</p> : null;
 
-  /** A partita iniziata: quanti hanno scelto ogni risposta. */
+  /** A risposte chiuse: quanti hanno scelto ogni risposta. */
   const counts = item.counts;
   const tally = counts ? (
     <ul className="sv-guess-tally" aria-label={`Come hanno risposto su ${item.home} - ${item.away}`}>

@@ -450,6 +450,24 @@ async function main() {
   check("Senza la tabella Ambassador si gioca lo stesso", [Boolean(without.view), without.ambassador, await ambassadors.ambassadorCounts()], [true, null, null]);
   fake.tables.survivor_ambassadors = kept;
 
+  // ---------- Avviso di nuovo iscritto: gli account vecchi hanno l'email solo nei dati di accesso ----------
+  const entryNotice = async (id: string, username: string, login: string | null) => {
+    fake.tables.profiles.push({ id, display_name: username, email: null, platform_role: "member" });
+    if (login) (fake.tables.auth_users ??= []).push({ id, email: login });
+    const info = console.info;
+    let text = "";
+    console.info = (line: unknown) => { text += `${String(line)}\n`; };
+    try {
+      await service.enterTournament(id, amb, NOW);
+      for (let tries = 0; tries < 100 && !text.includes(username); tries += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      console.info = info;
+    }
+    return [text.includes(`Username: ${username}`), text.includes("Email: "), login !== null && text.includes(`Email: ${login}`)];
+  };
+  check("Avviso: email presa dai dati di accesso", await entryNotice("11111111-1111-4111-8111-111111111111", "vecchio1", "vecchio@example.com"), [true, true, true]);
+  check("Avviso: se l'email non si legge parte lo stesso", await entryNotice("22222222-2222-4222-8222-222222222222", "vecchio2", null), [true, false, false]);
+
   // ---------- Locali col QR ----------
   await runVenueChecks(check, SEASON, NOW);
 

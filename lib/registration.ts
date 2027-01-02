@@ -1,5 +1,5 @@
 // I controlli del modulo di registrazione. Senza database: li usano il server e le verifiche.
-// Servono username, email (scritta due volte) e password; nome, cognome e telefono sono facoltativi.
+// Servono username, nome, cognome, email (scritta due volte) e password; il telefono è facoltativo.
 import { moderateText } from "@/lib/moderation";
 import { isPublicHandle } from "@/lib/public-name";
 
@@ -18,8 +18,8 @@ export type RegistrationInput = {
 };
 
 export type CleanRegistration = {
-  firstName: string | null;
-  lastName: string | null;
+  firstName: string;
+  lastName: string;
   phone: string | null;
   email: string;
   password: string;
@@ -76,6 +76,7 @@ export function cleanRegistration(input: RegistrationInput): CleanRegistration {
   if (input.passwordConfirm !== undefined && input.passwordConfirm !== password) throw fail("Le due password non coincidono.");
   const firstName = cleanName(input.firstName, "Il nome");
   const lastName = cleanName(input.lastName, "Il cognome");
+  if (!firstName || !lastName) throw fail("Scrivi nome e cognome.");
   const phone = cleanPhone(input.phone);
   if (input.acceptRules !== true) throw fail("Per registrarti accetta la privacy e il regolamento.");
   return { firstName, lastName, phone, email, password, username };

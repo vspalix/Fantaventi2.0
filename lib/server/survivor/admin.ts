@@ -6,6 +6,7 @@ import { readArchivedTournaments } from "@/lib/server/platform-settings";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
 import { adminView } from "@/lib/survivor/views";
+import { sendEntryList } from "./entry-list";
 import { noteHeldMatchesSafely } from "./jobs";
 import * as service from "./service";
 import { fail, listTournamentRows, loadSnapshot, must } from "./store";
@@ -121,6 +122,7 @@ export async function runAdminAction(actorId: string, input: AdminAction) {
     await editPremierMatch(matchId, { held: input.held, goals: input.goals, auto: input.auto });
     await noteHeldMatchesSafely();
   }
+  else if (input.action === "telegramList") await sendEntryList(id);
   else if (input.action === "reopen") await service.reopenLastTurn(actorId, id);
   else if (input.action === "declare") await service.declareAliveWinners(actorId, id);
   else if (input.action === "fakePlayers") await service.addFakePlayers(id, Math.min(Math.max(input.count ?? 1, 1), 50));

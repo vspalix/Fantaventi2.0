@@ -132,14 +132,31 @@ export async function runOutboundChecks() {
     add("Messaggio di prova e avviso di errore sono finti", sent.length === 0 && log.filter((item) => item.includes("[finto] Telegram")).length === 2, `${sent.length}`);
 
     reset();
-    await alertSurvivorEntry({ game: "Survivor", username: "rossi<b>", fullName: "Mario Rossi", email: "mario@example.com", phone: "3330000000", total: 12, invitedBy: "Bianchi & C", venue: null }, new Date("2027-01-02T11:30:00Z"));
+    await alertSurvivorEntry({ game: "Survivor", username: "rossi<b>", fullName: "Mario Rossi", email: "mario@example.com", phone: "3330000000", accountAt: new Date("2027-01-02T10:00:00Z"), total: 12, invitedBy: "Bianchi & C", venue: null }, new Date("2027-01-02T11:30:00Z"));
     const entry = log.join("\n");
     add("Nuovo iscritto: dal PC non parte", sent.length === 0 && entry.includes("[finto] Telegram"), `${sent.length}`);
-    add("Nuovo iscritto: nome, contatti, invito, totale e ora", ["Survivor — nuovo iscritto", "Username: rossi<b>", "Nome: Mario Rossi", "Email: mario@example.com", "Telefono: 3330000000", "Invitato da: Bianchi & C", "Iscritti finora: 12", "12:30"].every((text) => entry.includes(text)) && !entry.includes("locale"), entry);
+    add("Nuovo iscritto: nome, contatti, invito, totale e ora", ["Survivor — nuovo iscritto", "Username: rossi<b>", "Nome: Mario Rossi", "Email: mario@example.com", "Telefono: 3330000000", "Account creato: 02/01/27, 11:00", "Invitato da: Bianchi & C", "Iscritti finora: 12", "12:30"].every((text) => entry.includes(text)) && !entry.includes("locale"), entry);
     reset();
-    await alertSurvivorEntry({ game: "Survivor", username: "anna", fullName: "", email: null, phone: null, total: 1, invitedBy: null, venue: null });
+    await alertSurvivorEntry({ game: "Survivor", username: "anna", fullName: "", email: null, phone: null, accountAt: null, total: 1, invitedBy: null, venue: null });
     const plain = log.join("\n");
-    add("Nuovo iscritto senza invito e senza nome: quelle righe non ci sono", plain.includes("Username: anna") && !plain.includes("Invitato da") && !plain.includes("Nome:") && !plain.includes("Email") && !plain.includes("Telefono"), plain);
+    add("Nuovo iscritto senza invito e senza nome: quelle righe non ci sono", plain.includes("Username: anna") && !plain.includes("Invitato da") && !plain.includes("Nome:") && !plain.includes("Email") && !plain.includes("Telefono") && !plain.includes("Account creato"), plain);
+
+    const { survivorListMessages } = await import("../lib/server/telegram-alert");
+    const { entryList } = await import("../lib/server/survivor/entry-list");
+    const user = (id: string, createdAt: string) => ({ id, displayName: id, email: `${id}@example.com`, firstName: "", lastName: "", phone: "", createdAt });
+    const path = (playerId: string, unclaimed: boolean, paid = false, slot = 1) => ({ id: `${playerId}-${slot}`, playerId, slot, status: "alive" as const, eliminatedTurn: null, paid, excluded: unclaimed, removed: false, unclaimed, createdAt: 0 });
+    const player = (id: string, enteredAt: number) => ({ id, userId: id, name: id, email: null, inviteCode: id, enteredAt });
+    const list = entryList(
+      { players: [player("due", 2), player("uno", 1), player("tre", 3)], paths: [path("uno", false), path("due", true), path("tre", false, true)] },
+      [user("uno", "2026-11-01T00:00:00Z"), user("due", "2026-11-01T00:00:00Z"), user("tre", "2026-11-01T00:00:00Z"), user("nuovo", "2027-01-02T00:00:00Z"), user("vecchio", "2026-11-01T00:00:00Z")],
+      Date.parse("2026-12-30T00:00:00Z"),
+    );
+    add("Elenco iscritti: ordine e pagamenti", JSON.stringify(list.entered.map((item) => [item.username, item.payment])) === JSON.stringify([["uno", "claimed"], ["due", "no"], ["tre", "confirmed"]]), JSON.stringify(list.entered));
+    add("Elenco iscritti: fuori solo i nuovi account", list.outside.map((item) => item.username).join() === "nuovo", JSON.stringify(list.outside));
+    const short = survivorListMessages("Survivor", list.entered, list.outside).join("\n");
+    add("Elenco iscritti: conti ed email", ["Iscritti: 3", "Dicono di aver pagato: 2", "Pagamenti confermati: 1", "Email: uno@example.com", "Nome: non scritto", "non ancora entrati: 1"].every((text) => short.includes(text)), short);
+    const many = survivorListMessages("Survivor", Array.from({ length: 200 }, (_, index) => ({ ...list.entered[0], username: `g${index}` })), []);
+    add("Elenco lungo: diviso sotto il limite di Telegram, nessuno perso", many.length > 1 && many.every((text) => text.length <= 4096) && Array.from({ length: 200 }, (_, index) => `. g${index}</b>`).every((name) => many.join().includes(name)), `${many.length}`);
 
     await asVercel(async () => {
       reset();

@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         <p>L&apos;app registra anche in quali giorni la apri, per capire chi la sta usando.</p>
         <p>Il titolare del trattamento è chi gestisce Kickoff Community. I diritti si esercitano dall&apos;account, con la cancellazione, oppure scrivendo dall&apos;email usata per la registrazione.</p>
         <h2>Dati trattati</h2>
-        <p>Alla registrazione chiediamo username, email e password; nome, cognome e telefono sono facoltativi. Poi salviamo la squadra, la rosa, le formazioni, le iscrizioni alle leghe e, se le attivi, le notifiche sul dispositivo.</p>
+        <p>Alla registrazione chiediamo username, nome, cognome, email e password; il telefono è facoltativo. Poi salviamo la squadra, la rosa, le formazioni, le iscrizioni alle leghe e, se le attivi, le notifiche sul dispositivo.</p>
         <h2>Perché li usiamo</h2>
         <p>I dati servono a creare l&apos;account, farti giocare e mostrare classifica e punteggi. La base è l&apos;esecuzione del servizio che hai chiesto registrandoti. Usiamo email e telefono anche per proporti nuovi giochi di Kickoff Community: se non vuoi, basta dirlo all&apos;organizzatore e continui a giocare lo stesso. Non usiamo i dati per pubblicità di terzi, per scommesse o per decisioni automatizzate che producano effetti giuridici.</p>
         <h2>Chi li riceve</h2>

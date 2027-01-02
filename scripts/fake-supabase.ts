@@ -253,6 +253,11 @@ export class FakeSupabase {
 
   private async handle(request: IncomingMessage): Promise<{ status: number; body?: unknown; count?: number }> {
     const url = new URL(request.url ?? "/", "http://fake");
+    // Gli account di accesso stanno nella tabella finta «auth_users»: serve solo la lettura di uno.
+    if (url.pathname.startsWith("/auth/v1/admin/users/")) {
+      const account = this.tables.auth_users?.find((row) => row.id === url.pathname.split("/").pop());
+      return account ? { status: 200, body: account } : { status: 404, body: { message: "User not found" } };
+    }
     const [, rest, , table, name] = url.pathname.split("/");
     const method = request.method ?? "GET";
     this.calls.push({ method, table: (table === "rpc" ? `rpc/${name}` : table) ?? "", query: url.search });

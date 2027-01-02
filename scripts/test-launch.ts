@@ -26,11 +26,13 @@ export function runLaunchChecks() {
     }
   };
 
-  const basic = { username: "Mister_7", email: " Nuovo@Prova.test ", emailConfirm: "nuovo@prova.test", password: "password-lunga", acceptRules: true };
+  const basic = { username: "Mister_7", firstName: "Anna", lastName: "Rossi", email: " Nuovo@Prova.test ", emailConfirm: "nuovo@prova.test", password: "password-lunga", acceptRules: true };
   const clean = cleanRegistration(basic);
-  check("Bastano username, email e password", clean.email === "nuovo@prova.test" && clean.firstName === null && clean.lastName === null && clean.phone === null, JSON.stringify(clean));
+  check("Il telefono resta facoltativo", clean.email === "nuovo@prova.test" && clean.firstName === "Anna" && clean.lastName === "Rossi" && clean.phone === null, JSON.stringify(clean));
+  check("Senza nome non ci si iscrive", refused({ ...basic, firstName: " " }, /nome e cognome/));
+  check("Senza cognome non ci si iscrive", refused({ ...basic, lastName: undefined }, /nome e cognome/));
   const full = cleanRegistration({ ...basic, firstName: " Anna  Maria ", lastName: "D'Amico", phone: "+39 333 123 4567" });
-  check("Nome e telefono, se scritti, si salvano puliti", full.firstName === "Anna Maria" && full.lastName === "D'Amico" && full.phone === "+393331234567", JSON.stringify(full));
+  check("Nome, cognome e telefono si salvano puliti", full.firstName === "Anna Maria" && full.lastName === "D'Amico" && full.phone === "+393331234567", JSON.stringify(full));
   check("Un telefono scritto male si rifiuta", refused({ ...basic, phone: "12" }, /telefono/));
   check("Password corta rifiutata", refused({ ...basic, password: "corta" }, /8 caratteri/));
   check("Senza accettare le regole non ci si iscrive", refused({ ...basic, acceptRules: false }, /accetta/));

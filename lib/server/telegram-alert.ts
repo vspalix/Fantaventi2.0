@@ -153,11 +153,13 @@ export async function alertAppError(input: { where: string; detail: string; repe
 export type SurvivorEntry = {
   game: string;
   username: string;
-  /** Nome e cognome, se li ha scritti: sono facoltativi. */
+  /** Nome e cognome: vuoti in molti account creati prima che fossero obbligatori. */
   fullName: string;
   email: string | null;
-  /** Facoltativo anche lui. */
+  /** Facoltativo. */
   phone: string | null;
+  /** Quando ha creato l'account: dice se è una persona nuova. */
+  accountAt: Date | null;
   /** Quanti giocatori ha il torneo, compreso chi è appena entrato. */
   total: number;
   invitedBy: string | null;
@@ -173,6 +175,7 @@ export async function alertSurvivorEntry(entry: SurvivorEntry, now = new Date())
   if (entry.fullName) lines.push(`Nome: ${escapeHtml(entry.fullName)}`);
   if (entry.email) lines.push(`Email: ${escapeHtml(entry.email)}`);
   if (entry.phone) lines.push(`Telefono: ${escapeHtml(entry.phone)}`);
+  if (entry.accountAt) lines.push(`Account creato: ${escapeHtml(romeStamp(entry.accountAt))}`);
   if (entry.invitedBy) lines.push(`Invitato da: ${escapeHtml(entry.invitedBy)}`);
   if (entry.venue) lines.push(`Arriva dal locale: ${escapeHtml(entry.venue)}`);
   lines.push(
@@ -180,6 +183,68 @@ export async function alertSurvivorEntry(entry: SurvivorEntry, now = new Date())
     `Quando: ${escapeHtml(romeStamp(now))} (ora di Roma)`,
   );
   return sendTelegramMessage(lines.join("\n"));
+}
+
+export type SurvivorListPerson = {
+  username: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  /** Quando è entrato nel torneo, o quando ha creato l'account se non è entrato. */
+  at: number;
+  payment: "confirmed" | "claimed" | "no" | null;
+};
+
+const PAYMENT_TEXT = {
+  confirmed: "✅ Pagamento confermato",
+  claimed: "💰 Ha premuto «Ho pagato»",
+  no: "❌ Non ha premuto «Ho pagato»",
+} as const;
+
+/** Telegram rifiuta i messaggi oltre 4096 caratteri: si resta larghi e si divide tra una persona e l'altra. */
+const LIST_CHARS = 3500;
+
+/** L'elenco degli iscritti, una scheda per persona: una tabella larga sul telefono non si legge. */
+export function survivorListMessages(game: string, entered: SurvivorListPerson[], outside: SurvivorListPerson[], now = new Date()) {
+  const card = (person: SurvivorListPerson, title: string, when: string) => [
+    `<b>${title}${escapeHtml(person.username)}</b>`,
+    `Nome: ${person.fullName ? escapeHtml(person.fullName) : "non scritto"}`,
+    `Email: ${person.email ? escapeHtml(person.email) : "non disponibile"}`,
+    ...(person.phone ? [`Telefono: ${escapeHtml(person.phone)}`] : []),
+    `${when}: ${escapeHtml(romeStamp(new Date(person.at)))}`,
+    ...(person.payment ? [PAYMENT_TEXT[person.payment]] : []),
+  ].join("\n");
+  const claimed = entered.filter((person) => person.payment !== "no").length;
+  const confirmed = entered.filter((person) => person.payment === "confirmed").length;
+  const blocks = [
+    [
+      `<b>${escapeHtml(game)} — elenco iscritti</b>`,
+      `Iscritti: ${entered.length}`,
+      `Dicono di aver pagato: ${claimed}`,
+      `Pagamenti confermati: ${confirmed}`,
+      `Aggiornato: ${escapeHtml(romeStamp(now))} (ora di Roma)`,
+    ].join("\n"),
+    ...entered.map((person, index) => card(person, `${index + 1}. `, "Entrato")),
+    ...(outside.length > 0 ? [`<b>Account creato, ma non ancora entrati: ${outside.length}</b>`] : []),
+    ...outside.map((person) => card(person, "• ", "Account creato")),
+  ];
+  const messages: string[] = [];
+  for (const block of blocks) {
+    const last = messages.at(-1);
+    if (last !== undefined && last.length + block.length + 2 <= LIST_CHARS) messages[messages.length - 1] = `${last}\n\n${block}`;
+    else messages.push(block);
+  }
+  return messages;
+}
+
+/** Un messaggio alla volta, in ordine; al primo rifiuto si ferma. */
+export async function sendSurvivorList(game: string, entered: SurvivorListPerson[], outside: SurvivorListPerson[], now = new Date()) {
+  let result: TelegramResult = { sent: false, reason: "Elenco vuoto." };
+  for (const message of survivorListMessages(game, entered, outside, now)) {
+    result = await sendTelegramMessage(message);
+    if (!result.sent) return result;
+  }
+  return result;
 }
 
 /** La classifica salvata di una lega non coincide con il calcolo delle schermate. */

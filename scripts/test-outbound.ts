@@ -132,14 +132,14 @@ export async function runOutboundChecks() {
     add("Messaggio di prova e avviso di errore sono finti", sent.length === 0 && log.filter((item) => item.includes("[finto] Telegram")).length === 2, `${sent.length}`);
 
     reset();
-    await alertSurvivorEntry({ game: "Survivor", username: "rossi<b>", fullName: "Mario Rossi", total: 12, invitedBy: "Bianchi & C", venue: null }, new Date("2027-01-02T11:30:00Z"));
+    await alertSurvivorEntry({ game: "Survivor", username: "rossi<b>", fullName: "Mario Rossi", email: "mario@example.com", phone: "3330000000", total: 12, invitedBy: "Bianchi & C", venue: null }, new Date("2027-01-02T11:30:00Z"));
     const entry = log.join("\n");
     add("Nuovo iscritto: dal PC non parte", sent.length === 0 && entry.includes("[finto] Telegram"), `${sent.length}`);
-    add("Nuovo iscritto: nome, invito, totale e ora", ["Survivor — nuovo iscritto", "Username: rossi<b>", "Nome: Mario Rossi", "Invitato da: Bianchi & C", "Iscritti finora: 12", "12:30"].every((text) => entry.includes(text)) && !entry.includes("locale"), entry);
+    add("Nuovo iscritto: nome, contatti, invito, totale e ora", ["Survivor — nuovo iscritto", "Username: rossi<b>", "Nome: Mario Rossi", "Email: mario@example.com", "Telefono: 3330000000", "Invitato da: Bianchi & C", "Iscritti finora: 12", "12:30"].every((text) => entry.includes(text)) && !entry.includes("locale"), entry);
     reset();
-    await alertSurvivorEntry({ game: "Survivor", username: "anna", fullName: "", total: 1, invitedBy: null, venue: null });
+    await alertSurvivorEntry({ game: "Survivor", username: "anna", fullName: "", email: null, phone: null, total: 1, invitedBy: null, venue: null });
     const plain = log.join("\n");
-    add("Nuovo iscritto senza invito e senza nome: quelle righe non ci sono", plain.includes("Username: anna") && !plain.includes("Invitato da") && !plain.includes("Nome:"), plain);
+    add("Nuovo iscritto senza invito e senza nome: quelle righe non ci sono", plain.includes("Username: anna") && !plain.includes("Invitato da") && !plain.includes("Nome:") && !plain.includes("Email") && !plain.includes("Telefono"), plain);
 
     await asVercel(async () => {
       reset();

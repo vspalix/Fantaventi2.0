@@ -1,5 +1,6 @@
 // Survivor e Last Man Standing: tutto ciò che scrive. Le regole stanno in lib/survivor, qui si salvano.
 import { randomBytes, randomUUID } from "node:crypto";
+import { after } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import {
   choiceChecker,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/survivor/engine";
 import { reportError } from "@/lib/server/error-report";
 import { forgetShared, SHARED_TAGS } from "@/lib/server/shared-cache";
+import { alertSurvivorEntry } from "@/lib/server/telegram-alert";
 import { sendPushToUsers } from "@/lib/server/web-push";
 import { premierRows, syncPremierIfDue } from "@/lib/server/premier";
 import { COMPETITIONS, competitionOf, premierSeason, type Competition } from "@/lib/survivor/competition";
@@ -444,8 +446,34 @@ export async function enterTournament(userId: string, tournamentId: string, now 
   if (venue) await recordVenueInvite(tournamentId, venue.id, userId, now);
   const playerId = known?.id ?? await addPlayer(tournamentId, userId, null, now);
   const mine = snapshot.paths.filter((path) => path.playerId === playerId);
-  if (mine.every((path) => isReferralSlot(path.slot))) await addPath(playerId, 1, now, snapshot.tournament.isTest);
+  const added = mine.every((path) => isReferralSlot(path.slot)) && await addPath(playerId, 1, now, snapshot.tournament.isTest);
   await logEvent(tournamentId, "player.entered", userId);
+  // Un doppio tocco non aggiunge il percorso, quindi non avvisa due volte.
+  if (added && !snapshot.tournament.isTest) announceEntry(snapshot, userId, inviter?.name ?? null, venue?.name ?? null, now);
+}
+
+/** Avvisa il proprietario su Telegram dopo la risposta: chi si iscrive non aspetta, e se non parte l'iscrizione resta. */
+function announceEntry(snapshot: Snapshot, userId: string, inviterName: string | null, venue: string | null, now: number) {
+  const task = (async () => {
+    const profile = must(await createAdminSupabase().from("profiles").select("display_name, first_name, last_name").eq("id", userId).maybeSingle()) as { display_name: string; first_name: string | null; last_name: string | null } | null;
+    // Chi era già stato invitato può entrare senza riscrivere il codice.
+    const invite = snapshot.invites?.find((item) => item.inviteeUserId === userId);
+    const invitedBy = inviterName ?? snapshot.players.find((player) => player.id === invite?.inviterPlayerId)?.name ?? null;
+    const others = new Set(snapshot.paths.filter((path) => !path.removed && !isReferralSlot(path.slot)).map((path) => path.playerId));
+    await alertSurvivorEntry({
+      game: COMPETITIONS[snapshot.tournament.competition ?? "serie-a"].name,
+      username: profile?.display_name || "Giocatore",
+      fullName: [profile?.first_name, profile?.last_name].filter(Boolean).join(" "),
+      total: others.size + 1,
+      invitedBy,
+      venue,
+    }, new Date(now));
+  })().catch((error: unknown) => { void reportError("Avviso Telegram: nuovo iscritto", error); });
+  try {
+    after(task);
+  } catch {
+    // Fuori da una richiesta (prove) l'invio prosegue da solo.
+  }
 }
 
 /** Chi ha invitato `me` riceve il percorso regalo la prima volta che `me` preme «Ho pagato», se il torneo non è iniziato. */

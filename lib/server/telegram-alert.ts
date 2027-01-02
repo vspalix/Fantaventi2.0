@@ -155,19 +155,24 @@ export type SurvivorEntry = {
   username: string;
   /** Nome e cognome, se li ha scritti: sono facoltativi. */
   fullName: string;
+  email: string | null;
+  /** Facoltativo anche lui. */
+  phone: string | null;
   /** Quanti giocatori ha il torneo, compreso chi è appena entrato. */
   total: number;
   invitedBy: string | null;
   venue: string | null;
 };
 
-/** Un nuovo iscritto a Survivor o Last Man Standing. Username e, se c'è, nome e cognome: niente email o telefono. */
+/** Un nuovo iscritto a Survivor o Last Man Standing. Arriva solo al proprietario, con ciò che la persona ha scritto: le righe vuote non compaiono. */
 export async function alertSurvivorEntry(entry: SurvivorEntry, now = new Date()) {
   const lines = [
     `<b>${escapeHtml(entry.game)} — nuovo iscritto</b>`,
     `Username: ${escapeHtml(entry.username)}`,
   ];
   if (entry.fullName) lines.push(`Nome: ${escapeHtml(entry.fullName)}`);
+  if (entry.email) lines.push(`Email: ${escapeHtml(entry.email)}`);
+  if (entry.phone) lines.push(`Telefono: ${escapeHtml(entry.phone)}`);
   if (entry.invitedBy) lines.push(`Invitato da: ${escapeHtml(entry.invitedBy)}`);
   if (entry.venue) lines.push(`Arriva dal locale: ${escapeHtml(entry.venue)}`);
   lines.push(

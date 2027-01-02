@@ -455,7 +455,7 @@ export async function enterTournament(userId: string, tournamentId: string, now 
 /** Avvisa il proprietario su Telegram dopo la risposta: chi si iscrive non aspetta, e se non parte l'iscrizione resta. */
 function announceEntry(snapshot: Snapshot, userId: string, inviterName: string | null, venue: string | null, now: number) {
   const task = (async () => {
-    const profile = must(await createAdminSupabase().from("profiles").select("display_name, first_name, last_name").eq("id", userId).maybeSingle()) as { display_name: string; first_name: string | null; last_name: string | null } | null;
+    const profile = must(await createAdminSupabase().from("profiles").select("display_name, first_name, last_name, email, phone").eq("id", userId).maybeSingle()) as { display_name: string; first_name: string | null; last_name: string | null; email: string | null; phone: string | null } | null;
     // Chi era già stato invitato può entrare senza riscrivere il codice.
     const invite = snapshot.invites?.find((item) => item.inviteeUserId === userId);
     const invitedBy = inviterName ?? snapshot.players.find((player) => player.id === invite?.inviterPlayerId)?.name ?? null;
@@ -464,6 +464,8 @@ function announceEntry(snapshot: Snapshot, userId: string, inviterName: string |
       game: COMPETITIONS[snapshot.tournament.competition ?? "serie-a"].name,
       username: profile?.display_name || "Giocatore",
       fullName: [profile?.first_name, profile?.last_name].filter(Boolean).join(" "),
+      email: profile?.email ?? null,
+      phone: profile?.phone ?? null,
       total: others.size + 1,
       invitedBy,
       venue,

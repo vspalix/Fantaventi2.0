@@ -212,11 +212,24 @@ async function main() {
   const offered = (await bonus.adminPronostici(LATER)).matches["serie-a"];
   check("Survivor propone anche le partite di Premier", [offered.length > 0, offered[0]?.league], [true, "Premier"]);
   await bonus.runPronosticoAction("admin", { action: "create", competition: "serie-a", matchId: offered[0].id, market: "1x2", restart: true }, LATER);
+  // Al bonus di Survivor gioca chi lì ha premuto «Ho pagato», anche da eliminato: Carlo e Anna sì, Bruno no.
+  fake.tables.survivor_tournaments.push({ id: "survivor-a", season_id: SEASON, competition: "serie-a", name: "Survivor", status: "finished", is_test: false, created_at: new Date(NOW).toISOString() });
+  for (const [name, status, claimed] of [["carlo", "alive", true], ["anna", "out", true], ["bruno", "alive", false]] as const) {
+    fake.tables.survivor_players.push({ id: `sv-${name}`, tournament_id: "survivor-a", user_id: name });
+    fake.tables.survivor_paths.push({ id: `sv-path-${name}`, player_id: `sv-${name}`, slot: 1, status, claimed_at: claimed ? new Date(NOW).toISOString() : null, excluded_at: null });
+  }
   const card = await bonus.pronosticoFor("carlo", "serie-a", LATER);
   check("Si vede in Survivor, si può rispondere", [card?.home, card?.open, card?.closesAt], [offered[0].home, true, offered[0].kickoffAt]);
   check("In Last Man Standing no", await bonus.pronosticoFor("carlo", "premier", LATER), null);
   await bonus.saveAnswer("carlo", card!.id, "1", LATER);
   await bonus.saveAnswer("anna", card!.id, "X", LATER);
+  const refused = (name: string, id: string) => bonus.saveAnswer(name, id, "1", LATER).then(() => "salvato", (error: Error) => error.message);
+  const unpaid = await bonus.pronosticoFor("bruno", "serie-a", LATER);
+  check("Chi non ha premuto «Ho pagato» vede il bonus ma non gioca", [unpaid?.home, unpaid?.member, await refused("bruno", card!.id)], [offered[0].home, false, "Il gioco bonus è per chi partecipa a Survivor: iscriviti e premi «Ho pagato»."]);
+  // Una risposta data prima della regola resta salvata, ma non si conta.
+  fake.tables.pronostico_risposte.push({ pronostico_id: card!.id, user_id: "bruno", choice: "2", saved_at: new Date(LATER).toISOString() });
+  const desk = await bonus.adminPronostici(LATER);
+  check("I conteggi sono solo di chi può giocare", [desk.status["serie-a"]?.players, desk.items.find((one) => one.id === card!.id)?.answers, (await bonus.pronosticoFor("carlo", "serie-a", LATER))?.players], [2, { "1": 1, X: 1 }, 2]);
   check("La sveglia sa che aspetta un risultato di Premier", await bonus.bonusWaitsForPremier(), true);
   await editPremierMatch(offered[0].id, { goals: [2, 0] });
   const after = offered[0].kickoffAt + DAY;
@@ -228,9 +241,10 @@ async function main() {
   const later = (await bonus.adminPronostici(LATER)).matches.premier.find((item) => item.kickoffAt > closing)!;
   await bonus.runPronosticoAction("admin", { action: "create", competition: "premier", matchId: later.id, market: "1x2" }, LATER);
   for (const row of fake.tables.pronostici) if (row.competition === "premier") row.created_at = new Date(LATER).toISOString();
-  const tied = await bonus.pronosticoFor("carlo", "premier", closing - 1);
+  check("Chi gioca solo in Survivor non gioca al bonus di Last Man Standing", await refused("carlo", fake.tables.pronostici.find((row) => row.competition === "premier")!.id as string), "Il gioco bonus è per chi partecipa a Last Man Standing: iscriviti e premi «Ho pagato».");
+  const tied = await bonus.pronosticoFor("anna", "premier", closing - 1);
   check("Il bonus chiude con la scelta della squadra", [tied?.closesAt, tied?.open], [closing, true]);
-  check("Dopo la scadenza non si risponde", await bonus.saveAnswer("carlo", tied!.id, "1", closing).then(() => "salvato", (error: Error) => error.message), "Il gioco bonus è già iniziato: entri dal prossimo.");
+  check("Dopo la scadenza non si risponde", await bonus.saveAnswer("anna", tied!.id, "1", closing).then(() => "salvato", (error: Error) => error.message), "Il gioco bonus è già iniziato: entri dal prossimo.");
 
   // ---------- Archivio ----------
   await service.archiveTournament("admin", real, true);

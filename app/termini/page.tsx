@@ -25,7 +25,7 @@ export default function TermsPage() {
         <h2>Email e telefono</h2>
         <p>Salviamo la tua email e, se lo scrivi, il tuo numero di telefono. Li usiamo per farti giocare, per gli avvisi sul gioco e <strong>per proporti nuovi giochi</strong> di Kickoff Community. Se non vuoi più ricevere proposte basta dirlo all&apos;organizzatore: continui a giocare lo stesso. Non li diamo a nessun altro. I dettagli sono nell&apos;<Link href="/privacy">informativa privacy</Link>.</p>
         <h2>Quota e montepremi</h2>
-        <p>Survivor può prevedere una quota e un montepremi, decisi dall&apos;organizzatore. Si paga fuori dall&apos;app, con PayPal («Amici e familiari») o con bonifico: l&apos;app non incassa e non conserva soldi. Il gioco bonus è gratis.</p>
+        <p>Survivor può prevedere una quota e un montepremi, decisi dall&apos;organizzatore. Si paga fuori dall&apos;app, con PayPal («Amici e familiari») o con bonifico: l&apos;app non incassa e non conserva soldi. Il gioco bonus è riservato a chi partecipa al torneo e non costa niente in più.</p>
         <p>Premi «Ho pagato» solo dopo aver pagato davvero: l&apos;organizzatore controlla e toglie i percorsi non pagati.</p>
         <h2>Uso corretto</h2>
         <p>Un account a persona. Scegli uno username rispettoso: lo vedono gli altri. Chi imbroglia o disturba può essere escluso.</p>

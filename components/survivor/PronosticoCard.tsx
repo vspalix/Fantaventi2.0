@@ -5,6 +5,7 @@ import { requestErrorText } from "@/lib/request-error";
 import { formatNumber } from "@/lib/format-points";
 import { choiceLabel, choicesFor, questionFor } from "@/lib/pronostico";
 import type { PronosticoScreen } from "@/lib/server/pronostico";
+import { COMPETITIONS } from "@/lib/survivor/competition";
 import { pushToast } from "@/lib/toast";
 
 const WHEN = new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
@@ -40,7 +41,7 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
 
   const head = (
     <div className="sv-guess-head">
-      <h2><b>GRATIS</b>Gioco bonus</h2>
+      <h2>{item.member ? <b>GRATIS</b> : null}Gioco bonus</h2>
       <span aria-label={`${standing} ancora in gioco nel gioco bonus`}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 0 1 0 5.5M18 14.5c1.8.8 3 2.8 3 5.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {standing} in gioco
@@ -62,6 +63,18 @@ export function PronosticoCard({ item, onChange }: { item: PronosticoScreen; onC
       ))}
     </ul>
   ) : null;
+
+  // Chi non partecipa al torneo vede la partita, ma non può rispondere.
+  if (!item.member) {
+    return (
+      <section className="card stack sv-guess" aria-label="Gioco bonus">
+        {head}
+        <p className="sv-guess-match">{item.home} - {item.away}</p>
+        {tally}
+        <p className="muted">È per chi partecipa a {COMPETITIONS[item.competition].name}: iscriviti e premi «Ho pagato» per giocare, senza costi in più.</p>
+      </section>
+    );
+  }
 
   if (item.late) {
     return (

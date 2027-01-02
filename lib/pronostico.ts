@@ -1,4 +1,5 @@
-// Gioco bonus: regole. Uno per Survivor e uno per Last Man, staccati tra loro e dal torneo:
+// Gioco bonus: regole. Uno per Survivor e uno per Last Man, staccati tra loro:
+// gioca solo chi ha almeno un percorso attivo nel torneo («Ho pagato»), anche se poi viene eliminato;
 // si entra dalla prima partita; chi sbaglia o non risponde è fuori, fino a quando l'admin ne fa partire un altro.
 import type { Competition } from "@/lib/survivor/competition";
 
@@ -68,6 +69,19 @@ export function closingOf(kickoffAt: number, publishedAt: number, turnDeadlines:
 
 export function isOpen(item: Pick<PronosticoItem, "closesAt" | "outcome" | "voided">, now: number) {
   return item.outcome === null && !item.voided && now < item.closesAt;
+}
+
+/** Un percorso del torneo, per quel che serve qui: quando è stato attivato e se l'admin l'ha escluso. */
+export type Membership = { claimed_at: string | null; excluded_at: string | null };
+
+/** Partecipa al torneo chi ha almeno un percorso attivo e non escluso. Essere eliminati non conta. */
+export function takesPart(paths: readonly Membership[]) {
+  return paths.some((path) => path.claimed_at !== null && path.excluded_at === null);
+}
+
+/** Le risposte di chi può giocare. Quelle degli altri restano salvate: valgono appena premono «Ho pagato». */
+export function onlyMembers<T>(people: ReadonlyMap<string, T>, members: ReadonlySet<string>): Map<string, T> {
+  return new Map([...people].filter(([userId]) => members.has(userId)));
 }
 
 /** Quello che vede un giocatore. */

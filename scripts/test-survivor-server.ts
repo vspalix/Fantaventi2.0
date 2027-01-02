@@ -468,6 +468,17 @@ async function main() {
   check("Avviso: email presa dai dati di accesso", await entryNotice("11111111-1111-4111-8111-111111111111", "vecchio1", "vecchio@example.com"), [true, true, true]);
   check("Avviso: se l'email non si legge parte lo stesso", await entryNotice("22222222-2222-4222-8222-222222222222", "vecchio2", null), [true, false, false]);
 
+  // ---------- Nome e cognome a chi non li ha mai scritti ----------
+  const { missingName, saveName } = await import("../lib/server/player-name");
+  fake.tables.profiles.push({ id: "senza", display_name: "senza", first_name: "Ugo", last_name: null });
+  check("Manca il cognome: si chiede, col nome già scritto", await missingName("senza"), { firstName: "Ugo", lastName: "" });
+  await refused("Senza cognome non si salva", () => saveName("senza", { firstName: "Ugo", lastName: " " }));
+  await refused("Un nome che non è testo non si salva", () => saveName("senza", { firstName: 7, lastName: "Neri" }));
+  await refused("Senza profilo non si finge di salvare", () => saveName("nessuno", { firstName: "Ugo", lastName: "Neri" }));
+  await saveName("senza", { firstName: " Ugo ", lastName: "De  Neri" });
+  check("Salvati puliti, e solo i suoi", fake.tables.profiles.filter((row) => row.last_name === "De Neri").map((row) => [row.id, row.first_name]), [["senza", "Ugo"]]);
+  check("Con nome e cognome non si chiede più", await missingName("senza"), null);
+
   // ---------- Locali col QR ----------
   await runVenueChecks(check, SEASON, NOW);
 

@@ -3,9 +3,11 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { CompetitionLogo } from "@/components/games/CompetitionLogo";
 import { entryLabel } from "@/components/games/GameCard";
+import { NameGate } from "@/components/survivor/NameGate";
 import { SurvivorGame } from "@/components/survivor/SurvivorGame";
 import { comingSoon } from "@/lib/games";
 import { publicError } from "@/lib/server/api-error";
+import { missingName } from "@/lib/server/player-name";
 import { isSuperAdmin } from "@/lib/server/platform-role";
 import { pronosticoFor } from "@/lib/server/pronostico";
 import { getSessionUser } from "@/lib/server/session";
@@ -73,7 +75,7 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
   }
   try {
     const jar = await cookies();
-    const [screen, admin, pronostico, venue] = await Promise.all([
+    const [screen, admin, pronostico, venue, unnamed] = await Promise.all([
       playerScreen(user.id, wanted, Date.now(), competition, writeMark(jar.get(WRITE_COOKIE)?.value)),
       // Se il ruolo non si legge, il gioco si apre lo stesso senza il tasto.
       isSuperAdmin(user.id).catch(async (error: unknown) => {
@@ -90,7 +92,13 @@ export async function PlayerPage({ competition, wanted }: { competition: Competi
         await reportError("Codice del QR", error);
         return null;
       }),
+      // Se il nome non si legge non si blocca nessuno: si chiederà alla prossima apertura.
+      missingName(user.id).catch(async (error: unknown) => {
+        await reportError(`${game.name}: nome e cognome`, error);
+        return null;
+      }),
     ]);
+    if (unnamed) return <NameGate initial={unnamed} />;
     return (
       <div className="stack">
         <SurvivorGame key={screen.view?.tournament.id ?? "none"} initial={screen} pronostico={pronostico} venue={venue} invited={cleanLinkCode(jar.get(friendCookie(competition))?.value)} />

@@ -170,13 +170,32 @@ async function main() {
 
   // Stemmi caricati: dal nome del file al club, e nelle pagine solo l'indirizzo.
   const { clubOfFile } = await import("../lib/club-logo-files");
-  const { lightBadges, decodeLogo } = await import("../lib/server/club-logo");
+  const { lightBadges, lightAnnouncements, decodeLogo, imageResponse } = await import("../lib/server/club-logo");
   check("Il file dice il club", ["Liverpool.png", "manchester-united-logo.svg", "MCI.png", "inter_milan.png", "AC Milan.png", "Hellas Verona.webp", "stemma.png"].map(clubOfFile),
     ["liverpool", "man. united", "man. city", "inter", "milan", "verona", null]);
   const stored = `data:image/png;base64,${Buffer.from("finto").toString("base64")}`;
   const light = lightBadges([{ code: "man. city", primary: "#000000", secondary: "#000000", logoUrl: stored }, { code: "inter", primary: "#000000", secondary: "#000000", logoUrl: "https://esempio.test/inter.png" }]);
   check("Nelle pagine va l'indirizzo, non l'immagine", [/^\/api\/club-logo\/man\.%20city\?v=[0-9a-f]{10}$/.test(light[0].logoUrl ?? ""), light[1].logoUrl], [true, "https://esempio.test/inter.png"]);
   check("L'immagine si ricostruisce", [decodeLogo(stored)?.type, Buffer.from(decodeLogo(stored)!.bytes).toString()], ["image/png", "finto"]);
+  const version = light[0].logoUrl!.split("?v=")[1];
+  const kept = (value: string | null, v: string | null) => {
+    const response = imageResponse(value, v);
+    return [response.status, response.headers.get("cache-control"), response.headers.get("vercel-cdn-cache-control")];
+  };
+  check("L'immagine si tiene a lungo solo con l'indirizzo giusto", [kept(stored, version), kept(stored, "vecchio"), kept(null, version)],
+    [[200, "public, max-age=31536000, immutable", "public, max-age=31536000"], [200, "public, max-age=300", null], [404, null, null]]);
+  const poster = lightAnnouncements([{ id: "annuncio-1", kind: "image", title: null, body: null, imageUrl: stored, ctaLabel: null, ctaHref: null, isActive: true, oncePerUser: true }]);
+  check("Anche le locandine restano fuori dalle pagine", poster[0].imageUrl, `/api/announcement-image/annuncio-1?v=${version}`);
+
+  // Quaranta stemmi da 20 KB: in memoria (letta a ogni pagina) devono stare in un blocco da 8 KB, l'admin li riceve interi.
+  const { ADMIN_BADGES } = await import("../lib/club-colors");
+  const { loadClubBadgeOverrides, readClubLogo, readFullClubBadges } = await import("../lib/server/club-badges");
+  const heavy = `data:image/png;base64,${Buffer.alloc(15_000, 7).toString("base64")}`;
+  fake.tables.club_badges = ADMIN_BADGES.map((club) => ({ club_code: club.code, primary_color: "#000000", secondary_color: "#ffffff", logo_url: heavy }));
+  const common = await loadClubBadgeOverrides();
+  check("Gli stemmi in memoria condivisa sono leggeri", [common.length === ADMIN_BADGES.length, JSON.stringify(common).length < 8192], [true, true]);
+  check("L'admin riceve le immagini intere", (await readFullClubBadges()).every((badge) => badge.logoUrl === heavy), true);
+  check("Lo stemma si legge uno alla volta", [await readClubLogo(ADMIN_BADGES[0].code) === heavy, await readClubLogo("inventato")], [true, null]);
 
   // Ogni gioco ha il suo conto.
   const { readGamePay, setGamePay } = await import("../lib/server/platform-settings");

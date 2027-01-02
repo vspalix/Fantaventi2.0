@@ -58,7 +58,7 @@ export function AnnounceModal({ items }: { items: Announcement[] }) {
                 const result = await nativeShare({
                   title: current.title || "Kickoff Community",
                   text: current.body ?? undefined,
-                  url: current.imageUrl ?? undefined,
+                  url: current.imageUrl ? new URL(current.imageUrl, window.location.href).href : undefined,
                 });
                 if (result === "shared" || result === "copied") void triggerHaptic();
               })();

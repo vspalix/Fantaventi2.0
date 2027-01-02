@@ -6,6 +6,7 @@ import {
   type Announcement,
   type AnnouncementKind,
 } from "@/lib/announcements";
+import { lightAnnouncements } from "@/lib/server/club-logo";
 import { reportUnlessMissing } from "@/lib/server/error-report";
 import { forgetShared, shared, SHARED_TAGS } from "@/lib/server/shared-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -58,7 +59,7 @@ async function queryActiveAnnouncements(): Promise<Announcement[]> {
     .order("updated_at", { ascending: false })
     .limit(3);
   if (rows.error) throw new Error(rows.error.message);
-  return (rows.data ?? []).map((row) => mapRow(row as Parameters<typeof mapRow>[0]));
+  return lightAnnouncements((rows.data ?? []).map((row) => mapRow(row as Parameters<typeof mapRow>[0])));
 }
 
 // Gli annunci attivi sono uguali per tutti: chi li ha già visti si legge dal suo account, fuori da qui.
@@ -72,6 +73,16 @@ export const loadActiveAnnouncements = cache(async (): Promise<Announcement[]> =
     return [];
   }
 });
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** La locandina di un annuncio acceso, come sta nel database. */
+export async function readAnnouncementImage(id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null;
+  const { data, error } = await createAdminSupabase().from("app_announcements").select("image_url").eq("id", id).eq("is_active", true).maybeSingle();
+  if (error) throw new Error(error.message);
+  return typeof data?.image_url === "string" ? data.image_url : null;
+}
 
 /** Segna sull'account che un annuncio «una sola volta» è comparso. `user` è sempre chi ha fatto la richiesta. */
 export async function markAnnouncementSeen(user: Pick<User, "id" | "app_metadata">, id: unknown) {
